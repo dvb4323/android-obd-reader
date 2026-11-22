@@ -1,0 +1,27 @@
+# Ghi log CAN để REVERSE-ENGINEER (Phase 2) — nghe toàn bộ bus, không lọc, không decode.
+#   python -m obdpi record -c config/re_capture.yaml --label steer_sweep
+# Gõ nhãn + Enter mỗi khi đổi thao tác (idle, steer_left, steer_right, brake, accel, gear_R...).
+# Lưu ý: không lọc -> Vgate có thể báo BUFFER FULL trên bus 500k; obdpi tự khởi động lại monitor.
+# Nếu mất quá nhiều frame: điền monitor_ids các ID nghi ngờ rồi ghi lại từng nhóm.
+
+transport:
+  type: elm
+  elm:
+    mode: monitor
+    protocol: "0"
+    monitor_all: true
+    read_vehicle_info: false
+    link:
+      type: rfcomm                 # Windows: serial + port: "COM5"
+      mac: "00:00:00:00:00:00"     # TODO
+      channel: 1
+      port: ""
+
+publisher:
+  port: 8765
+
+logging:
+  dir: ../logs
+  candump: true
+  rotate_mb: 100
+  level: INFO

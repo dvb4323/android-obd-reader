@@ -1,0 +1,33 @@
+VERSION "obdpi-sim-1"
+
+
+NS_ :
+
+BS_:
+
+BU_: SIM
+
+
+BO_ 192 STEERING: 8 SIM
+ SG_ STEER_ANGLE : 0|16@1- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+ SG_ STEER_RATE : 16|16@1- (1,0) [-32768|32767] "deg/s" Vector__XXX
+ SG_ STEER_COUNTER : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 416 PEDALS: 8 SIM
+ SG_ ACCEL_PEDAL : 0|8@1+ (0.4,0) [0|102] "%" Vector__XXX
+ SG_ BRAKE_PRESSED : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BRAKE_PEDAL : 16|8@1+ (0.4,0) [0|102] "%" Vector__XXX
+
+BO_ 688 TRANSMISSION: 8 SIM
+ SG_ GEAR_LEVER : 0|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ PARKING_BRAKE : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 960 ENGINE: 8 SIM
+ SG_ ENGINE_RPM : 0|16@1+ (0.25,0) [0|16383.75] "rpm" Vector__XXX
+ SG_ VEHICLE_SPEED : 16|16@1+ (0.01,0) [0|655.35] "km/h" Vector__XXX
+ SG_ COOLANT_TEMP : 32|8@1+ (1,-40) [-40|215] "degC" Vector__XXX
+
+
+CM_ "Xe GIA LAP cua obdpi - chi dung cho simulator, test va de teammate dev UI. KHONG phai xe that.";
+CM_ SG_ 192 STEER_ANGLE "Duong = danh lai sang trai (ISO 8855).";
+VAL_ 688 GEAR_LEVER 0 "P" 1 "R" 2 "N" 3 "D" ;

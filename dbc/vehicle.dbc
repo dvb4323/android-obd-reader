@@ -1,0 +1,11 @@
+VERSION "vehicle-0.0-TODO"
+
+
+NS_ :
+
+BS_:
+
+BU_: VEHICLE
+
+
+CM_ "DBC cua XE THAT - dang trong, dien sau Phase 2 (reverse-engineer), xem docs/REVERSE_ENGINEERING.md. Mau: BO_ 704 SAS: 8 VEHICLE / SG_ STEER_ANGLE : 0|16@1- (0.1,0) [-780|780] deg Vector__XXX. Sau do khai bao decoder.signals trong config.";

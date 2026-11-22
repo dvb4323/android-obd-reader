@@ -1,0 +1,61 @@
+# Cài đặt trên Raspberry Pi 4
+
+## 1. Hệ điều hành
+- **Raspberry Pi OS 64-bit (Bookworm)**, ghi thẻ bằng Raspberry Pi Imager. Trong Imager, bật sẵn SSH, đặt user/password và WiFi.
+- Không cần AOSP hay Android. Lý do xem README, mục "Vì sao không dùng AOSP".
+- Dev từ Windows: dùng **VS Code + Remote-SSH** (`ssh <user>@<pi>.local`).
+
+## 2. Cài obdpi
+```bash
+git clone <repo-của-bạn> ~/ODB_Pi && cd ~/ODB_Pi
+bash scripts/setup_pi.sh                    # cài apt + venv + obdpi + systemd (chưa start)
+```
+
+## 3. Pair Vgate iCar Pro 2S (PIN 1234)
+Cắm Vgate vào cổng OBD, bật khoá điện hoặc nổ máy, rồi chạy:
+```bash
+bluetoothctl
+  power on
+  agent on
+  default-agent
+  scan on                 # chờ thấy "Android-Vlink" và ghi lại MAC, ví dụ 8C:DE:52:xx:xx:xx
+  scan off
+  pair 8C:DE:52:xx:xx:xx  # nhập PIN 1234 khi được hỏi
+  trust 8C:DE:52:xx:xx:xx # để tự kết nối lại sau khi reboot
+  quit
+```
+> Đừng chạy lệnh `connect` trong `bluetoothctl`. obdpi tự mở kết nối RFCOMM. Nếu điện thoại đang kết nối Vgate thì phải ngắt điện thoại trước.
+
+Sau đó điền MAC vào `config/vgate_icar_pro_2s.yaml`, mục `transport.elm.link.mac`.
+
+## 4. Phase 0 trên Pi (nếu chưa làm trên Windows)
+```bash
+.venv/bin/python -m obdpi probe --rfcomm 8C:DE:52:xx:xx:xx --channel auto
+```
+
+## 5. Chạy
+```bash
+# chạy tay để xem log
+.venv/bin/python -m obdpi run -c config/vgate_icar_pro_2s.yaml
+# hoặc chạy dạng service (tự chạy khi Pi khởi động, tự restart khi lỗi)
+sudo systemctl start obdpi
+journalctl -u obdpi -f
+```
+Kiểm tra nhanh từ laptop cùng mạng: mở `examples/web_monitor.html` và nhập `ws://<ip-pi>:8765`.
+
+## 6. Phương án dây (SocketCAN)
+- **USB-CAN (CANable / candleLight, driver `gs_usb`)**: cắm là chạy, có sẵn interface `can0`.
+- **MCP2515 HAT**: thêm vào `/boot/firmware/config.txt`, ví dụ
+  `dtparam=spi=on` và `dtoverlay=mcp2515-can0,oscillator=12000000,interrupt=25` (giá trị **theo thạch anh và chân của board**, xem tài liệu nhà sản xuất HAT).
+- Bật ở chế độ **chỉ nghe**: `bash scripts/can0_up.sh` (500 kbit/s, `listen-only on`). Sau đó chạy `obdpi run -c config/socketcan.yaml`.
+- Đấu nối: OBD chân **6 = CAN-H**, **14 = CAN-L**, **4/5 = GND**. **Không** nối chân 16 (+12V) vào board.
+
+## 7. Nguồn điện và độ bền khi gắn trên xe
+- Dùng bộ hạ áp **12 V → 5 V/3 A** chất lượng tốt, hoặc adapter USB-C cho ô tô loại ≥15 W. Pi4 thiếu nguồn sẽ throttle và có thể làm hỏng thẻ SD.
+- **Tắt máy an toàn:** dùng UPS HAT hoặc mạch báo ignition (ACC) để gọi `shutdown`. Rút điện đột ngột nhiều lần sẽ hỏng thẻ SD.
+- Bật **Overlay File System (read-only root)** trong `raspi-config` → Performance. Đặt `logging.dir` trỏ ra USB riêng, ví dụ `/media/usb/obdpi-logs` (đường dẫn tuyệt đối).
+- Pi không có RTC nên đồng hồ có thể sai khi không có mạng. Timestamp tương đối trong log vẫn đúng. Nếu cần giờ thật thì gắn thêm RTC.
+
+## 8. Màn hình cho chương trình tập lái
+- Màn 7" DSI hoặc HDMI. UI của teammate chạy cùng Pi và kết nối `ws://127.0.0.1:8765`.
+- Nếu UI là web: chạy Chromium ở chế độ kiosk (`chromium-browser --kiosk file:///home/<user>/ui/index.html`) và tự khởi động bằng systemd user service hoặc autostart.

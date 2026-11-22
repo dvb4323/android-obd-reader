@@ -1,0 +1,32 @@
+# Xe GIẢ LẬP — cho teammate dev UI trên Windows/Pi mà không cần xe, adapter.
+#   python -m obdpi mock            (mặc định dùng file này)
+# Đường dẫn tương đối tính theo thư mục chứa file config này.
+
+transport:
+  type: simulator
+  simulator:
+    scenario: demo          # demo (kịch bản 60s lặp lại) | idle (đứng yên, chỉ đổi qua sim_set)
+
+decoder:
+  dbc: ../dbc/sim_vehicle.dbc
+  signals:
+    steer_deg:      { message: STEERING,     signal: STEER_ANGLE }
+    steer_rate_dps: { message: STEERING,     signal: STEER_RATE }
+    accel_pct:      { message: PEDALS,       signal: ACCEL_PEDAL }
+    brake_on:       { message: PEDALS,       signal: BRAKE_PRESSED }
+    brake_pct:      { message: PEDALS,       signal: BRAKE_PEDAL }
+    gear:           { message: TRANSMISSION, signal: GEAR_LEVER, map: { 0: "P", 1: "R", 2: "N", 3: "D" } }
+    parking_brake:  { message: TRANSMISSION, signal: PARKING_BRAKE }
+    rpm:            { message: ENGINE,       signal: ENGINE_RPM }
+    speed_kph:      { message: ENGINE,       signal: VEHICLE_SPEED }
+    coolant_c:      { message: ENGINE,       signal: COOLANT_TEMP }
+
+publisher:
+  host: 0.0.0.0
+  port: 8765
+  rate_hz: 30
+
+logging:
+  dir: ../logs
+  candump: false            # không cần ghi log khi giả lập
+  level: INFO

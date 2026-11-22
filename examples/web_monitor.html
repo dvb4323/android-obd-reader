@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>obdpi monitor</title>
+<!-- Trang debug: mở thẳng file này bằng trình duyệt (Windows hoặc Chromium trên Pi).
+     Hiển thị toàn bộ hợp đồng v1 và có nút điều khiển simulator (chỉ hoạt động khi chạy `obdpi mock`). -->
+<style>
+  :root { --bg:#0f1419; --card:#1a2129; --fg:#e6e6e6; --muted:#8a96a3; --ok:#2ecc71; --bad:#e74c3c; --warn:#f39c12; --accent:#3498db; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--fg); padding:16px; }
+  header { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  input { background:var(--card); color:var(--fg); border:1px solid #333; padding:6px 8px; border-radius:6px; min-width:220px; }
+  button { background:var(--accent); color:#fff; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  button.secondary { background:#34495e; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:10px; padding:12px; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .big { font-size:34px; font-weight:600; font-variant-numeric: tabular-nums; }
+  .bar { height:14px; background:#2c3640; border-radius:7px; overflow:hidden; margin-top:6px; }
+  .bar > div { height:100%; width:0; transition: width .05s linear; }
+  #banner { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-weight:600; }
+  #wheel { width:140px; height:140px; display:block; margin:6px auto; transition: transform .05s linear; }
+  .stale { opacity:.35; }
+  #log { font-family: ui-monospace, monospace; font-size:12px; max-height:180px; overflow:auto; white-space:pre-wrap; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>obdpi monitor</strong>
+  <input id="url" value="ws://localhost:8765">
+  <button id="connect">Kết nối</button>
+  <span id="conn" class="label">chưa kết nối</span>
+</header>
+<div id="banner">—</div>
+<div class="grid">
+  <div class="card" id="c-steer"><div class="label">Vô-lăng (dương = trái)</div>
+    <svg id="wheel" viewBox="-50 -50 100 100"><circle r="44" fill="none" stroke="#e6e6e6" stroke-width="7"/>
+      <rect x="-4" y="-44" width="8" height="30" fill="#3498db"/><line x1="-44" y1="0" x2="44" y2="0" stroke="#e6e6e6" stroke-width="6"/></svg>
+    <div class="big" id="steer">--</div><div class="label" id="rate">-- °/s</div></div>
+  <div class="card" id="c-accel"><div class="label">Ga</div><div class="big" id="accel">--</div>
+    <div class="bar"><div id="accelbar" style="background:var(--ok)"></div></div></div>
+  <div class="card" id="c-brake"><div class="label">Phanh</div><div class="big" id="brake">--</div>
+    <div class="bar"><div id="brakebar" style="background:var(--bad)"></div></div></div>
+  <div class="card" id="c-gear"><div class="label">Cần số</div><div class="big" id="gear">--</div>
+    <div class="label" id="pbrake">phanh tay: --</div></div>
+  <div class="card" id="c-rpm"><div class="label">Vòng tua / tốc độ</div><div class="big" id="rpm">--</div>
+    <div class="label" id="speed">-- km/h</div></div>
+  <div class="card"><div class="label">Link / thông tin</div><div id="link">--</div><div class="label" id="extra"></div></div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div class="label">Simulator (chỉ khi chạy obdpi mock) &amp; marker</div>
+  <div class="row">
+    <button class="secondary" data-sim='{"gear":"N"}'>Số N</button>
+    <button class="secondary" data-sim='{"gear":"D"}'>Số D</button>
+    <button class="secondary" data-sim='{"steer_deg":90}'>Lái trái 90°</button>
+    <button class="secondary" data-sim='{"steer_deg":-90}'>Lái phải 90°</button>
+    <button class="secondary" data-sim='{"brake_on":true,"brake_pct":50}'>Đạp phanh</button>
+    <button class="secondary" data-sim='{"accel_pct":25}'>Ga 25%</button>
+    <button class="secondary" id="simreset">Bỏ ghi đè</button>
+    <button id="mark">Đánh dấu (mark)</button>
+  </div>
+  <div class="label" style="margin-top:10px">Event / reply</div>
+  <div id="log"></div>
+</div>
+<script>
+let ws = null;
+const $ = (id) => document.getElementById(id);
+const log = (t) => { const el = $("log"); el.textContent = `${new Date().toLocaleTimeString()} ${t}\n` + el.textContent.slice(0, 4000); };
+const fmt = (v, d = 1) => (v === null || v === undefined) ? "--" : Number(v).toFixed(d);
+const REASON = { link_down:"mất kết nối xe", gear_unknown:"chưa đọc được cần số", speed_unknown:"chưa đọc được tốc độ",
+  vehicle_moving:"xe đang chạy", rpm_unknown:"chưa đọc được vòng tua", engine_off:"máy chưa nổ" };
+const reasonText = (r) => r.startsWith("gear_not_allowed:") ? `đang ở số ${r.split(":")[1]}` : (REASON[r] || r);
+
+function render(s) {
+  const v = s.valid || {};
+  $("c-steer").classList.toggle("stale", !v.steer_deg);
+  $("c-accel").classList.toggle("stale", !v.accel_pct);
+  $("c-brake").classList.toggle("stale", !v.brake_on);
+  $("c-gear").classList.toggle("stale", !v.gear);
+  $("c-rpm").classList.toggle("stale", !v.rpm);
+  $("steer").textContent = `${fmt(s.steer_deg)}°`;
+  $("rate").textContent = `${fmt(s.steer_rate_dps, 0)} °/s`;
+  $("wheel").style.transform = `rotate(${-(s.steer_deg || 0)}deg)`;  // CSS: dương = theo chiều kim đồng hồ
+  $("accel").textContent = `${fmt(s.accel_pct)}%`;
+  $("accelbar").style.width = `${Math.max(0, Math.min(100, s.accel_pct || 0))}%`;
+  $("brake").textContent = s.brake_on === null ? "--" : (s.brake_on ? "ĐẠP" : "nhả");
+  $("brakebar").style.width = `${s.brake_pct ?? (s.brake_on ? 100 : 0)}%`;
+  $("gear").textContent = s.gear ?? "--";
+  $("pbrake").textContent = `phanh tay: ${s.parking_brake === null ? "--" : (s.parking_brake ? "kéo" : "nhả")}`;
+  $("rpm").textContent = fmt(s.rpm, 0);
+  $("speed").textContent = `${fmt(s.speed_kph)} km/h · máy ${s.engine_running === null ? "?" : (s.engine_running ? "nổ" : "tắt")}`;
+  $("link").textContent = `${s.link.type}: ${s.link.state}`;
+  $("extra").textContent = Object.entries(s.extra || {}).map(([k, x]) => `${k}=${x}`).join("  ");
+  const il = s.interlock, b = $("banner");
+  if (il.ok) { b.style.background = il.warnings.length ? "var(--warn)" : "var(--ok)";
+    b.textContent = il.warnings.length ? `SẴN SÀNG — cảnh báo: ${il.warnings.join(", ")}` : "SẴN SÀNG — có thể chạy thử thách"; }
+  else { b.style.background = "var(--bad)"; b.textContent = `TẠM DỪNG — ${il.reasons.map(reasonText).join("; ")}`; }
+}
+
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function connect() {
+  if (ws) ws.close();
+  ws = new WebSocket($("url").value);
+  $("conn").textContent = "đang kết nối...";
+  ws.onopen = () => { $("conn").textContent = "đã kết nối"; };
+  ws.onclose = () => { $("conn").textContent = "mất kết nối — thử lại sau 1s"; setTimeout(() => { if (ws && ws.readyState === 3) connect(); }, 1000); };
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type === "state") render(msg);
+    else if (msg.type === "event") log(`EVENT ${msg.name} ${JSON.stringify(Object.fromEntries(Object.entries(msg).filter(([k]) => !["v","type","ts","name","vehicle"].includes(k))))}`);
+    else if (msg.type === "reply") log(`REPLY ${msg.cmd} ok=${msg.ok} ${msg.error || ""}`);
+    else if (msg.type === "hello") log(`HELLO obdpi v${msg.version}, ${msg.rate_hz} Hz, link=${msg.link.type}`);
+  };
+}
+$("connect").onclick = connect;
+document.querySelectorAll("[data-sim]").forEach((b) => b.onclick = () => send({ cmd: "sim_set", ...JSON.parse(b.dataset.sim) }));
+$("simreset").onclick = () => send({ cmd: "sim_reset" });
+$("mark").onclick = () => send({ cmd: "mark", label: prompt("Nhãn marker:", "mark") || "mark" });
+if (location.hostname) $("url").value = `ws://${location.hostname}:8765`;
+connect();
+</script>
+</body>
+</html>

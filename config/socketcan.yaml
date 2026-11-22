@@ -1,0 +1,25 @@
+# Phương án DÂY (dự phòng / Path C): CAN HAT MCP2515 hoặc USB-CAN (CANable/candleLight) trên Pi.
+#   sudo ip link set can0 up type can bitrate 500000 listen-only on
+#   python -m obdpi run -c config/socketcan.yaml
+# Trên Windows với CANable firmware slcan: interface: slcan, channel: "COM7", bitrate: 500000
+
+transport:
+  type: socketcan
+  socketcan:
+    interface: socketcan
+    channel: can0
+    hw_filters: true         # lọc theo ID trong decoder.signals ngay ở kernel
+    silence_timeout_s: 2.0
+
+decoder:
+  dbc: ../dbc/vehicle.dbc
+  signals: {}                # dùng chung mapping với vgate_icar_pro_2s.yaml sau Phase 2
+
+publisher:
+  port: 8765
+  rate_hz: 30
+
+logging:
+  dir: ../logs
+  candump: true
+  signals_csv: true

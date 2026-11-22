@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# log CAN thật có thể chứa VIN và dữ liệu xe -> không commit; lưu mẫu cần chia sẻ vào samples/
+logs/
+*.log
+!samples/*.log
+
+.vscode/
+.idea/
+.DS_Store
+
+# log của ELM327-emulator khi test
+elm.log*

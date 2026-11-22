@@ -1,0 +1,17 @@
+# Template — scripts/setup_pi.sh thay @USER@, @DIR@, @CONFIG@ rồi cài vào /etc/systemd/system/
+[Unit]
+Description=obdpi vehicle gateway (OBD/CAN -> WebSocket)
+After=bluetooth.service network.target
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/.venv/bin/python -m obdpi run -c @DIR@/@CONFIG@
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

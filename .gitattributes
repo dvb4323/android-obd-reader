@@ -1,0 +1,7 @@
+# Script shell và unit systemd chạy trên Pi -> luôn LF, kể cả khi commit từ Windows
+*.sh      text eol=lf
+*.service text eol=lf
+*.py      text eol=lf
+*.yaml    text eol=lf
+*.dbc     text eol=lf
+*.log     text eol=lf

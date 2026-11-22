@@ -1,0 +1,70 @@
+# Xe THẬT qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
+#   Pi:      python -m obdpi run -c config/vgate_icar_pro_2s.yaml
+#   Windows: đổi link.type -> serial, port -> COMx (xem docs/VGATE_ICAR_PRO_2S.md)
+#
+# TRẠNG THÁI: chưa có DBC của xe -> đang chạy mode "hybrid":
+#   - monitor: chưa có ID nào để lọc -> bỏ qua monitor_ids rỗng (xem decoder.signals bên dưới)
+#   - poll   : rpm, tốc độ, bàn đạp ga lấy qua PID chuẩn (chạy được ngay).
+# Sau Phase 2 (reverse-engineer), điền dbc/vehicle.dbc + decoder.signals -> vô-lăng/phanh/số sẽ có.
+
+transport:
+  type: elm
+  elm:
+    mode: hybrid            # monitor | poll | hybrid  (chốt lại sau Phase 0)
+    protocol: "0"           # đổi thành "6" khi probe xác nhận CAN 11-bit 500k -> kết nối nhanh hơn
+    timeout_ms: 200
+    adaptive_timing: 1
+    fast_response: true
+    monitor_all: false
+    monitor_ids: []         # thêm ID hex nếu muốn ghi log thêm, ví dụ ["2B0"]
+    use_st_filters: auto
+    hybrid_monitor_ms: 400
+    read_vehicle_info: true
+    link:
+      type: rfcomm          # Pi: rfcomm | Windows: serial
+      mac: "00:00:00:00:00:00"   # TODO: điền MAC của Vgate (bluetoothctl devices)
+      channel: 1            # hoặc "auto"
+      port: ""              # Windows: "COM5"
+    poll:
+      - { pid: "0C" }                               # rpm
+      - { pid: "0D" }                               # speed_kph
+      - { pid: "5A", signal: accel_pct }            # bàn đạp ga tương đối (0..100)
+      # Nếu xe không có 5A, dùng 49 và hiệu chỉnh: nhả ~15%, đạp hết ~80% (đo bằng probe)
+      # - { pid: "49", signal: accel_pct, calib: [15.0, 80.0] }
+      - { pid: "11", every: 5 }                     # throttle_pct
+      - { pid: "05", every: 20 }                    # coolant_c
+      - { pid: "42", every: 20 }                    # battery_v
+      # Path B (xe có gateway): đọc DID nhà sản xuất bằng UDS 0x22 — giá trị dưới đây CHỈ LÀ VÍ DỤ.
+      # - { name: steer_deg, header: "7D0", request: "22F010", byte: 0, length: 2, signed: true, scale: 0.1 }
+
+decoder:
+  dbc: ../dbc/vehicle.dbc
+  signals: {}               # TODO Phase 2, ví dụ:
+  #  steer_deg: { message: SAS, signal: STEER_ANGLE, invert: false }
+  #  brake_on:  { message: BRAKE, signal: BRAKE_SW }
+  #  gear:      { message: TCU, signal: GEAR_SEL, map: { 0: "P", 7: "R", 6: "N", 5: "D" } }
+
+state:
+  stale_s: 0.5
+  poll_stale_s: 2.5
+
+interlock:
+  allowed_gears: ["N", "P"]
+  max_speed_kph: 1.0
+  require_gear: true        # CHƯA có tín hiệu số -> interlock luôn báo gear_unknown (đúng: fail-safe)
+  require_speed: true
+  require_engine_running: true
+  warn_rpm: 3000
+
+publisher:
+  host: 0.0.0.0
+  port: 8765
+  rate_hz: 30
+
+logging:
+  dir: ../logs
+  candump: true
+  signals_csv: true
+  csv_hz: 10
+  rotate_mb: 50
+  level: INFO
