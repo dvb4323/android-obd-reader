@@ -13,15 +13,15 @@ python -m obdpi record -c config/re_capture.yaml --label session1
 ```
 Mỗi khi bắt đầu một thao tác, gõ nhãn rồi Enter. Ví dụ:
 
-| Nhãn | Thao tác (mỗi thao tác 10–20 s) |
-|---|---|
-| `idle` | Không động vào gì. **Luôn ghi nhãn này đầu tiên** (dùng làm baseline) |
-| `steer_left_slow` | Đánh lái từ từ hết sang trái, giữ 2 s, rồi trả về |
-| `steer_right_slow` | Tương tự với bên phải |
-| `brake` | Đạp và nhả phanh 5 lần, mỗi lần giữ khoảng 1 s |
-| `accel` | Nhấp ga nhẹ (đang ở N), 0 → khoảng 30% → 0, làm 5 lần |
-| `gear` | Giữ phanh, chuyển P → R → N → D → N → P, mỗi vị trí giữ 3 s |
-| `idle_end` | Không động vào gì |
+|         Nhãn        |             Thao tác (mỗi thao tác 10–20 s)                             |
+|---------------------|-------------------------------------------------------------------------|
+| `idle`              | Không động vào gì. **Luôn ghi nhãn này đầu tiên** (dùng làm baseline)   |
+| `steer_left_slow`   | Đánh lái từ từ hết sang trái, giữ 2 s, rồi trả về                       |
+| `steer_right_slow`  | Tương tự với bên phải                                                   |
+| `brake`             | Đạp và nhả phanh 5 lần, mỗi lần giữ khoảng 1 s                          |
+| `accel`             | Nhấp ga nhẹ (đang ở N), 0 → khoảng 30% → 0, làm 5 lần                   |
+| `gear`              | Giữ phanh, chuyển P → R → N → D → N → P, mỗi vị trí giữ 3 s             |
+| `idle_end`          | Không động vào gì                                                       |
 
 Kết quả nằm trong `logs/`: file `*_session1.log` (dạng candump) và `*_session1_markers.csv`.
 
@@ -37,12 +37,12 @@ python -m obdpi analyze logs/<file>.log --markers logs/<file>_markers.csv
 - Muốn trực quan hơn thì mở file `.log` bằng **SavvyCAN** (Windows): File → Load log (định dạng candump hoặc "Linux candump"), rồi dùng Sniffer hoặc Graph.
 
 ## 3. Dấu hiệu nhận biết (kinh nghiệm chung, cần xác nhận trên xe của bạn)
-| Tín hiệu | Thường thấy |
-|---|---|
-| Góc lái | 16 bit có dấu, factor 0.1 °/bit (đôi khi 0.04375), tần số 50–100 Hz. Giá trị đổi dấu khi qua tâm. Có thể có thêm byte tốc độ đánh lái và counter/checksum |
-| Phanh | 1 bit bật/tắt (công tắc đèn phanh), có thể kèm 1 byte áp suất dầu phanh |
-| Ga | 1 byte, 0 khi nhả. Đối chiếu với PID 0x5A hoặc 0x49 (`probe` hoặc chế độ poll) để tìm scale |
-| Cần số | Giá trị enum 3–4 bit, đổi giá trị đúng lúc chuyển P/R/N/D. Ghi lại giá trị raw tương ứng từng vị trí |
+| Tín hiệu  |                                                                         Thường thấy                                                                         |
+|-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Góc lái   | 16 bit có dấu, factor 0.1 °/bit (đôi khi 0.04375), tần số 50–100 Hz. Giá trị đổi dấu khi qua tâm. Có thể có thêm byte tốc độ đánh lái và counter/checksum   |
+| Phanh     | 1 bit bật/tắt (công tắc đèn phanh), có thể kèm 1 byte áp suất dầu phanh                                                                                     |
+| Ga        | 1 byte, 0 khi nhả. Đối chiếu với PID 0x5A hoặc 0x49 (`probe` hoặc chế độ poll) để tìm scale                                                                 |
+| Cần số    | Giá trị enum 3–4 bit, đổi giá trị đúng lúc chuyển P/R/N/D. Ghi lại giá trị raw tương ứng từng vị trí                                                        |
 
 ## 4. Viết DBC và mapping
 Ví dụ, giả sử tìm được góc lái ở ID `0x2B0`, byte 0–1 little-endian có dấu, 0.1 °/bit:
