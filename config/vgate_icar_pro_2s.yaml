@@ -1,5 +1,5 @@
 # Xe THẬT qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
-#   Pi:      python -m obdpi run -c config/vgate_icar_pro_2s.yaml
+#   Pi:      python main.py run -c config/vgate_icar_pro_2s.yaml
 #   Windows: đổi link.type -> serial, port -> COMx (xem docs/VGATE_ICAR_PRO_2S.md)
 #
 # TRẠNG THÁI: chưa có DBC của xe -> đang chạy mode "hybrid":

@@ -9,7 +9,7 @@ Mục tiêu: điền `dbc/vehicle.dbc` và `decoder.signals` trong config. Xe Vi
 
 ## 1. Ghi log có nhãn
 ```bash
-python -m obdpi record -c config/re_capture.yaml --label session1
+python main.py record -c config/re_capture.yaml --label session1
 ```
 Mỗi khi bắt đầu một thao tác, gõ nhãn rồi Enter. Ví dụ:
 
@@ -29,7 +29,7 @@ Kết quả nằm trong `logs/`: file `*_session1.log` (dạng candump) và `*_s
 
 ## 2. Phân tích trên Windows
 ```bash
-python -m obdpi analyze logs/<file>.log --markers logs/<file>_markers.csv
+python main.py analyze logs/<file>.log --markers logs/<file>_markers.csv
 ```
 - Bảng đầu liệt kê từng ID kèm tần số (Hz), DLC, và các byte có thay đổi. Cột `C` đánh dấu byte nghi là **counter** (tăng dần mod 16). Byte counter không phải tín hiệu, nhưng nó cho biết message nào là message định kỳ.
 - Phần "Ứng viên theo marker" liệt kê các byte **đứng yên trong `idle` nhưng thay đổi trong `steer_*`, `brake`...**. Đây là ứng viên tín hiệu.
@@ -64,7 +64,7 @@ Khi khai báo xong, obdpi **tự lấy các ID trong mapping để làm filter t
 
 ## 5. Kiểm chứng bằng replay (không cần ra xe)
 ```bash
-python -m obdpi replay logs/<file>.log -c config/vgate_icar_pro_2s.yaml
+python main.py replay logs/<file>.log -c config/vgate_icar_pro_2s.yaml
 ```
 Mở `examples/web_monitor.html` và xem vô-lăng, phanh, số có chạy đúng theo nhãn không. Nên thêm test trong `tests/` cho từng tín hiệu (xem `tests/test_decoder_state.py`) để về sau sửa DBC không làm hỏng tín hiệu đã chạy đúng.
 

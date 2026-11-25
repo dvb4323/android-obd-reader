@@ -23,7 +23,7 @@ Hai bên **không làm tuần tự** ("tôi làm xong rồi teammate mới làm"
 
 | | Bạn (lớp dưới, repo này) | Teammate (UI và thử thách) |
 |---|---|---|
-| Dựa vào | Xe thật, Vgate, Pi | **[docs/CONTRACT.md](docs/CONTRACT.md)** + `python -m obdpi mock` |
+| Dựa vào | Xe thật, Vgate, Pi | **[docs/CONTRACT.md](docs/CONTRACT.md)** + `python main.py mock` |
 | Việc chính | Phase 0 probe → reverse-engineer → `dbc/vehicle.dbc` → chạy ổn định trên Pi | Màn hình, logic thử thách, chấm điểm, xử lý interlock |
 | Không cần | Biết UI làm bằng gì | Biết gì về ELM, CAN, DBC, Bluetooth |
 
@@ -35,9 +35,10 @@ Teammate **không import code nội bộ** của obdpi. Teammate chỉ dùng Web
 python -m venv .venv
 .venv\Scripts\activate                # Pi/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                # 46 test, khoảng 7 s, không cần phần cứng
+pytest                                # 49 test, khoảng 8 s, không cần phần cứng
 
-python -m obdpi mock                  # xe giả lập + WebSocket ws://localhost:8765
+python main.py                        # in danh sách lệnh
+python main.py mock                   # xe giả lập + WebSocket ws://localhost:8765
 #   mở examples/web_monitor.html bằng trình duyệt     -> xem dữ liệu, bấm nút giả lập số D...
 #   python examples/trainer_console.py                -> khung chương trình tập lái mẫu
 ```
@@ -46,24 +47,42 @@ Muốn test driver ELM với một adapter giả lập khác (không phải xe g
 ```bash
 pip install ELM327-emulator
 python -m elm -n 35000 -s car                 # cửa sổ 1: emulator TCP
-python -m obdpi probe --tcp 127.0.0.1:35000   # cửa sổ 2
+python main.py probe --tcp 127.0.0.1:35000    # cửa sổ 2
 ```
 
 ## Các lệnh
 
 | Lệnh | Dùng khi |
 |---|---|
-| `obdpi probe --serial COM5` (Windows) / `--rfcomm <MAC>` (Pi) | **Phase 0**: kiểm tra adapter + xe, kết luận Path A/B/C |
-| `obdpi record -c config/re_capture.yaml --label s1` | Ghi log CAN có nhãn để reverse-engineer |
-| `obdpi analyze logs/x.log --markers logs/x_markers.csv` | Tìm byte ứng viên cho vô-lăng, phanh, ga, số |
-| `obdpi replay logs/x.log -c config/vgate_icar_pro_2s.yaml` | Kiểm chứng DBC, cho teammate dev với dữ liệu thật |
-| `obdpi run -c config/vgate_icar_pro_2s.yaml` | **Service chính trên Pi** (systemd: `scripts/setup_pi.sh`) |
-| `obdpi mock` | Teammate dev UI |
+| `python main.py probe --serial COM5` (Windows) / `--rfcomm <MAC>` (Pi) | **Phase 0**: kiểm tra adapter + xe, kết luận Path A/B/C |
+| `python main.py record -c config/re_capture.yaml --label s1` | Ghi log CAN có nhãn để reverse-engineer |
+| `python main.py analyze logs/x.log --markers logs/x_markers.csv` | Tìm byte ứng viên cho vô-lăng, phanh, ga, số |
+| `python main.py replay logs/x.log -c config/vgate_icar_pro_2s.yaml` | Kiểm chứng DBC, cho teammate dev với dữ liệu thật |
+| `python main.py run -c config/vgate_icar_pro_2s.yaml` | **Service chính trên Pi** (systemd: `scripts/setup_pi.sh`) |
+| `python main.py mock` | Teammate dev UI |
 
-(`obdpi` = `python -m obdpi`.)
+Chạy `python main.py` không kèm lệnh để xem danh sách lệnh, `python main.py <lệnh> -h` để xem tham số. `python main.py --version` cho biết bản đang chạy (hữu ích khi kiểm tra Pi). Hai cách gọi `python -m obdpi <lệnh>` và `obdpi <lệnh>` (sau `pip install -e .`) chạy cùng một chương trình.
+
+## Chương trình bắt đầu từ đâu (main)
+
+Điểm vào duy nhất là **[`main.py`](main.py)** ở thư mục gốc, tương đương `main.c` bên MCU. Python được thông dịch nên không có bước biên dịch hay nạp: trên Pi, systemd gọi thẳng `.venv/bin/python main.py run -c <config>` mỗi khi khởi động ([systemd/obdpi.service](systemd/obdpi.service)).
+
+```
+main.py                    main(): kiểm tra Python + thư viện → gọi CLI
+ └─ src/obdpi/cli.py       main(): đọc lệnh (run/mock/probe/...) → load_config(file yaml)
+     └─ src/obdpi/app.py   App(cfg): tạo và nối các khối · App.run(): vòng lặp chính
+         ├─ transports/    đọc dữ liệu: Vgate (Bluetooth) | SocketCAN | replay | simulator
+         ├─ logger.py      ghi log CAN + CSV
+         ├─ decoder.py     CAN frame → tín hiệu (dbc/*.dbc)
+         ├─ state.py       trạng thái xe · interlock.py: khóa an toàn
+         └─ publisher.py   WebSocket ws://<pi>:8765 → UI của teammate
+```
+
+UI và thử thách của teammate là **một chương trình riêng, có `main` riêng**, ví dụ `ui/main.py` (Python) hoặc `ui/index.html` (web). Hai chương trình chỉ nói chuyện qua WebSocket.
 
 ## Cấu trúc
 ```
+main.py                ĐIỂM VÀO CHƯƠNG TRÌNH: python main.py <lệnh>
 src/obdpi/
   elm/link.py          RFCOMM (Pi) · serial COM (Windows) · TCP (emulator, adapter WiFi)
   elm/protocol.py      driver ELM327 v2.3 + STN: init, query ISO-TP, monitor có filter, chặn lệnh ghi
@@ -73,7 +92,8 @@ src/obdpi/
   state.py             trạng thái + valid/stale + event · interlock.py: khóa an toàn
   publisher.py         WebSocket server · client.py: SDK cho teammate
   logger.py            candump log + markers + CSV tín hiệu
-  probe.py · analyze.py · cli.py · app.py
+  cli.py · app.py      đọc lệnh · lắp ráp và chạy pipeline
+  probe.py · analyze.py
 config/                mock · vgate_icar_pro_2s · re_capture · socketcan
 dbc/                   sim_vehicle.dbc (xe giả lập) · vehicle.dbc (xe thật, điền sau Phase 2)
 docs/                  CONTRACT · VGATE_ICAR_PRO_2S · PI_SETUP · REVERSE_ENGINEERING
@@ -116,8 +136,8 @@ Build AOSP cần máy host Linux mạnh (Windows không build được). Pi4 cũ
 - [x] Decoder DBC, state valid/stale, event, interlock N/P + đứng yên + nổ máy
 - [x] WebSocket hợp đồng v1, SDK client, ví dụ cho teammate, web monitor
 - [x] probe (Phase 0), record + markers, analyze (Phase 2)
-- [x] Test: 46 test (fake ELM327 mức byte, simulator → log → replay, WebSocket end-to-end), đã kiểm chứng thêm với ELM327-emulator của bên thứ ba
-- [ ] **Phase 0 trên xe thật** với Vgate: `obdpi probe` (việc tiếp theo của bạn)
+- [x] Test: 49 test (fake ELM327 mức byte, simulator → log → replay, WebSocket end-to-end), đã kiểm chứng thêm với ELM327-emulator của bên thứ ba
+- [ ] **Phase 0 trên xe thật** với Vgate: `python main.py probe` (việc tiếp theo của bạn)
 - [ ] Phase 2: điền `dbc/vehicle.dbc` + `decoder.signals` (vô-lăng, phanh, ga, số)
 - [ ] Đo thực tế trên Pi4: độ trễ frame → WebSocket (mục tiêu < 50 ms), soak test 60 phút
 - [ ] Nguồn điện trên xe + tắt máy an toàn + overlay FS (docs/PI_SETUP.md)

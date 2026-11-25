@@ -30,13 +30,13 @@ Sau đó điền MAC vào `config/vgate_icar_pro_2s.yaml`, mục `transport.elm.
 
 ## 4. Phase 0 trên Pi (nếu chưa làm trên Windows)
 ```bash
-.venv/bin/python -m obdpi probe --rfcomm 8C:DE:52:xx:xx:xx --channel auto
+.venv/bin/python main.py probe --rfcomm 8C:DE:52:xx:xx:xx --channel auto
 ```
 
 ## 5. Chạy
 ```bash
 # chạy tay để xem log
-.venv/bin/python -m obdpi run -c config/vgate_icar_pro_2s.yaml
+.venv/bin/python main.py run -c config/vgate_icar_pro_2s.yaml
 # hoặc chạy dạng service (tự chạy khi Pi khởi động, tự restart khi lỗi)
 sudo systemctl start obdpi
 journalctl -u obdpi -f
@@ -47,7 +47,7 @@ Kiểm tra nhanh từ laptop cùng mạng: mở `examples/web_monitor.html` và 
 - **USB-CAN (CANable / candleLight, driver `gs_usb`)**: cắm là chạy, có sẵn interface `can0`.
 - **MCP2515 HAT**: thêm vào `/boot/firmware/config.txt`, ví dụ
   `dtparam=spi=on` và `dtoverlay=mcp2515-can0,oscillator=12000000,interrupt=25` (giá trị **theo thạch anh và chân của board**, xem tài liệu nhà sản xuất HAT).
-- Bật ở chế độ **chỉ nghe**: `bash scripts/can0_up.sh` (500 kbit/s, `listen-only on`). Sau đó chạy `obdpi run -c config/socketcan.yaml`.
+- Bật ở chế độ **chỉ nghe**: `bash scripts/can0_up.sh` (500 kbit/s, `listen-only on`). Sau đó chạy `.venv/bin/python main.py run -c config/socketcan.yaml`.
 - Đấu nối: OBD chân **6 = CAN-H**, **14 = CAN-L**, **4/5 = GND**. **Không** nối chân 16 (+12V) vào board.
 
 ## 7. Nguồn điện và độ bền khi gắn trên xe

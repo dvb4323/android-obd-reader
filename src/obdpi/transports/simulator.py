@@ -1,7 +1,7 @@
 """Xe giả lập: sinh CAN frame thật (encode bằng dbc/sim_vehicle.dbc) -> đi qua ĐÚNG pipeline như xe thật.
 
 Teammate dùng để dev UI trên Windows, không cần xe/Pi/adapter:
-    python -m obdpi mock
+    python main.py mock
 
 Kịch bản "demo" lặp mỗi 60s: idle -> đánh lái qua lại -> đạp phanh -> nhấp ga -> giữ lái -> vào số D
 (để test interlock) -> về N. Điều khiển trực tiếp qua WebSocket:

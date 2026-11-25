@@ -1,7 +1,7 @@
 """Ghi log ra đĩa.
 
 * CandumpLogger : CAN thô dạng `(ts) can0 ID#DATA` — mở được bằng SavvyCAN (Windows), can-utils,
-                  cantools, python-can; dùng lại cho `obdpi replay` và `obdpi analyze`.
+                  cantools, python-can; dùng lại cho lệnh `replay` và `analyze`.
 * markers CSV   : mốc thời gian có nhãn ("steer_left", "brake"...) để đối chiếu khi reverse-engineer.
 * SignalCsvLogger: tín hiệu đã decode (tuỳ chọn) để vẽ biểu đồ bằng Excel.
 """

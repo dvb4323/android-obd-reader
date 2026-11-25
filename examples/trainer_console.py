@@ -1,6 +1,6 @@
 """KHUNG chương trình tập lái — điểm khởi đầu cho teammate (thay phần in console bằng UI thật).
 
-    Terminal 1:  python -m obdpi mock                 # hoặc trên Pi: obdpi run -c config/vgate_icar_pro_2s.yaml
+    Terminal 1:  python main.py mock                 # hoặc trên Pi: python main.py run -c config/vgate_icar_pro_2s.yaml
     Terminal 2:  python examples/trainer_console.py   # --url ws://<ip-pi>:8765
 
 Thiết kế: mỗi thử thách là một state machine nhỏ `update(snapshot, dt) -> RUNNING|PASSED|FAILED`.

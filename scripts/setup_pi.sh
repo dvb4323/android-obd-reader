@@ -31,6 +31,6 @@ cat <<EOF
 
 Xong. Việc còn lại:
   1. Pair Vgate (PIN 1234) và điền MAC vào $CONFIG  -> xem docs/PI_SETUP.md
-  2. Chạy probe 1 lần:   .venv/bin/python -m obdpi probe --rfcomm <MAC>
+  2. Chạy probe 1 lần:   .venv/bin/python main.py probe --rfcomm <MAC>
   3. Start service:      sudo systemctl start obdpi && journalctl -u obdpi -f
 EOF

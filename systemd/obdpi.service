@@ -8,7 +8,7 @@ Wants=bluetooth.service
 Type=simple
 User=@USER@
 WorkingDirectory=@DIR@
-ExecStart=@DIR@/.venv/bin/python -m obdpi run -c @DIR@/@CONFIG@
+ExecStart=@DIR@/.venv/bin/python @DIR@/main.py run -c @DIR@/@CONFIG@
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1

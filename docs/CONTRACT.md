@@ -12,7 +12,7 @@
 | Tần số        | `state` mặc định **30 Hz** (`publisher.rate_hz`)                                  |
 | Mất kết nối   | Server không giữ trạng thái theo client. Client tự kết nối lại (SDK đã làm sẵn)   |
 
-Dev không cần xe: chạy `python -m obdpi mock`. Server giả lập sẽ phát đúng các bản tin bên dưới.
+Dev không cần xe: chạy `python main.py mock`. Server giả lập sẽ phát đúng các bản tin bên dưới.
 
 ## Server → client
 

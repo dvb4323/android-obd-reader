@@ -1,6 +1,6 @@
 # Vgate iCar Pro 2S: có dùng được cho Pi4 không?
 
-**Kết luận ngắn:** **DÙNG ĐƯỢC, và nên dùng nó trước khi mua thêm phần cứng.** Vgate kết nối với Pi4 qua Bluetooth Classic SPP (RFCOMM), giống hệt cách app Android đang dùng. Adapter chắc chắn làm được phần poll PID, VIN, DTC và UDS. Khả năng **nghe CAN thụ động có lọc ID** (thứ cần cho vô-lăng, phanh, cần số) thì *nhiều khả năng* làm được, nhưng phải xác nhận bằng `obdpi probe` trên xe thật. Chỉ mua thêm adapter khác khi probe cho thấy không đạt.
+**Kết luận ngắn:** **DÙNG ĐƯỢC, và nên dùng nó trước khi mua thêm phần cứng.** Vgate kết nối với Pi4 qua Bluetooth Classic SPP (RFCOMM), giống hệt cách app Android đang dùng. Adapter chắc chắn làm được phần poll PID, VIN, DTC và UDS. Khả năng **nghe CAN thụ động có lọc ID** (thứ cần cho vô-lăng, phanh, cần số) thì *nhiều khả năng* làm được, nhưng phải xác nhận bằng `python main.py probe` trên xe thật. Chỉ mua thêm adapter khác khi probe cho thấy không đạt.
 
 ## 1. Thông số đã xác minh được
 
@@ -41,7 +41,7 @@
 
 1. Settings → Bluetooth → Add device → `Android-Vlink` → PIN `1234`.
 2. Vào *More Bluetooth settings* → tab **COM Ports**. Ghi lại cổng **Outgoing** của `Android-Vlink`, ví dụ `COM5`.
-3. Chạy `python -m obdpi probe --serial COM5` lúc **xe đang nổ máy**, rồi đánh lái nhẹ và đạp phanh trong 10 s nghe thụ động.
+3. Chạy `python main.py probe --serial COM5` lúc **xe đang nổ máy**, rồi đánh lái nhẹ và đạp phanh trong 10 s nghe thụ động.
 4. Đọc phần **KẾT LUẬN**:
    - `BROADCAST_VISIBLE` → Path A: dùng Vgate ở mode `monitor` hoặc `hybrid`.
    - `NO_BROADCAST` → xe có gateway: Path B (UDS) hoặc Path C (đấu dây sau gateway bằng USB-CAN).

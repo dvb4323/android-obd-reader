@@ -1,4 +1,4 @@
-"""Dòng lệnh: python -m obdpi <lệnh> ...
+"""Dòng lệnh của obdpi. Điểm vào: python main.py <lệnh>  (tương đương: python -m obdpi <lệnh>)
 
   run      chạy gateway theo file config (service chính trên Pi)
   mock     chạy xe giả lập + WebSocket (cho teammate dev UI trên Windows)
@@ -17,9 +17,18 @@ import sys
 import threading
 from pathlib import Path
 
+from . import CONTRACT_VERSION, __version__
 from .config import AppConfig, ConfigError, LinkConfig, load_config
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+EXAMPLES = """\
+ví dụ:
+  %(prog)s mock                                   xe giả lập, không cần xe (teammate dev UI)
+  %(prog)s run -c config/vgate_icar_pro_2s.yaml   chạy với xe thật qua Vgate (service trên Pi)
+  %(prog)s probe --serial COM5                    Phase 0 trên Windows (Pi: --rfcomm <MAC>)
+  %(prog)s <lệnh> -h                              xem tham số của từng lệnh
+"""
 
 
 def _setup_logging(level: str) -> None:
@@ -117,8 +126,10 @@ def cmd_analyze(args: argparse.Namespace) -> None:
                       Path(args.csv) if args.csv else None))
 
 
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="obdpi", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def build_parser(prog: str = "obdpi") -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog=prog, description=__doc__, epilog=EXAMPLES,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version", version=f"obdpi {__version__} (contract v{CONTRACT_VERSION})")
     p.add_argument("--log-level", default=None, help="DEBUG | INFO | WARNING")
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -166,13 +177,18 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, prog: str = "obdpi") -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
         except (AttributeError, ValueError):
             pass
-    args = build_parser().parse_args(argv)
+    parser = build_parser(prog)
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:  # gõ không kèm lệnh -> in hướng dẫn thay vì báo lỗi
+        parser.print_help()
+        return
+    args = parser.parse_args(argv)
     try:
         args.func(args)
     except ConfigError as exc:

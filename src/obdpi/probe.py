@@ -1,7 +1,7 @@
 """Phase 0 — Go/No-go trên xe thật. Chạy được NGAY trên laptop Windows (COM port Bluetooth của Vgate).
 
-    python -m obdpi probe --serial COM5
-    python -m obdpi probe --rfcomm AA:BB:CC:DD:EE:FF        (trên Pi)
+    python main.py probe --serial COM5
+    python main.py probe --rfcomm AA:BB:CC:DD:EE:FF        (trên Pi)
 
 Trả lời 3 câu hỏi quyết định kiến trúc:
   1. Adapter là gì (ELM version, có lệnh STN không), xe dùng protocol nào?

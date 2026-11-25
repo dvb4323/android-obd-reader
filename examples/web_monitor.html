@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>obdpi monitor</title>
 <!-- Trang debug: mở thẳng file này bằng trình duyệt (Windows hoặc Chromium trên Pi).
-     Hiển thị toàn bộ hợp đồng v1 và có nút điều khiển simulator (chỉ hoạt động khi chạy `obdpi mock`). -->
+     Hiển thị toàn bộ hợp đồng v1 và có nút điều khiển simulator (chỉ hoạt động khi chạy `python main.py mock`). -->
 <style>
   :root { --bg:#0f1419; --card:#1a2129; --fg:#e6e6e6; --muted:#8a96a3; --ok:#2ecc71; --bad:#e74c3c; --warn:#f39c12; --accent:#3498db; }
   * { box-sizing: border-box; }
@@ -51,7 +51,7 @@
   <div class="card"><div class="label">Link / thông tin</div><div id="link">--</div><div class="label" id="extra"></div></div>
 </div>
 <div class="card" style="margin-top:12px">
-  <div class="label">Simulator (chỉ khi chạy obdpi mock) &amp; marker</div>
+  <div class="label">Simulator (chỉ khi chạy python main.py mock) &amp; marker</div>
   <div class="row">
     <button class="secondary" data-sim='{"gear":"N"}'>Số N</button>
     <button class="secondary" data-sim='{"gear":"D"}'>Số D</button>

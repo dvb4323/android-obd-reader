@@ -1,8 +1,8 @@
 """Phase 2 — hỗ trợ reverse-engineer từ file log candump (+ markers CSV). Chạy tốt trên Windows.
 
-    python -m obdpi analyze logs/20261122_101500_steer.log
-    python -m obdpi analyze logs/x.log --markers logs/x_markers.csv
-    python -m obdpi analyze logs/x.log --id 0C0 --csv steer_0C0.csv     # xuất từng byte để vẽ bằng Excel
+    python main.py analyze logs/20261122_101500_steer.log
+    python main.py analyze logs/x.log --markers logs/x_markers.csv
+    python main.py analyze logs/x.log --id 0C0 --csv steer_0C0.csv     # xuất từng byte để vẽ bằng Excel
 
 Cho mỗi CAN ID: tần số, DLC, byte nào thay đổi, byte nào trông như counter. Nếu có markers
 (ví dụ "idle", "steer_sweep", "brake"), liệt kê byte chỉ thay đổi trong một nhãn -> ứng viên tín hiệu.

@@ -1,5 +1,5 @@
 # Xe GIẢ LẬP — cho teammate dev UI trên Windows/Pi mà không cần xe, adapter.
-#   python -m obdpi mock            (mặc định dùng file này)
+#   python main.py mock            (mặc định dùng file này)
 # Đường dẫn tương đối tính theo thư mục chứa file config này.
 
 transport:

@@ -1,6 +1,6 @@
 # Phương án DÂY (dự phòng / Path C): CAN HAT MCP2515 hoặc USB-CAN (CANable/candleLight) trên Pi.
 #   sudo ip link set can0 up type can bitrate 500000 listen-only on
-#   python -m obdpi run -c config/socketcan.yaml
+#   python main.py run -c config/socketcan.yaml
 # Trên Windows với CANable firmware slcan: interface: slcan, channel: "COM7", bitrate: 500000
 
 transport:
