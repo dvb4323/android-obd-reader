@@ -1,6 +1,6 @@
 # Vgate iCar Pro 2S: có dùng được cho Pi4 không?
 
-**Kết luận ngắn:** **DÙNG ĐƯỢC, và nên dùng nó trước khi mua thêm phần cứng.** Vgate kết nối với Pi4 qua Bluetooth Classic SPP (RFCOMM), giống hệt cách app Android đang dùng. Adapter chắc chắn làm được phần poll PID, VIN, DTC và UDS. Khả năng **nghe CAN thụ động có lọc ID** (thứ cần cho vô-lăng, phanh, cần số) thì *nhiều khả năng* làm được, nhưng phải xác nhận bằng `python main.py probe` trên xe thật. Chỉ mua thêm adapter khác khi probe cho thấy không đạt.
+**Kết luận ngắn:** **DÙNG ĐƯỢC, và nên dùng nó trước khi mua thêm phần cứng.** Vgate kết nối với Pi4 qua Bluetooth Classic SPP (RFCOMM). Trên Pi chạy Android (nền chính), app OBD Gateway dùng `BluetoothSocket` với UUID SPP `00001101-...`, giống cách các app OBD Android vẫn làm. Trên Raspberry Pi OS, bản Python dùng socket RFCOMM của BlueZ. Adapter chắc chắn làm được phần poll PID, VIN, DTC và UDS. Khả năng **nghe CAN thụ động có lọc ID** (thứ cần cho vô-lăng, phanh, cần số) thì *nhiều khả năng* làm được, nhưng phải xác nhận bằng `python main.py probe` trên xe thật. Chỉ mua thêm adapter khác khi probe cho thấy không đạt.
 
 ## 1. Thông số đã xác minh được
 
@@ -22,7 +22,7 @@
 
 | Việc | Đánh giá | Ghi chú |
 |---|---|---|
-| Pi4 kết nối qua Bluetooth | ✅ | BlueZ: pair PIN 1234, sau đó obdpi mở RFCOMM kênh 1 (`channel: auto` thử kênh 1..5) |
+| Pi4 kết nối qua Bluetooth | ✅ | **Android**: ghép đôi PIN 1234 trong Settings, chọn `Android-Vlink` trên app. Kết nối thử lần lượt SPP secure → insecure → kênh cố định. **Pi OS**: BlueZ pair rồi mở RFCOMM kênh 1 (`channel: auto` thử kênh 1..5) |
 | Poll PID: rpm, tốc độ, bàn đạp ga (0x5A/0x49), nhiệt độ, điện áp | ✅ | ~21 ms/PID. Với `fast_response`, vòng 3 PID chính đạt khoảng 10 Hz |
 | VIN, DTC | ✅ | Đọc 1 lần khi kết nối |
 | UDS 0x22 (Path B, xe có gateway) | ✅ (về mặt lệnh) | Cần biết DID của hãng. Xem REVERSE_ENGINEERING.md |

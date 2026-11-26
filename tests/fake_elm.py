@@ -62,12 +62,14 @@ class FakeElm(ByteLink):
         buffer_full_every: int | None = None,
         st: bool = False,
         fail_open: bool = False,
+        dpn: str = "A6",
     ):
         self.responses = {**DEFAULT_RESPONSES, **(responses or {})}
         self.monitor_frames = list(DEFAULT_MONITOR) if monitor_frames is None else monitor_frames
         self.buffer_full_every = buffer_full_every
         self.st = st
         self.fail_open = fail_open
+        self.dpn = dpn
         self.rx = bytearray()
         self.inbuf = bytearray()
         self.sent: list[str] = []
@@ -152,7 +154,7 @@ class FakeElm(ByteLink):
         elif norm == "ATRV":
             out.append("12.6V")
         elif norm == "ATDPN":
-            out.append("A6")
+            out.append(self.dpn)
         elif norm == "ATDP":
             out.append("AUTO, ISO 15765-4 (CAN 11/500)")
         elif norm == "STI":

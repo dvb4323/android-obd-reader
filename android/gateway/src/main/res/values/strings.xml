@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OBD Gateway</string>
+    <string name="subtitle">Lớp dưới của hệ thống tập lái: đọc CAN qua Vgate iCar Pro 2S (Bluetooth), phát dữ liệu cho UI luyện tập qua WebSocket (hợp đồng v1).</string>
+    <string name="channel_name">Gateway dữ liệu xe</string>
+    <string name="grant_permissions">Cấp quyền Bluetooth và thông báo</string>
+    <string name="profile">Hồ sơ: </string>
+    <string name="pick_device">Chọn thiết bị</string>
+    <string name="auto_start">Tự chạy khi Raspberry Pi khởi động</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="replay">Phát lại log</string>
+    <string name="sim_d">Số D</string>
+    <string name="sim_n">Về N</string>
+    <string name="sim_brake">Phanh</string>
+    <string name="sim_left">Xi-nhan T</string>
+    <string name="sim_park">Nhả p.tay</string>
+    <string name="sim_reset">Reset</string>
+    <string name="mark_hint">Nhãn mốc, ví dụ gear_D, steer_left</string>
+    <string name="mark">Đánh dấu</string>
+    <string name="log_title">Log gần nhất</string>
+    <string name="notif_starting">Đang khởi động (%1$s)…</string>
+    <string name="notif_running">ws://127.0.0.1:%1$d · %2$s</string>
+    <string name="notif_restarting">Khởi động lại sau %1$d s: %2$s</string>
+</resources>

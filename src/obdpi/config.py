@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import types
 import typing
 from dataclasses import dataclass, field
@@ -28,7 +29,7 @@ class LinkConfig:
     """Kênh byte tới adapter ELM327.
 
     type:
-      rfcomm -> Bluetooth Classic SPP trực tiếp bằng socket (Linux/Pi). Cần `mac`.
+      rfcomm -> Bluetooth Classic SPP. Cần `mac`. Python: socket AF_BLUETOOTH (Linux). Android: BluetoothSocket (UUID SPP).
       serial -> cổng serial: COMx (Windows, Bluetooth SPP đã pair) hoặc /dev/rfcomm0, /dev/ttyUSB0.
       tcp    -> host:port (ELM327-emulator, adapter WiFi 192.168.0.10:35000).
     """
@@ -141,6 +142,9 @@ class SignalMapConfig:
     invert: bool = False  # đảo dấu (ví dụ DBC quy ước phải dương, hợp đồng quy ước trái dương)
     map: dict[int, str] | None = None  # enum: raw -> "P"/"R"/"N"/"D"
     threshold: float | None = None  # analog -> bool (value >= threshold)
+    # Giữ giá trị true thêm N giây sau lần true cuối — lọc nhấp nháy khi chỉ đọc được ĐÈN xi-nhan (~1,5 Hz)
+    # thay vì công tắc. Ví dụ turn_left: { ..., hold_true_s: 0.8 }
+    hold_true_s: float | None = None
 
 
 @dataclass
@@ -160,13 +164,20 @@ class StateConfig:
 
 @dataclass
 class InterlockConfig:
-    allowed_gears: list[str] = field(default_factory=lambda: ["N", "P"])
+    # Đề tài: "chỉ hoạt động khi xe đang nổ máy và về số N". Xe số tự động ở P còn an toàn hơn (có chốt cơ khí) —
+    # thêm "P" vào đây nếu GVHD đồng ý.
+    allowed_gears: list[str] = field(default_factory=lambda: ["N"])
     max_speed_kph: float = 1.0
     require_gear: bool = True
     require_speed: bool = True
     require_engine_running: bool = True
     require_link: bool = True
+    # Xe số tự động ở N KHÔNG có chốt cơ khí như P -> xe có thể trôi trên dốc. Bật khi đã đọc được phanh tay trên CAN.
+    require_parking_brake: bool = False
     warn_rpm: float = 3000.0
+    # "Fail nhanh, phục hồi chậm": báo KHÔNG an toàn ngay lập tức, nhưng chỉ báo an toàn trở lại khi mọi điều kiện
+    # đạt liên tục recover_s giây -> tránh thử thách bị dừng/chạy liên tục khi tín hiệu chập chờn qua Bluetooth.
+    recover_s: float = 1.0
 
 
 @dataclass
@@ -183,6 +194,8 @@ class LoggingConfig:
     signals_csv: bool = False
     csv_hz: float = 10.0
     rotate_mb: float = 50.0
+    keep_mb: float = 2000.0  # tổng dung lượng log tối đa; vượt thì xoá file CŨ nhất (0 = không giới hạn)
+    min_free_mb: float = 200.0  # ổ đĩa còn ít hơn -> xoá log cũ; vẫn thiếu thì tạm ngừng ghi log (0 = tắt)
     label: str = ""
     level: str = "INFO"
 
@@ -280,7 +293,12 @@ def load_config(path: str | Path | None) -> AppConfig:
     p = Path(path).resolve()
     if not p.exists():
         raise ConfigError(f"Không tìm thấy file config: {p}")
-    raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{p.name}: YAML sai cú pháp — {exc}") from None
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{p.name}: file không phải UTF-8 ({exc})") from None
     if not isinstance(raw, dict):
         raise ConfigError(f"{p}: nội dung gốc phải là mapping")
     raw.pop("base_dir", None)
@@ -290,7 +308,30 @@ def load_config(path: str | Path | None) -> AppConfig:
     return cfg
 
 
+_HEX = re.compile(r"^[0-9A-Fa-f]+$")
+
+
+def _hex(where: str, value: str, lengths: tuple[int, ...] | None = None, even: bool = False) -> str:
+    """Kiểm tra chuỗi hex trong config -> báo ConfigError rõ ràng thay vì ValueError lúc chạy."""
+    v = str(value).replace(" ", "")
+    if not v or not _HEX.fullmatch(v):
+        raise ConfigError(f"{where}: '{value}' không phải số hex")
+    if lengths and len(v) not in lengths:
+        raise ConfigError(f"{where}: '{value}' phải dài {' hoặc '.join(map(str, lengths))} ký tự hex")
+    if even and len(v) % 2:
+        raise ConfigError(f"{where}: '{value}' phải có số ký tự hex chẵn (mỗi byte 2 ký tự)")
+    return v
+
+
+def _positive(where: str, value: float, allow_zero: bool = False) -> None:
+    if value < 0 or (value == 0 and not allow_zero):
+        raise ConfigError(f"{where} phải {'>= 0' if allow_zero else '> 0'} (đang là {value})")
+
+
 def validate(cfg: AppConfig) -> None:
+    from .contract import GEAR_VALUES
+    from .obd.pids import PIDS
+
     t = cfg.transport
     if t.type not in {"elm", "socketcan", "replay", "simulator"}:
         raise ConfigError(f"transport.type không hợp lệ: {t.type}")
@@ -298,14 +339,55 @@ def validate(cfg: AppConfig) -> None:
         raise ConfigError(f"transport.elm.mode không hợp lệ: {t.elm.mode}")
     if t.elm.link.type not in {"rfcomm", "serial", "tcp"}:
         raise ConfigError(f"transport.elm.link.type không hợp lệ: {t.elm.link.type}")
+    if t.elm.use_st_filters not in {"auto", "true", "false"}:
+        raise ConfigError("transport.elm.use_st_filters phải là auto | true | false")
+    for i, x in enumerate(t.elm.monitor_ids):
+        if int(_hex(f"transport.elm.monitor_ids[{i}]", x, lengths=tuple(range(1, 9))), 16) > 0x1FFFFFFF:
+            raise ConfigError(f"transport.elm.monitor_ids[{i}]: {x} vượt quá CAN ID 29-bit")
     for i, req in enumerate(t.elm.poll):
+        where = f"transport.elm.poll[{i}]"
         if (req.pid is None) == (req.request is None):
-            raise ConfigError(f"transport.elm.poll[{i}]: cần đúng một trong 'pid' hoặc 'request'")
-        if req.request is not None and not (req.name or req.signal):
-            raise ConfigError(f"transport.elm.poll[{i}]: request tuỳ biến cần 'name' (tên tín hiệu)")
+            raise ConfigError(f"{where}: cần đúng một trong 'pid' hoặc 'request'")
+        if req.pid is not None:
+            pid = int(_hex(f"{where}.pid", req.pid, lengths=(1, 2)), 16)
+            if pid not in PIDS:
+                raise ConfigError(f"{where}.pid {req.pid}: chưa có trong obd/pids.py (có: {[f'{p:02X}' for p in PIDS]})")
+        if req.request is not None:
+            if not (req.name or req.signal):
+                raise ConfigError(f"{where}: request tuỳ biến cần 'name' (tên tín hiệu)")
+            _hex(f"{where}.request", req.request, even=True)
+        if req.header is not None:
+            _hex(f"{where}.header", req.header, lengths=(3, 6, 8))
+        if req.rx is not None:
+            _hex(f"{where}.rx", req.rx, lengths=(3, 8))
+        if req.response_prefix is not None:
+            _hex(f"{where}.response_prefix", req.response_prefix, even=True)
         if req.every < 1:
-            raise ConfigError(f"transport.elm.poll[{i}]: every phải >= 1")
+            raise ConfigError(f"{where}: every phải >= 1")
+        if not 1 <= req.length <= 8 or req.byte < 0:
+            raise ConfigError(f"{where}: cần byte >= 0 và 1 <= length <= 8")
+        if req.bit is not None and not 0 <= req.bit < 8 * req.length:
+            raise ConfigError(f"{where}: bit phải trong [0, {8 * req.length - 1}]")
+        if req.calib is not None and (len(req.calib) != 2 or req.calib[0] == req.calib[1]):
+            raise ConfigError(f"{where}: calib phải là [raw_khi_nhả, raw_khi_đạp_hết] với 2 số khác nhau")
     if t.type == "replay" and not t.replay.path:
         raise ConfigError("transport.replay.path là bắt buộc khi type=replay")
+    _positive("transport.elm.hybrid_monitor_ms", t.elm.hybrid_monitor_ms)
+    for name, m in cfg.decoder.signals.items():
+        if m.hold_true_s is not None:
+            _positive(f"decoder.signals.{name}.hold_true_s", m.hold_true_s, allow_zero=True)
+    _positive("state.stale_s", cfg.state.stale_s)
+    _positive("state.poll_stale_s", cfg.state.poll_stale_s)
+    il = cfg.interlock
+    bad = [g for g in il.allowed_gears if g.upper() not in GEAR_VALUES or g.upper() == "UNKNOWN"]
+    if bad or not il.allowed_gears:
+        raise ConfigError(f"interlock.allowed_gears không hợp lệ: {il.allowed_gears} (chọn trong P R N D S L M)")
+    _positive("interlock.recover_s", il.recover_s, allow_zero=True)
     if cfg.publisher.rate_hz <= 0 or cfg.publisher.rate_hz > 200:
         raise ConfigError("publisher.rate_hz phải trong (0, 200]")
+    if not 0 <= cfg.publisher.port <= 65535:
+        raise ConfigError("publisher.port phải trong [0, 65535]")
+    _positive("logging.rotate_mb", cfg.logging.rotate_mb)
+    _positive("logging.keep_mb", cfg.logging.keep_mb, allow_zero=True)
+    _positive("logging.min_free_mb", cfg.logging.min_free_mb, allow_zero=True)
+    _positive("logging.csv_hz", cfg.logging.csv_hz)

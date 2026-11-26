@@ -24,6 +24,7 @@ UI/thử thách của teammate là một chương trình RIÊNG, có main riêng
 chương trình này qua WebSocket.
 """
 
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -32,6 +33,18 @@ ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 # Thư viện bên ngoài khai báo trong pyproject.toml (tên module khi import).
 THIRD_PARTY = {"serial", "cantools", "can", "websockets", "yaml"}
+INSTALL_HINT = (
+    "Kích hoạt venv rồi cài:\n"
+    "  Windows: .venv\\Scripts\\activate   |   Pi/Linux: source .venv/bin/activate\n"
+    "  pip install -e .\n"
+    "(Trên Pi: bash scripts/setup_pi.sh đã làm sẵn việc này.)"
+)
+
+
+def missing_modules() -> list[str]:
+    """Kiểm tra TRƯỚC khi chạy: `serial`/`can` chỉ được import bên trong thread transport, nếu thiếu thì lỗi
+    sẽ xảy ra ngầm trong thread thay vì ra thông báo dễ hiểu ở đây."""
+    return sorted(m for m in THIRD_PARTY if importlib.util.find_spec(m) is None)
 
 
 def main(argv=None):
@@ -42,6 +55,10 @@ def main(argv=None):
     if str(SRC) not in sys.path:
         sys.path.insert(0, str(SRC))
 
+    missing = missing_modules()
+    if missing:
+        sys.exit(f"Thiếu thư viện {', '.join(repr(m) for m in missing)}. {INSTALL_HINT}")
+
     try:
         from obdpi.cli import main as cli_main
 
@@ -49,12 +66,7 @@ def main(argv=None):
     except ModuleNotFoundError as exc:
         if (exc.name or "").split(".")[0] not in THIRD_PARTY:
             raise
-        sys.exit(
-            f"Thiếu thư viện '{exc.name}'. Kích hoạt venv rồi cài:\n"
-            "  Windows: .venv\\Scripts\\activate   |   Pi/Linux: source .venv/bin/activate\n"
-            "  pip install -e .\n"
-            "(Trên Pi: bash scripts/setup_pi.sh đã làm sẵn việc này.)"
-        )
+        sys.exit(f"Thiếu thư viện '{exc.name}'. {INSTALL_HINT}")
 
 
 if __name__ == "__main__":

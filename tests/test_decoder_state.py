@@ -20,7 +20,7 @@ def decoder(mock_config_path):
 
 
 def test_decoder_maps_dbc_to_contract(decoder):
-    assert decoder.wanted_ids == [0x0C0, 0x1A0, 0x2B0, 0x3C0]
+    assert decoder.wanted_ids == [0x0C0, 0x1A0, 0x2B0, 0x3C0, 0x420]
     ups = {u.name: u.value for u in decoder.decode(frame(0x0C0, "7CFC0A0000000003"))}
     assert ups == {"steer_deg": -90.0, "steer_rate_dps": 10.0}
     ups = {u.name: u.value for u in decoder.decode(frame(0x1A0, "4B01000000000000"))}
@@ -47,8 +47,9 @@ def test_decoder_config_errors(sim_dbc):
         CanDecoder(sim_dbc, {"steer_deg": SignalMapConfig(message="STEERING", signal="NOPE")})
 
 
-def make_store(**state_kw) -> tuple[VehicleStateStore, list]:
-    store = VehicleStateStore(StateConfig(**state_kw), SafetyInterlock(InterlockConfig()), "test")
+def make_store(interlock: InterlockConfig | None = None, **state_kw) -> tuple[VehicleStateStore, list]:
+    store = VehicleStateStore(StateConfig(**state_kw), SafetyInterlock(interlock or InterlockConfig(recover_s=0)),
+                              "test")
     events: list = []
     store.add_listener(events.append)
     return store, events

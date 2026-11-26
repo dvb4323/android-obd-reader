@@ -1,11 +1,15 @@
-# Xe THẬT qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
-#   Pi:      python main.py run -c config/vgate_icar_pro_2s.yaml
-#   Windows: đổi link.type -> serial, port -> COMx (xem docs/VGATE_ICAR_PRO_2S.md)
+# Xe THẬT (SỐ TỰ ĐỘNG) qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
+#   Android (nền chính): app "OBD Gateway" -> chọn hồ sơ này + chọn Vgate trong danh sách đã ghép đôi -> Start.
+#                        MAC chọn trên app sẽ GHI ĐÈ link.mac bên dưới.
+#   PC (dò tín hiệu):    python main.py run -c config/vgate_icar_pro_2s.yaml  (Windows: link.type serial, port COMx)
 #
-# TRẠNG THÁI: chưa có DBC của xe -> đang chạy mode "hybrid":
-#   - monitor: chưa có ID nào để lọc -> bỏ qua monitor_ids rỗng (xem decoder.signals bên dưới)
+# TRẠNG THÁI: chưa có DBC của xe -> mode "hybrid" tự chạy như "poll" (chưa có ID nào để lọc; nghe cả bus mỗi chu kỳ
+#   sẽ gây BUFFER FULL):
 #   - poll   : rpm, tốc độ, bàn đạp ga lấy qua PID chuẩn (chạy được ngay).
-# Sau Phase 2 (reverse-engineer), điền dbc/vehicle.dbc + decoder.signals -> vô-lăng/phanh/số sẽ có.
+#   - monitor: tự bật khi decoder.signals có mapping (hoặc thêm monitor_ids).
+# Sau Phase 2 (reverse-engineer, docs/REVERSE_ENGINEERING.md), tạo dbc/vehicle.dbc + điền decoder.signals
+#   -> vô-lăng / phanh / cần số / phanh tay sẽ có. Interlock chặn (gear_unknown, parking_brake_unknown) cho tới lúc đó:
+#   đúng thiết kế fail-safe.
 
 transport:
   type: elm
@@ -21,8 +25,8 @@ transport:
     hybrid_monitor_ms: 400
     read_vehicle_info: true
     link:
-      type: rfcomm          # Pi: rfcomm | Windows: serial
-      mac: "00:00:00:00:00:00"   # TODO: điền MAC của Vgate (bluetoothctl devices)
+      type: rfcomm          # Android/Pi: rfcomm | Windows (Python): serial
+      mac: "00:00:00:00:00:00"   # Android: chọn trên app. Pi OS: bluetoothctl devices
       channel: 1            # hoặc "auto"
       port: ""              # Windows: "COM5"
     poll:
@@ -35,36 +39,49 @@ transport:
       - { pid: "05", every: 20 }                    # coolant_c
       - { pid: "42", every: 20 }                    # battery_v
       # Path B (xe có gateway): đọc DID nhà sản xuất bằng UDS 0x22 — giá trị dưới đây CHỈ LÀ VÍ DỤ.
+      # Vị trí cần số số tự động thường có ở hộp số (TCM, thường header 7E1 -> trả lời 7E9):
+      # - { name: gear, header: "7E1", request: "22XXXX", byte: 0, length: 1, map: { 0: "P", 1: "R", 2: "N", 3: "D" } }
       # - { name: steer_deg, header: "7D0", request: "22F010", byte: 0, length: 2, signed: true, scale: 0.1 }
 
 decoder:
-  dbc: ../dbc/vehicle.dbc
-  signals: {}               # TODO Phase 2, ví dụ:
-  #  steer_deg: { message: SAS, signal: STEER_ANGLE, invert: false }
-  #  brake_on:  { message: BRAKE, signal: BRAKE_SW }
-  #  gear:      { message: TCU, signal: GEAR_SEL, map: { 0: "P", 7: "R", 6: "N", 5: "D" } }
+  dbc: ../dbc/vehicle.dbc   # chưa có cũng chạy được (khi signals trống chỉ dùng PID)
+  signals: {}               # TODO Phase 2, ví dụ (tên message/signal tuỳ DBC bạn viết):
+  #  steer_deg:     { message: SAS, signal: STEER_ANGLE, invert: false }
+  #  brake_on:      { message: BRAKE, signal: BRAKE_SW }
+  #  gear:          { message: TCU, signal: GEAR_SEL, map: { 0: "P", 7: "R", 6: "N", 5: "D" } }   # cần số P R N D
+  #  parking_brake: { message: CLU, signal: PARK_BRAKE_SW }
+  #  turn_left:     { message: CLU, signal: TURN_L_LAMP, hold_true_s: 0.8 }   # đèn nhấp nháy -> giữ 0.8 s
+  #  turn_right:    { message: CLU, signal: TURN_R_LAMP, hold_true_s: 0.8 }
+  #  seatbelt_on:   { message: CLU, signal: SEATBELT_DRV }
+  #  door_open:     { message: BCM, signal: DOOR_ANY_OPEN }
 
 state:
   stale_s: 0.5
   poll_stale_s: 2.5
 
 interlock:
-  allowed_gears: ["N", "P"]
+  allowed_gears: ["N"]      # đề tài: chỉ chạy khi về số N. Thêm "P" nếu GVHD đồng ý (P có chốt cơ khí, an toàn hơn)
   max_speed_kph: 1.0
   require_gear: true        # CHƯA có tín hiệu số -> interlock luôn báo gear_unknown (đúng: fail-safe)
   require_speed: true
   require_engine_running: true
+  # Xe số tự động ở N KHÔNG có chốt cơ khí như P: thả phanh trên dốc là xe trôi -> bắt buộc kéo phanh tay.
+  # Nếu sau Phase 2 không tìm thấy phanh tay trên CAN: đặt false và đưa "kéo phanh tay" vào quy trình người hướng dẫn.
+  require_parking_brake: true
+  recover_s: 1.0            # fail ngay, phục hồi sau 1 s ổn định -> không nhấp nháy dừng/chạy qua Bluetooth
   warn_rpm: 3000
 
 publisher:
-  host: 0.0.0.0
+  host: 0.0.0.0             # Android: UI cùng máy dùng ws://127.0.0.1:8765
   port: 8765
   rate_hz: 30
 
 logging:
-  dir: ../logs
+  dir: ../logs              # Android: /sdcard/Android/data/com.obdpi.gateway/files/obdpi/logs (adb pull)
   candump: true
   signals_csv: true
   csv_hz: 10
   rotate_mb: 50
+  keep_mb: 2000             # tổng log tối đa, vượt thì xoá file cũ nhất (bộ nhớ không bao giờ đầy)
+  min_free_mb: 300
   level: INFO

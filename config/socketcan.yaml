@@ -23,3 +23,4 @@ logging:
   dir: ../logs
   candump: true
   signals_csv: true
+  keep_mb: 2000

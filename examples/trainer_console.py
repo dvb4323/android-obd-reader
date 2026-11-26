@@ -28,6 +28,9 @@ REASON_TEXT = {
     "vehicle_moving": "XE ĐANG CHẠY — dừng lại!",
     "rpm_unknown": "Chưa đọc được vòng tua",
     "engine_off": "Hãy nổ máy",
+    "parking_brake_off": "Hãy kéo phanh tay",
+    "parking_brake_unknown": "Chưa đọc được phanh tay",
+    "settling": "Đang ổn định tín hiệu...",
 }
 
 
@@ -119,6 +122,33 @@ class SmoothThrottle(Challenge):
         return PASSED if self._held >= self.hold_s else RUNNING
 
 
+@dataclass
+class TurnSignal(Challenge):
+    """Bật xi-nhan đúng hướng và giữ (turn_signal đã được lớp dưới lọc nhấp nháy: LEFT/RIGHT liên tục)."""
+
+    direction: str = "LEFT"
+    hold_s: float = 1.5
+    _held: float = field(default=0.0, repr=False)
+
+    def reset(self) -> None:
+        super().reset()
+        self._held = 0.0
+
+    def step(self, s: VehicleSnapshot, dt: float) -> str:
+        if not s.is_valid("turn_signal"):
+            return RUNNING  # xe chưa map tín hiệu xi-nhan -> UI nên bỏ qua bài này
+        if s.turn_signal not in ("OFF", self.direction):
+            return FAILED  # bật nhầm hướng / bật khẩn cấp
+        self._held = self._held + dt if s.turn_signal == self.direction else 0.0
+        self.progress = min(1.0, self._held / self.hold_s)
+        return PASSED if self._held >= self.hold_s else RUNNING
+
+
+def fmt(v: float | None, spec: str = "6.1f") -> str:
+    """Giá trị có thể là None (chưa map / chưa nhận) -> in '--' thay vì crash."""
+    return "--" if v is None else format(v, spec)
+
+
 def default_course() -> list[Challenge]:
     return [
         SteerToAngle("Đánh lái trái", "Xoay vô-lăng sang TRÁI 90° và giữ 2 giây", target_deg=90.0),
@@ -126,6 +156,7 @@ def default_course() -> list[Challenge]:
         SteerToAngle("Trả lái", "Đưa vô-lăng về thẳng (0°) và giữ 2 giây", target_deg=0.0, tolerance_deg=5.0),
         HoldBrake("Giữ phanh", "Đạp và giữ phanh 3 giây"),
         SmoothThrottle("Ga đều", "Đạp ga nhẹ ở mức 20% ±5% trong 2 giây (không quá 2500 rpm)"),
+        TurnSignal("Xi-nhan trái", "Bật xi-nhan TRÁI và giữ 1,5 giây", direction="LEFT"),
     ]
 
 
@@ -170,8 +201,8 @@ def main() -> None:
             result = ch.update(s, dt)
             warn = " ⚠ vòng tua cao!" if "rpm_high" in s.interlock_warnings else ""
             print(f"\r[{idx + 1}/{len(course)}] {ch.instruction} |{bar(ch.progress)}| "
-                  f"lái={s.steer_deg:6.1f}° ga={s.accel_pct or 0:4.1f}% phanh={'ON ' if s.brake_on else 'off'} "
-                  f"số={s.gear}{warn}".ljust(140), end="", flush=True)
+                  f"lái={fmt(s.steer_deg)}° ga={fmt(s.accel_pct, '4.1f')}% phanh={'ON ' if s.brake_on else 'off'} "
+                  f"số={s.gear} xi-nhan={s.turn_signal}{warn}".ljust(150), end="", flush=True)
             if result != RUNNING:
                 print(f"\n=> {ch.name}: {'ĐẠT ✅' if result == PASSED else 'CHƯA ĐẠT ❌'} ({ch.elapsed:.1f}s)")
                 idx += 1

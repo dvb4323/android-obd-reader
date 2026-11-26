@@ -1,12 +1,15 @@
-"""Xe giả lập: sinh CAN frame thật (encode bằng dbc/sim_vehicle.dbc) -> đi qua ĐÚNG pipeline như xe thật.
+"""Xe GIẢ LẬP số tự động: sinh CAN frame thật (encode bằng dbc/sim_vehicle.dbc) -> đi qua ĐÚNG pipeline như xe thật.
 
-Teammate dùng để dev UI trên Windows, không cần xe/Pi/adapter:
-    python main.py mock
+Teammate dùng để dev UI không cần xe/Pi/adapter:
+    python main.py mock                      (PC)
+    app Android "OBD Gateway", hồ sơ mock    (máy ảo / Raspberry Pi) — bản Kotlin SimulatorTransport.kt, cùng kịch bản
 
-Kịch bản "demo" lặp mỗi 60s: idle -> đánh lái qua lại -> đạp phanh -> nhấp ga -> giữ lái -> vào số D
-(để test interlock) -> về N. Điều khiển trực tiếp qua WebSocket:
-    {"cmd": "sim_set", "steer_deg": -90, "gear": "D"}     # ghi đè giá trị
-    {"cmd": "sim_reset"}                                  # bỏ ghi đè, quay lại kịch bản
+Kịch bản "demo" lặp mỗi 60 s (chi tiết ở demo_scenario): mở cửa -> ở P, đạp phanh chuyển sang N -> cài dây an toàn ->
+đánh lái qua lại -> đạp phanh -> nhấp ga -> giữ lái -> giữ phanh vào số D (test interlock) -> về N ->
+xi-nhan trái/phải/khẩn cấp -> nhả phanh tay -> rung lái.
+Điều khiển trực tiếp qua WebSocket:
+    {"cmd": "sim_set", "steer_deg": -90, "gear": "D", "turn_signal": "LEFT"}   # ghi đè giá trị
+    {"cmd": "sim_reset"}                                                       # bỏ ghi đè, quay lại kịch bản
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import random
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import cantools
 
@@ -25,17 +28,75 @@ from ..models import CanFrame, LinkState, LinkStatus, Sink
 from .base import Transport
 
 GEAR_RAW = {"P": 0, "R": 1, "N": 2, "D": 3}
-OVERRIDABLE = {"steer_deg": float, "accel_pct": float, "brake_on": bool, "brake_pct": float,
-               "gear": str, "parking_brake": bool, "speed_kph": float}
-REQUIRED_MESSAGES = ("STEERING", "PEDALS", "TRANSMISSION", "ENGINE")
-PERIODS = {"STEERING": 0.01, "PEDALS": 0.02, "TRANSMISSION": 0.1, "ENGINE": 0.02}
+TURN_VALUES = ("OFF", "LEFT", "RIGHT", "HAZARD")
+REQUIRED_MESSAGES = ("STEERING", "PEDALS", "TRANSMISSION", "ENGINE", "BODY")
+PERIODS = {"STEERING": 0.01, "PEDALS": 0.02, "TRANSMISSION": 0.1, "ENGINE": 0.02, "BODY": 0.05}
+BLINK_PERIOD_S = 0.66  # đèn xi-nhan ~1,5 Hz: sáng nửa chu kỳ, tắt nửa chu kỳ (giống xe thật)
+
+_TRUE = {"1", "true", "on", "yes"}
+_FALSE = {"0", "false", "off", "no"}
+
+
+def _as_bool(key: str, v: Any) -> bool:
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)) and v in (0, 1):
+        return bool(v)
+    if isinstance(v, str) and v.strip().lower() in _TRUE | _FALSE:
+        return v.strip().lower() in _TRUE
+    raise ValueError(f"sim_set: '{key}' cần true/false, nhận {v!r}")
+
+
+def _as_float(lo: float, hi: float) -> Callable[[str, Any], float]:
+    def parse(key: str, v: Any) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(f"sim_set: '{key}' cần một số, nhận {v!r}")
+        f = float(v)
+        if not math.isfinite(f) or not lo <= f <= hi:
+            raise ValueError(f"sim_set: '{key}' phải trong [{lo:g}, {hi:g}], nhận {v!r}")
+        return f
+
+    return parse
+
+
+def _as_enum(values: tuple[str, ...]) -> Callable[[str, Any], str]:
+    def parse(key: str, v: Any) -> str:
+        s = str(v).upper()
+        if s not in values:
+            raise ValueError(f"sim_set: '{key}' phải là một trong {'/'.join(values)}, nhận {v!r}")
+        return s
+
+    return parse
+
+
+OVERRIDABLE: dict[str, Callable[[str, Any], Any]] = {
+    "steer_deg": _as_float(-900.0, 900.0),
+    "accel_pct": _as_float(0.0, 100.0),
+    "brake_on": _as_bool,
+    "brake_pct": _as_float(0.0, 100.0),
+    "gear": _as_enum(tuple(GEAR_RAW)),
+    "parking_brake": _as_bool,
+    "speed_kph": _as_float(0.0, 250.0),
+    "turn_signal": _as_enum(TURN_VALUES),
+    "seatbelt_on": _as_bool,
+    "door_open": _as_bool,
+}
 
 
 def demo_scenario(t: float) -> dict[str, Any]:
-    """Giá trị vật lý theo thời gian (chu kỳ 60s)."""
+    """Giá trị vật lý theo thời gian (chu kỳ 60 s) — xe SỐ TỰ ĐỘNG, đúng thao tác thực tế:
+
+    0–1,5 s cửa mở · 0–2,5 s ở P · đạp phanh 1,8–3 s rồi chuyển P->N · cài dây an toàn từ 3 s
+    5–15 đánh lái ±450° · 15–21 đạp/nhả phanh · 21–30 nhấp ga · 30–35 giữ lái phải 90°
+    35–41 giữ phanh, vào D 36–39 s (interlock: gear_not_allowed:D) rồi về N
+    41–44 xi-nhan trái · 44–47 phải · 47–49 khẩn cấp · 49–50,5 nhả phanh tay · từ 50 s rung nhẹ vô-lăng
+    """
     t = t % 60.0
     s: dict[str, Any] = {"steer_deg": 0.0, "accel_pct": 0.0, "brake_on": False, "brake_pct": 0.0,
-                         "gear": "N", "parking_brake": True, "speed_kph": 0.0}
+                         "gear": "P" if t < 2.5 else "N", "parking_brake": not 49.0 <= t < 50.5, "speed_kph": 0.0,
+                         "turn_signal": "OFF", "seatbelt_on": t >= 3.0, "door_open": t < 1.5}
+    if 1.8 <= t < 3.0:  # số tự động: phải đạp phanh mới ra khỏi P
+        s["brake_on"], s["brake_pct"] = True, 50.0
     if 5 <= t < 15:  # đánh lái qua lại ±450°
         s["steer_deg"] = 450.0 * math.sin(2 * math.pi * (t - 5) / 10.0)
     elif 15 <= t < 21:  # đạp/nhả phanh mỗi giây
@@ -45,10 +106,16 @@ def demo_scenario(t: float) -> dict[str, Any]:
         s["accel_pct"] = max(0.0, 35.0 * math.sin(math.pi * (t - 21) / 1.5))
     elif 30 <= t < 35:  # giữ lái 90° sang phải
         s["steer_deg"] = -90.0
-    elif 35 <= t < 41:  # giữ phanh, vào số D 3 giây (interlock phải báo gear_not_allowed:D)
+    elif 35 <= t < 41:  # giữ phanh, vào số D 3 giây (interlock phải báo gear_not_allowed:D), rồi về N
         s["brake_on"], s["brake_pct"] = True, 60.0
         s["gear"] = "D" if 36 <= t < 39 else "N"
-    elif t >= 45:  # rung nhẹ vô-lăng
+    elif 41 <= t < 44:
+        s["turn_signal"] = "LEFT"
+    elif 44 <= t < 47:
+        s["turn_signal"] = "RIGHT"
+    elif 47 <= t < 49:
+        s["turn_signal"] = "HAZARD"
+    elif t >= 50:  # rung nhẹ vô-lăng
         s["steer_deg"] = 8.0 * math.sin(2 * math.pi * t / 3.0)
     return s
 
@@ -71,6 +138,7 @@ class SimulatorTransport(Transport):
         self._rpm = 780.0
         self._counter = 0
         self._prev_steer: tuple[float, float] | None = None
+        self._t0 = time.monotonic()
         self.stats = {"frames": 0, "scenario": cfg.scenario}
 
     # ------------------------------------------------------------------ control (từ WebSocket)
@@ -88,11 +156,7 @@ class SimulatorTransport(Transport):
                     continue
                 if k not in OVERRIDABLE:
                     raise ValueError(f"sim_set: không hỗ trợ '{k}' (hỗ trợ: {sorted(OVERRIDABLE)})")
-                if k == "gear":
-                    v = str(v).upper()
-                    if v not in GEAR_RAW:
-                        raise ValueError("sim_set: gear phải là P/R/N/D")
-                updates[k] = OVERRIDABLE[k](v)
+                updates[k] = OVERRIDABLE[k](k, v)  # kiểm tra TẤT CẢ trước khi áp dụng: lỗi -> không đổi gì
             with self._lock:
                 self._overrides.update(updates)
                 return {"overrides": dict(self._overrides)}
@@ -101,19 +165,19 @@ class SimulatorTransport(Transport):
     # ------------------------------------------------------------------ generation
 
     def _values(self, t: float, dt: float) -> dict[str, Any]:
-        s = demo_scenario(t) if self.cfg.scenario == "demo" else demo_scenario(0)
+        s = demo_scenario(t) if self.cfg.scenario == "demo" else demo_scenario(4.0)  # idle: đứng yên ở N, đã cài dây
         with self._lock:
             s.update(self._overrides)
-        # vòng tua đáp ứng bàn đạp ga với độ trễ bậc 1 (tau = 0.3s)
-        target = 780.0 + s["accel_pct"] * 45.0
+        # vòng tua đáp ứng bàn đạp ga với độ trễ bậc 1 (tau = 0,3 s); vào D/R khi đứng yên -> tải hộp số làm tụt ~60 rpm
+        target = 780.0 - (60.0 if s["gear"] in ("D", "R") else 0.0) + s["accel_pct"] * 45.0
         self._rpm += (target - self._rpm) * min(1.0, dt / 0.3)
         s["rpm"] = self._rpm + self._rng.uniform(-8, 8)
-        now = time.monotonic()
-        if self._prev_steer is not None and now > self._prev_steer[1]:
-            s["steer_rate"] = (s["steer_deg"] - self._prev_steer[0]) / (now - self._prev_steer[1])
+        # Tốc độ lái tính theo CÙNG mốc thời gian t của kịch bản (đo đồng hồ lần nữa sẽ lệch vài ms -> nhiễu lớn)
+        if self._prev_steer is not None and t > self._prev_steer[1]:
+            s["steer_rate"] = (s["steer_deg"] - self._prev_steer[0]) / (t - self._prev_steer[1])
         else:
             s["steer_rate"] = 0.0
-        self._prev_steer = (s["steer_deg"], now)
+        self._prev_steer = (s["steer_deg"], t)
         return s
 
     def _encode(self, name: str, s: dict[str, Any]) -> CanFrame:
@@ -126,8 +190,15 @@ class SimulatorTransport(Transport):
                     "BRAKE_PEDAL": max(0.0, min(100.0, s["brake_pct"]))}
         elif name == "TRANSMISSION":
             data = {"GEAR_LEVER": GEAR_RAW[s["gear"]], "PARKING_BRAKE": int(s["parking_brake"])}
+        elif name == "BODY":
+            turn = s["turn_signal"]
+            lit = ((time.monotonic() - self._t0) % BLINK_PERIOD_S) < BLINK_PERIOD_S / 2  # đèn nhấp nháy
+            data = {"TURN_LEFT_LAMP": int(lit and turn in ("LEFT", "HAZARD")),
+                    "TURN_RIGHT_LAMP": int(lit and turn in ("RIGHT", "HAZARD")),
+                    "SEATBELT_DRIVER": int(s["seatbelt_on"]), "DOOR_OPEN_ANY": int(s["door_open"])}
         else:
-            data = {"ENGINE_RPM": max(0.0, s["rpm"]), "VEHICLE_SPEED": max(0.0, s["speed_kph"]), "COOLANT_TEMP": 88}
+            data = {"ENGINE_RPM": max(0.0, min(16000.0, s["rpm"])),
+                    "VEHICLE_SPEED": max(0.0, min(655.0, s["speed_kph"])), "COOLANT_TEMP": 88}
         msg = self.db.get_message_by_name(name)
         return CanFrame(time.time(), msg.frame_id, bytes(msg.encode(data, strict=False)))
 
@@ -137,7 +208,7 @@ class SimulatorTransport(Transport):
 
     def _run(self, sink: Sink) -> None:
         sink(LinkStatus(LinkState.UP, f"simulator ({self.cfg.scenario})"))
-        t0 = last = time.monotonic()
+        t0 = last = self._t0 = time.monotonic()
         due = {name: t0 for name in PERIODS}
         noise_due = t0
         while not self.stopping:

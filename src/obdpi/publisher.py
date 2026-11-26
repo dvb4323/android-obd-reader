@@ -2,6 +2,7 @@
 
 Server -> client:  hello (1 lần) | state (rate_hz) | event (khi xảy ra) | reply (trả lời lệnh)
 Client -> server:  {"cmd": "ping" | "get_status" | "get_vehicle_info" | "mark" | "sim_set" | "sim_reset", "id": ...}
+Bản Kotlin chạy trên Android (android/core/.../Gateway.kt) phát ĐÚNG các bản tin này.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ class WsPublisher:
         self._server = None
         self._task: asyncio.Task | None = None
         self.sent_states = 0
+        self.loop_errors = 0
 
     @property
     def port(self) -> int:
@@ -78,6 +80,7 @@ class WsPublisher:
             "type": "hello",
             "server": "obdpi",
             "version": __version__,
+            "platform": "python",
             "rate_hz": self.cfg.rate_hz,
             "signals": list(CORE_NAMES),
             "events": list(EVENT_NAMES),
@@ -118,6 +121,9 @@ class WsPublisher:
             return {**base, "ok": False, "error": "unknown_command"}
         except (ValueError, TypeError) as exc:
             return {**base, "ok": False, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001 — lỗi ghi đĩa khi mark... không được làm rớt kết nối của UI
+            log.exception("Lệnh %s lỗi", msg.get("cmd"))
+            return {**base, "ok": False, "error": f"internal_error: {type(exc).__name__}: {exc}"}
 
     def publish_event(self, evt: dict[str, Any]) -> None:
         if self.clients:
@@ -127,13 +133,20 @@ class WsPublisher:
         loop = asyncio.get_running_loop()
         period = 1.0 / self.cfg.rate_hz
         next_t = loop.time()
+        last_err = -1e9
         while True:
-            snap = self.state.snapshot()
-            if self.on_snapshot:
-                self.on_snapshot(snap)
-            if self.clients:
-                broadcast(self.clients, _dumps(snap))
-                self.sent_states += 1
+            try:
+                snap = self.state.snapshot()
+                if self.on_snapshot:
+                    self.on_snapshot(snap)
+                if self.clients:
+                    broadcast(self.clients, _dumps(snap))
+                    self.sent_states += 1
+            except Exception:  # noqa: BLE001 — vòng phát 30 Hz không bao giờ được chết im lặng
+                self.loop_errors += 1
+                if loop.time() - last_err > 10:  # log tối đa 1 lần / 10 s
+                    last_err = loop.time()
+                    log.exception("Lỗi trong vòng phát state (lần %d)", self.loop_errors)
             next_t += period
             delay = next_t - loop.time()
             if delay < -period:  # bị trễ nhiều (CPU bận) -> bỏ nhịp, không dồn

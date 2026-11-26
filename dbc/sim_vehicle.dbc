@@ -27,7 +27,15 @@ BO_ 960 ENGINE: 8 SIM
  SG_ VEHICLE_SPEED : 16|16@1+ (0.01,0) [0|655.35] "km/h" Vector__XXX
  SG_ COOLANT_TEMP : 32|8@1+ (1,-40) [-40|215] "degC" Vector__XXX
 
+BO_ 1056 BODY: 8 SIM
+ SG_ TURN_LEFT_LAMP : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TURN_RIGHT_LAMP : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ SEATBELT_DRIVER : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ DOOR_OPEN_ANY : 16|1@1+ (1,0) [0|1] "" Vector__XXX
 
-CM_ "Xe GIA LAP cua obdpi - chi dung cho simulator, test va de teammate dev UI. KHONG phai xe that.";
+
+CM_ "Xe GIA LAP so tu dong cua obdpi - chi dung cho simulator, test va de teammate dev UI. KHONG phai xe that. Dung chung cho ban Python va ban Android (Kotlin).";
 CM_ SG_ 192 STEER_ANGLE "Duong = danh lai sang trai (ISO 8855).";
+CM_ SG_ 1056 TURN_LEFT_LAMP "Den xi-nhan trai: NHAP NHAY ~1.5 Hz nhu xe that -> decoder dung hold_true_s de loc.";
+CM_ SG_ 1056 SEATBELT_DRIVER "1 = da cai day an toan ghe lai.";
 VAL_ 688 GEAR_LEVER 0 "P" 1 "R" 2 "N" 3 "D" ;

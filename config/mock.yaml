@@ -1,11 +1,12 @@
-# Xe GIẢ LẬP — cho teammate dev UI trên Windows/Pi mà không cần xe, adapter.
-#   python main.py mock            (mặc định dùng file này)
-# Đường dẫn tương đối tính theo thư mục chứa file config này.
+# Xe GIẢ LẬP số tự động — cho teammate dev UI mà không cần xe, adapter.
+#   PC:      python main.py mock            (mặc định dùng file này)
+#   Android: app "OBD Gateway" -> hồ sơ mock.yaml -> Start   (máy ảo Android hoặc Raspberry Pi)
+# Đường dẫn tương đối tính theo thư mục chứa file config này. Bản Python và bản Android đọc CÙNG file.
 
 transport:
   type: simulator
   simulator:
-    scenario: demo          # demo (kịch bản 60s lặp lại) | idle (đứng yên, chỉ đổi qua sim_set)
+    scenario: demo          # demo (kịch bản 60 s lặp lại) | idle (đứng yên ở N, chỉ đổi qua sim_set)
 
 decoder:
   dbc: ../dbc/sim_vehicle.dbc
@@ -20,6 +21,16 @@ decoder:
     rpm:            { message: ENGINE,       signal: ENGINE_RPM }
     speed_kph:      { message: ENGINE,       signal: VEHICLE_SPEED }
     coolant_c:      { message: ENGINE,       signal: COOLANT_TEMP }
+    # Đèn xi-nhan nhấp nháy ~1,5 Hz -> hold_true_s giữ "đang bật" qua pha tắt; state tự suy ra turn_signal.
+    turn_left:      { message: BODY,         signal: TURN_LEFT_LAMP,  hold_true_s: 0.8 }
+    turn_right:     { message: BODY,         signal: TURN_RIGHT_LAMP, hold_true_s: 0.8 }
+    seatbelt_on:    { message: BODY,         signal: SEATBELT_DRIVER }
+    door_open:      { message: BODY,         signal: DOOR_OPEN_ANY }
+
+interlock:
+  allowed_gears: ["N"]          # đề tài: chỉ chạy khi về số N
+  require_parking_brake: true   # số tự động ở N không có chốt như P -> bắt buộc kéo phanh tay (demo nhả ở 49–50,5 s)
+  recover_s: 1.0                # giống xe thật: điều kiện đạt liên tục 1 s mới báo an toàn (lý do "settling")
 
 publisher:
   host: 0.0.0.0

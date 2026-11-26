@@ -10,29 +10,78 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import errno
 import logging
 import re
+import shutil
 import time
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, Iterable, TextIO
 
 from .contract import CORE_NAMES
 from .models import CanFrame
 
 log = logging.getLogger(__name__)
 
+MB = 1024 * 1024
+# Chỉ xoá file DO OBDPI tạo ra: 20261126_101500[_label][_partN].log, ..._markers.csv, ..._signals.csv, probe_*.json
+_OWNED = re.compile(r"^(probe_)?\d{8}_\d{6}.*\.(log|csv|json)$")
+
 
 def _safe_label(label: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", label).strip("_")[:40]
 
 
+def enforce_retention(directory: Path, keep_mb: float = 0.0, min_free_mb: float = 0.0,
+                      protect: Iterable[Path] = ()) -> list[Path]:
+    """Xoá log CŨ nhất cho tới khi tổng dung lượng <= keep_mb và ổ đĩa còn >= min_free_mb.
+
+    Pi ghi log liên tục lên thẻ SD: không có bước này, đầy thẻ -> lỗi ghi -> (trước đây) làm chết luồng dữ liệu.
+    Raise OSError(ENOSPC) nếu đã xoá hết log cũ mà ổ vẫn thiếu chỗ -> caller tạm ngừng ghi log.
+    """
+    if not keep_mb and not min_free_mb:
+        return []
+    keep = {p.resolve() for p in protect}
+    files = []
+    for f in directory.iterdir():
+        if f.is_file() and _OWNED.match(f.name):
+            st = f.stat()
+            files.append((st.st_mtime, f, st.st_size))
+    total = sum(size for _, _, size in files)
+    deleted: list[Path] = []
+
+    def low_space() -> bool:
+        return bool(min_free_mb) and shutil.disk_usage(directory).free < min_free_mb * MB
+
+    for _, f, size in sorted(files):
+        if not ((keep_mb and total > keep_mb * MB) or low_space()):
+            break
+        if f.resolve() in keep:
+            continue
+        try:
+            f.unlink()
+        except OSError:
+            continue
+        total -= size
+        deleted.append(f)
+    if deleted:
+        log.info("Dọn log cũ: xoá %d file (còn %.0f MB trong %s)", len(deleted), total / MB, directory)
+    if low_space():
+        free = shutil.disk_usage(directory).free / MB
+        raise OSError(errno.ENOSPC, f"Ổ đĩa chỉ còn {free:.0f} MB (< logging.min_free_mb={min_free_mb:g})")
+    return deleted
+
+
 class CandumpLogger:
-    def __init__(self, directory: Path, label: str = "", rotate_mb: float = 50.0, channel: str = "can0"):
+    def __init__(self, directory: Path, label: str = "", rotate_mb: float = 50.0, channel: str = "can0",
+                 keep_mb: float = 0.0, min_free_mb: float = 0.0):
         self.dir = directory
         self.dir.mkdir(parents=True, exist_ok=True)
         self.label = _safe_label(label)
         self.rotate_bytes = int(rotate_mb * 1024 * 1024)
         self.channel = channel
+        self.keep_mb = keep_mb
+        self.min_free_mb = min_free_mb
         self.session = dt.datetime.now().strftime("%Y%m%d_%H%M%S") + (f"_{self.label}" if self.label else "")
         self._fh: TextIO | None = None
         self._bytes = 0
@@ -45,6 +94,8 @@ class CandumpLogger:
     def _open(self) -> None:
         suffix = f"_part{self._part}" if self._part else ""
         self.current_path = self.dir / f"{self.session}{suffix}.log"
+        enforce_retention(self.dir, self.keep_mb, self.min_free_mb,
+                          protect=[self.current_path, self.markers_path, self.dir / f"{self.session}_signals.csv"])
         self._fh = self.current_path.open("a", encoding="ascii", newline="\n")
         self._bytes = 0
         log.info("Ghi CAN log: %s", self.current_path)

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Biểu tượng vô-lăng (vector, Android 8.0+) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#1565C0"
+        android:pathData="M12,1A11,11 0 1,0 12,23A11,11 0 1,0 12,1Z" />
+    <path
+        android:pathData="M12,5A7,7 0 1,0 12,19A7,7 0 1,0 12,5Z"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFF" />
+    <path
+        android:pathData="M5,12H19M12,12V19"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFF" />
+    <path
+        android:fillColor="#F9A825"
+        android:pathData="M12,10A2,2 0 1,0 12,14A2,2 0 1,0 12,10Z" />
+</vector>

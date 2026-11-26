@@ -1,16 +1,20 @@
 # Reverse-engineer vô-lăng / ga / phanh / cần số (Phase 2)
 
-Mục tiêu: điền `dbc/vehicle.dbc` và `decoder.signals` trong config. Xe VinFast và nhiều xe khác **không có DBC công khai** (opendbc), nên phải tự tìm.
+Mục tiêu: điền `dbc/vehicle.dbc` và `decoder.signals` trong config. Cùng một DBC và config dùng được cho cả app Android (nền chính) lẫn bản Python.
+
+> **Tra opendbc trước khi tự dò.** [opendbc](https://github.com/commaai/opendbc) (giấy phép MIT) có DBC cho nhiều xe Toyota, Honda, Hyundai/Kia, Mazda, Nissan, Ford, VW... Nếu xe của bạn có trong đó, tìm sẵn tên message cần số (thường có chữ `GEAR`, `PRNDL`, `TCU`, `TRANS`), góc lái (`STEER_ANGLE`, `SAS`) và phanh. Sau đó chỉ cần **xác nhận** bằng log thay vì dò từ đầu. Lưu ý: DBC của opendbc thường mô tả bus phía sau camera ADAS. Cổng OBD của xe đời mới thường nằm sau gateway, nên không phải message nào cũng thấy được: `probe` sẽ cho biết. Xe VinFast và nhiều xe khác **không có** DBC công khai, nên phải tự dò.
 
 ## 0. An toàn khi ghi log
 - Xe **đứng yên**, **kéo phanh tay**, cần số **P/N**, có người ngồi ghế lái. Mọi thao tác đều làm khi xe không lăn bánh.
-- Lúc chuyển số P→R→N→D thì **giữ chân phanh**.
+- **Xe số tự động**: lúc chuyển số P→R→N→D thì **luôn giữ chân phanh** (xe số tự động phải đạp phanh mới ra khỏi P). Ở R/D xe có lực bò: không nhả phanh.
 - obdpi chỉ nghe (monitor) hoặc gửi request đọc. Nó không bao giờ ghi gì lên bus.
 
 ## 1. Ghi log có nhãn
 ```bash
-python main.py record -c config/re_capture.yaml --label session1
+python main.py record -c config/re_capture.yaml --label session1      # laptop (Windows: link serial COMx)
 ```
+Trên **Android** (Pi hoặc máy tính bảng): app OBD Gateway → hồ sơ `re_capture.yaml` → Start. Mỗi thao tác thì gõ nhãn vào ô "Nhãn mốc", bấm **Đánh dấu**, rồi `adb pull` thư mục `logs` về laptop (xem [ANDROID_SETUP.md](ANDROID_SETUP.md) §8).
+
 Mỗi khi bắt đầu một thao tác, gõ nhãn rồi Enter. Ví dụ:
 
 |         Nhãn        |             Thao tác (mỗi thao tác 10–20 s)                             |
@@ -20,7 +24,12 @@ Mỗi khi bắt đầu một thao tác, gõ nhãn rồi Enter. Ví dụ:
 | `steer_right_slow`  | Tương tự với bên phải                                                   |
 | `brake`             | Đạp và nhả phanh 5 lần, mỗi lần giữ khoảng 1 s                          |
 | `accel`             | Nhấp ga nhẹ (đang ở N), 0 → khoảng 30% → 0, làm 5 lần                   |
-| `gear`              | Giữ phanh, chuyển P → R → N → D → N → P, mỗi vị trí giữ 3 s             |
+| `gear_P` `gear_R` `gear_N` `gear_D` | **Mỗi vị trí cần số một nhãn**: giữ phanh, chuyển sang vị trí đó, chờ 1 s rồi mới đánh dấu, giữ 5 s. Đi P → R → N → D → N → P (lặp lại nhãn đã có cũng được: giúp xác nhận). Có S/L/M thì thêm `gear_S`... |
+| `turn_left`         | Bật xi-nhan trái 5 s, tắt 3 s, lặp 2 lần                                |
+| `turn_right`        | Tương tự xi-nhan phải. Thêm `hazard` (đèn khẩn cấp) nếu muốn            |
+| `seatbelt`          | Tháo rồi cài dây an toàn ghế lái 3 lần                                  |
+| `parking_brake`     | Nhả rồi kéo phanh tay 3 lần (giữ chân phanh). **Quan trọng với xe số tự động**: interlock mặc định yêu cầu phanh tay khi ở N |
+| `door`              | Mở rồi đóng cửa lái 3 lần (xe đứng yên, máy nổ)                        |
 | `idle_end`          | Không động vào gì                                                       |
 
 Kết quả nằm trong `logs/`: file `*_session1.log` (dạng candump) và `*_session1_markers.csv`.
@@ -29,10 +38,25 @@ Kết quả nằm trong `logs/`: file `*_session1.log` (dạng candump) và `*_s
 
 ## 2. Phân tích trên Windows
 ```bash
-python main.py analyze logs/<file>.log --markers logs/<file>_markers.csv
+python main.py analyze logs/<file>.log --markers logs/<file>_markers.csv --rank
 ```
 - Bảng đầu liệt kê từng ID kèm tần số (Hz), DLC, và các byte có thay đổi. Cột `C` đánh dấu byte nghi là **counter** (tăng dần mod 16). Byte counter không phải tín hiệu, nhưng nó cho biết message nào là message định kỳ.
 - Phần "Ứng viên theo marker" liệt kê các byte **đứng yên trong `idle` nhưng thay đổi trong `steer_*`, `brake`...**. Đây là ứng viên tín hiệu.
+- Phần **"Xếp hạng ứng viên (`--rank`)"** chấm điểm từng trường so với nhãn đầu tiên (baseline) và in sẵn dòng `SG_` gợi ý:
+  - **analog** (góc lái, ga, áp suất phanh): byte đơn và cặp 16-bit LE/BE (tự chọn có/không dấu). Điểm cao khi trường **đứng yên ở `idle`** và **thay đổi mượt** trong nhãn. Ghép sai byte hoặc sai endianness tạo bậc thang nhảy nên bị điểm thấp; byte ngẫu nhiên, checksum và counter bị loại.
+  - **bit** (công tắc phanh, xi-nhan, dây an toàn, phanh tay, cửa): đổi trạng thái ≥ 2 lần trong nhãn và 0 lần ở `idle`. Chỉ xét byte dạng "cờ" (≤ 16 giá trị khác nhau).
+  - Ví dụ với xe giả lập, nhãn `steer` ra hạng 1 là `ID 0C0 byte 0-1 LE có dấu ... -> SG_ X : 0|16@1-`, đúng với DBC. **Luôn xác nhận lại** bằng `--id ... --csv` và vẽ đồ thị: điểm cao chỉ là ứng viên. Ví dụ tốc độ đánh lái cũng được điểm cao trong nhãn `steer`.
+  - Xi-nhan thường đọc được **đèn** (nhấp nháy ~1,5 Hz) chứ không phải công tắc. Khai báo `hold_true_s: 0.8` trong mapping để obdpi tự lọc nhấp nháy thành `turn_signal = LEFT/RIGHT` liên tục.
+- Phần **"Cần số xe số tự động (nhãn gear_*)"** xuất hiện khi log có nhãn `gear_*`. Cần số là tín hiệu **liệt kê**: mỗi vị trí một giá trị, giữ nguyên suốt cả đoạn. Vì vậy công cụ tìm trường bit thoả 3 điều kiện:
+  - ổn định trong từng đoạn;
+  - cùng nhãn thì cùng giá trị;
+  - khác nhãn thì khác giá trị.
+
+  Kết quả in sẵn dòng `SG_` và `map:` để dán vào config. Ví dụ với xe giả lập:
+  ```
+     0.90  ID 2B0 byte 0 bit 0-1: P=0 R=1 N=2 D=3  -> SG_ GEAR : 0|2@1+   gear: { ..., map: { 0: "P", 1: "R", 2: "N", 3: "D" } }
+  ```
+  Trường được in là **dải bit thật sự thay đổi** giữa các vị trí đã ghi. Nếu xe có thêm S/L/M mà bạn chưa ghi nhãn thì trường thật có thể rộng hơn (thường 3–4 bit). Khi đó ghi thêm nhãn rồi chạy lại.
 - Xuất một ID ra CSV để vẽ bằng Excel: `--id 2B0 --csv 2B0.csv`. File có sẵn cột `u16_b0b1_be` và `s16_b0b1_le` để thử nhanh 2 cách đọc 16-bit.
 - Muốn trực quan hơn thì mở file `.log` bằng **SavvyCAN** (Windows): File → Load log (định dạng candump hoặc "Linux candump"), rồi dùng Sniffer hoặc Graph.
 
@@ -42,7 +66,9 @@ python main.py analyze logs/<file>.log --markers logs/<file>_markers.csv
 | Góc lái   | 16 bit có dấu, factor 0.1 °/bit (đôi khi 0.04375), tần số 50–100 Hz. Giá trị đổi dấu khi qua tâm. Có thể có thêm byte tốc độ đánh lái và counter/checksum   |
 | Phanh     | 1 bit bật/tắt (công tắc đèn phanh), có thể kèm 1 byte áp suất dầu phanh                                                                                     |
 | Ga        | 1 byte, 0 khi nhả. Đối chiếu với PID 0x5A hoặc 0x49 (`probe` hoặc chế độ poll) để tìm scale                                                                 |
-| Cần số    | Giá trị enum 3–4 bit, đổi giá trị đúng lúc chuyển P/R/N/D. Ghi lại giá trị raw tương ứng từng vị trí                                                        |
+| Cần số (số tự động) | Giá trị liệt kê 3–4 bit, đổi đúng lúc gạt cần P/R/N/D, tần số 10–50 Hz, thường ở message của hộp số (TCM) hoặc cụm đồng hồ. **Cần phân biệt 2 tín hiệu**: *vị trí cần số* (P/R/N/D, đúng cái interlock cần) và *số đang gài* (1–6, chỉ đổi khi xe chạy). Không thấy trên bus thì thử UDS 0x22 tới TCM (thường `7E1` → `7E9`) |
+| Xi-nhan   | 2 bit cạnh nhau (trái/phải) trong message của cụm đồng hồ hoặc BCM, nhấp nháy ~1,5 Hz khi bật. Đèn khẩn cấp thì cả 2 bit cùng nhấp nháy                       |
+| Dây an toàn / phanh tay / cửa | 1 bit bật/tắt, đổi đúng lúc thao tác. Thường nằm ở message thân xe (body CAN) hoặc cụm đồng hồ (vì đồng hồ phải hiện đèn báo). Không thấy thì có thể nằm sau gateway, hoặc là dây cứng nối thẳng vào đồng hồ (xe đời cũ) |
 
 ## 4. Viết DBC và mapping
 Ví dụ, giả sử tìm được góc lái ở ID `0x2B0`, byte 0–1 little-endian có dấu, 0.1 °/bit:
@@ -57,16 +83,18 @@ Sau đó khai báo trong `config/vgate_icar_pro_2s.yaml`:
 decoder:
   dbc: ../dbc/vehicle.dbc
   signals:
-    steer_deg: { message: SAS, signal: STEER_ANGLE, invert: false }   # đánh lái TRÁI phải ra số DƯƠNG
-    gear:      { message: TCU, signal: GEAR_SEL, map: { 0: "P", 7: "R", 6: "N", 5: "D" } }
+    steer_deg:     { message: SAS, signal: STEER_ANGLE, invert: false }   # đánh lái TRÁI phải ra số DƯƠNG
+    gear:          { message: TCU, signal: GEAR_SEL, map: { 0: "P", 7: "R", 6: "N", 5: "D" } }   # lấy map từ --rank
+    parking_brake: { message: CLU, signal: PARK_BRAKE_SW }
 ```
+Nếu sau Phase 2 không tìm được phanh tay trên bus thì đặt `interlock.require_parking_brake: false`, và đưa bước "kéo phanh tay" vào quy trình của người hướng dẫn.
 Khi khai báo xong, obdpi **tự lấy các ID trong mapping để làm filter trên Vgate**, nhờ vậy giảm tải Bluetooth.
 
 ## 5. Kiểm chứng bằng replay (không cần ra xe)
 ```bash
 python main.py replay logs/<file>.log -c config/vgate_icar_pro_2s.yaml
 ```
-Mở `examples/web_monitor.html` và xem vô-lăng, phanh, số có chạy đúng theo nhãn không. Nên thêm test trong `tests/` cho từng tín hiệu (xem `tests/test_decoder_state.py`) để về sau sửa DBC không làm hỏng tín hiệu đã chạy đúng.
+Mở `examples/web_monitor.html` và xem vô-lăng, phanh, số có chạy đúng theo nhãn không. Trên Android: copy log vào thư mục `logs` của app, rồi dùng nút **Phát lại log** (decoder lấy theo hồ sơ đang chọn). Nên thêm test trong `tests/` cho từng tín hiệu (xem `tests/test_decoder_state.py`) để về sau sửa DBC không làm hỏng tín hiệu đã chạy đúng.
 
 ## 6. Path B: xe có gateway (probe báo `NO_BROADCAST`)
 - Tín hiệu chỉ đọc được bằng **UDS 0x22 ReadDataByIdentifier** gửi tới ECU (EPS/SAS, ECM, TCM). Cần biết **request ID** (ví dụ `7D0`) và **DID** (ví dụ `F010`).

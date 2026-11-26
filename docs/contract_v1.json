@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "core_signals": [
+    {
+      "name": "steer_deg",
+      "type": "float",
+      "unit": "deg"
+    },
+    {
+      "name": "steer_rate_dps",
+      "type": "float",
+      "unit": "deg/s"
+    },
+    {
+      "name": "accel_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "brake_on",
+      "type": "bool",
+      "unit": ""
+    },
+    {
+      "name": "brake_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "gear",
+      "type": "str",
+      "unit": ""
+    },
+    {
+      "name": "rpm",
+      "type": "float",
+      "unit": "rpm"
+    },
+    {
+      "name": "speed_kph",
+      "type": "float",
+      "unit": "km/h"
+    },
+    {
+      "name": "parking_brake",
+      "type": "bool",
+      "unit": ""
+    },
+    {
+      "name": "turn_signal",
+      "type": "str",
+      "unit": ""
+    },
+    {
+      "name": "seatbelt_on",
+      "type": "bool",
+      "unit": ""
+    },
+    {
+      "name": "door_open",
+      "type": "bool",
+      "unit": ""
+    }
+  ],
+  "extra_signals": [
+    {
+      "name": "turn_left",
+      "type": "bool",
+      "unit": ""
+    },
+    {
+      "name": "turn_right",
+      "type": "bool",
+      "unit": ""
+    },
+    {
+      "name": "coolant_c",
+      "type": "float",
+      "unit": "°C"
+    },
+    {
+      "name": "intake_c",
+      "type": "float",
+      "unit": "°C"
+    },
+    {
+      "name": "throttle_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "battery_v",
+      "type": "float",
+      "unit": "V"
+    },
+    {
+      "name": "engine_load_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "accel_pedal_d_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "accel_pedal_e_pct",
+      "type": "float",
+      "unit": "%"
+    },
+    {
+      "name": "accel_rel_pct",
+      "type": "float",
+      "unit": "%"
+    }
+  ],
+  "gear_values": [
+    "P",
+    "R",
+    "N",
+    "D",
+    "S",
+    "L",
+    "M",
+    "UNKNOWN"
+  ],
+  "turn_values": [
+    "OFF",
+    "LEFT",
+    "RIGHT",
+    "HAZARD",
+    "UNKNOWN"
+  ],
+  "events": [
+    "gear_changed",
+    "brake_pressed",
+    "brake_released",
+    "interlock_changed",
+    "link_changed",
+    "vehicle_info",
+    "turn_signal_changed",
+    "parking_brake_changed",
+    "seatbelt_changed",
+    "door_changed"
+  ],
+  "interlock_reasons": [
+    "link_down",
+    "gear_unknown",
+    "gear_not_allowed:<G>",
+    "speed_unknown",
+    "vehicle_moving",
+    "rpm_unknown",
+    "engine_off",
+    "parking_brake_unknown",
+    "parking_brake_off",
+    "settling"
+  ],
+  "interlock_warnings": [
+    "rpm_high"
+  ],
+  "commands": [
+    "ping",
+    "get_status",
+    "get_vehicle_info",
+    "mark",
+    "sim_set",
+    "sim_reset"
+  ],
+  "state_keys": [
+    "v",
+    "type",
+    "seq",
+    "ts",
+    "steer_deg",
+    "steer_rate_dps",
+    "accel_pct",
+    "brake_on",
+    "brake_pct",
+    "gear",
+    "rpm",
+    "speed_kph",
+    "parking_brake",
+    "turn_signal",
+    "seatbelt_on",
+    "door_open",
+    "engine_running",
+    "valid",
+    "extra",
+    "extra_valid",
+    "link",
+    "interlock"
+  ],
+  "hello_keys": [
+    "v",
+    "type",
+    "server",
+    "version",
+    "platform",
+    "rate_hz",
+    "signals",
+    "events",
+    "link",
+    "vehicle",
+    "ts"
+  ]
+}

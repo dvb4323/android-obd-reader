@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "obdpi"
-version = "0.1.0"
+version = "0.3.0"
 description = "Vehicle gateway for Raspberry Pi 4: ELM327/Vgate Bluetooth or SocketCAN -> CAN log -> DBC decode -> WebSocket API for the driving-trainer UI"
 readme = "README.md"
 requires-python = ">=3.11"

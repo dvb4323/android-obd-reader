@@ -31,20 +31,39 @@ class CanFrame:
 
     @staticmethod
     def from_candump(line: str) -> "CanFrame | None":
+        """Đọc 1 dòng log có timestamp. Hỗ trợ 2 định dạng của can-utils:
+
+        * `candump -l` (obdpi, SavvyCAN "Linux candump"):  `(1700000000.123456) can0 123#1122`
+        * `candump -ta` / `-td` / `-tz`:                    `(1700000000.123456)  can0  123   [2]  11 22`
+
+        Dòng không có timestamp (`candump can0` trơn) hoặc CAN FD trả về None.
+        """
         line = line.strip()
         if not line or line.startswith("#"):
             return None
         parts = line.split()
-        if len(parts) < 3:
+        if len(parts) < 3 or not parts[0].startswith("("):
             return None
         try:
             ts = float(parts[0].strip("()"))
             ident, sep, payload = parts[2].partition("#")
-            if not sep or payload.startswith("#"):  # thiếu '#' hoặc CAN FD ("##") -> bỏ qua
+            if sep:
+                if payload.startswith("#"):  # CAN FD ("##") -> bỏ qua
+                    return None
+                if payload.upper().startswith("R"):  # remote frame
+                    payload = ""
+                data = bytes.fromhex(payload)
+            elif len(parts) >= 4 and parts[3].startswith("[") and parts[3].endswith("]"):
+                dlc = int(parts[3][1:-1])
+                tokens = parts[4 : 4 + dlc]
+                if len(tokens) != dlc or any(len(t) != 2 for t in tokens):  # "remote request", dòng cụt
+                    return None
+                data = bytes.fromhex("".join(tokens))
+            else:
                 return None
-            if payload.upper().startswith("R"):  # remote frame
-                payload = ""
-            return CanFrame(ts, int(ident, 16), bytes.fromhex(payload), extended=len(ident) > 3)
+            if not ident or len(ident) > 8 or len(data) > 8:
+                return None
+            return CanFrame(ts, int(ident, 16), data, extended=len(ident) > 3)
         except ValueError:
             return None
 
@@ -57,6 +76,9 @@ class SignalUpdate:
     value: Any
     ts: float
     source: str = ""  # ví dụ "can:0C0", "pid:0C", "uds:7E0:22F010", "sim"
+    # Nguồn biết trước chu kỳ cập nhật của nó (ví dụ PID poll `every: 20`) -> gợi ý tuổi tối đa trước khi
+    # coi là cũ. State dùng max(poll_stale_s, max_age); None = dùng ngưỡng mặc định.
+    max_age: float | None = None
 
 
 class LinkState(str, Enum):

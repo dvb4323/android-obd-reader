@@ -53,6 +53,7 @@ ERROR_MARKERS = (
 )
 CAN_PROTOCOLS = frozenset("6789ABC")
 EXTENDED_PROTOCOLS = frozenset("79A")
+STANDARD_PROTOCOLS = frozenset("68")  # 11-bit chắc chắn; B/C (user CAN) có thể là cả hai -> không ép độ rộng
 
 
 class ElmError(Exception):
@@ -114,13 +115,15 @@ def _norm(line: str) -> str:
     return line.replace(" ", "").upper()
 
 
-def split_header_data(line: str) -> tuple[int, bytes, bool] | None:
+def split_header_data(line: str, id_len: int | None = None) -> tuple[int, bytes, bool] | None:
     """Tách 1 dòng (ATH1) thành (CAN ID, data, extended). Trả None nếu dòng hỏng.
 
     * Không dấu cách (ATS0): <ID 3 hoặc 8 hex><data>. ID 11-bit + 2n ký tự -> độ dài lẻ; 29-bit -> chẵn.
     * Có dấu cách (adapter bỏ qua ATS0): KIỂM TRA CẤU TRÚC token — "7E8 03 41 0D 00", "18DAF110 03 ..."
       hoặc "18 DA F1 10 03 ...". Dòng bị trộn/hỏng qua Bluetooth (ví dụ "02266 10 342F 283 23") bị loại
       thay vì thành frame giả.
+    * `id_len` (3 hoặc 8) = độ rộng ID đã biết theo protocol (ATDPN). Khi biết, dòng không khớp bị loại — nếu
+      không, dòng 11-bit bị rơi 1 ký tự qua Bluetooth (độ dài lẻ -> chẵn) sẽ bị đọc nhầm thành frame 29-bit giả.
     """
     s = line.strip().upper()
     if not s:
@@ -136,11 +139,18 @@ def split_header_data(line: str) -> tuple[int, bytes, bool] | None:
             ident, data_tokens, extended = "".join(tokens[:4]), tokens[4:], True
         else:
             return None
+        if id_len is not None and len(ident) != id_len:
+            return None
         data_hex = "".join(data_tokens)
     else:
         if not HEX_RE.fullmatch(s):
             return None
-        hl = 3 if len(s) % 2 == 1 else 8
+        if id_len is not None:
+            if (len(s) - id_len) % 2:
+                return None
+            hl = id_len
+        else:
+            hl = 3 if len(s) % 2 == 1 else 8
         if len(s) < hl:
             return None
         ident, data_hex, extended = s[:hl], s[hl:], hl == 8
@@ -149,9 +159,9 @@ def split_header_data(line: str) -> tuple[int, bytes, bool] | None:
     return int(ident, 16), bytes.fromhex(data_hex), extended
 
 
-def parse_monitor_line(line: str, ts: float) -> CanFrame | None:
+def parse_monitor_line(line: str, ts: float, id_len: int | None = None) -> CanFrame | None:
     """Dòng monitor (ATH1 ATCAF0 ATD0) -> CanFrame, hoặc None nếu là thông báo/dòng hỏng."""
-    parsed = split_header_data(line)
+    parsed = split_header_data(line, id_len)
     if parsed is None:
         return None
     arb_id, data, extended = parsed
@@ -175,11 +185,11 @@ def _reassemble_isotp(chunks: list[bytes]) -> bytes:
     return b"".join(chunks)  # adapter không hiển thị PCI
 
 
-def parse_response_lines(lines: Iterable[str]) -> dict[int, bytes]:
+def parse_response_lines(lines: Iterable[str], id_len: int | None = None) -> dict[int, bytes]:
     """Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}."""
     frames: dict[int, list[bytes]] = {}
     for line in lines:
-        parsed = split_header_data(line)
+        parsed = split_header_data(line, id_len)
         if parsed is None or not parsed[1]:
             continue
         frames.setdefault(parsed[0], []).append(parsed[1])
@@ -217,6 +227,10 @@ class Elm327:
         self._st_clear_cmd: str | None = None
         self._pending: list[str] = []
         self._pending_prompt = False
+        # Kết quả đọc bitmap PID: dải nào đọc ĐƯỢC (0x00, 0x20, ...) và chuỗi bitmap có kết thúc hợp lệ không.
+        # Chỉ được kết luận "xe không hỗ trợ PID" trong dải đã đọc được — lỗi Bluetooth giữa chừng không tính.
+        self.pid_ranges_read: set[int] = set()
+        self.pid_bitmap_complete = False
 
     # ------------------------------------------------------------------ low level
 
@@ -311,7 +325,10 @@ class Elm327:
         try:
             lines = self.at("DPN")
             num = _norm(lines[-1]) if lines else ""
-            self.protocol_num = num.lstrip("A") or None
+            # "A6" = tự dò, đang dùng protocol 6. Protocol A (J1939) báo "A" hoặc "AA" -> chỉ bỏ tiền tố "A" khi dài 2.
+            if len(num) == 2 and num[0] == "A":
+                num = num[1:]
+            self.protocol_num = num or None
             self.info["protocol"] = " ".join(self.at("DP"))
             self.info["protocol_num"] = self.protocol_num or ""
         except ElmUnsupported:
@@ -325,6 +342,15 @@ class Elm327:
     @property
     def extended_ids(self) -> bool:
         return bool(self.protocol_num and self.protocol_num in EXTENDED_PROTOCOLS)
+
+    @property
+    def id_len(self) -> int | None:
+        """Số ký tự hex của CAN ID theo protocol đã chốt (3 / 8), None nếu chưa biết."""
+        if not self.protocol_num:
+            return None
+        if self.protocol_num in EXTENDED_PROTOCOLS:
+            return 8
+        return 3 if self.protocol_num in STANDARD_PROTOCOLS else None
 
     # ------------------------------------------------------------------ query
 
@@ -376,13 +402,12 @@ class Elm327:
         lines = self.command(cmd, timeout)
         return self._parse_or_raise(lines, req, service)
 
-    @staticmethod
-    def _parse_or_raise(lines: list[str], req: str, service: int) -> dict[int, bytes]:
+    def _parse_or_raise(self, lines: list[str], req: str, service: int) -> dict[int, bytes]:
         if not lines:
             raise ElmNoData(f"{req}: không có phản hồi")
         if lines[-1].strip() == "?":
             raise ElmUnsupported(req)
-        responses = parse_response_lines(lines)
+        responses = parse_response_lines(lines, self.id_len)
         if not responses:
             raise ElmNoData(f"{req}: {' | '.join(lines)}")
         positives = {ecu: p for ecu, p in responses.items() if p and p[0] == service + 0x40}
@@ -394,20 +419,39 @@ class Elm327:
         raise ElmNoData(f"{req}: phản hồi không khớp {' | '.join(lines)}")
 
     def read_supported_pids(self) -> set[int]:
+        """Đọc chuỗi bitmap 0100, 0120, ... Ghi lại dải nào đọc được vào `pid_ranges_read`."""
         supported: set[int] = set()
+        self.pid_ranges_read = set()
+        self.pid_bitmap_complete = False
         for base in range(0x00, 0xE0, 0x20):
             if base and base not in supported:
+                self.pid_bitmap_complete = True  # ECU báo không còn dải tiếp theo -> các PID sau chắc chắn không có
                 break
             try:
                 resp = self.query(f"01{base:02X}")
-            except ElmError:
+            except ElmError as exc:
+                log.info("Không đọc được bitmap PID %02X: %s", base, exc)
                 break
+            ok = False
             for payload in resp.values():
                 try:
                     supported |= decode_supported_pids(base, payload)
+                    ok = True
                 except ValueError:
                     pass
+            if not ok:
+                break
+            self.pid_ranges_read.add(base)
+        else:
+            self.pid_bitmap_complete = True
         return supported
+
+    def pid_support_known(self, pid: int) -> bool:
+        """True nếu bitmap đã cho biết chắc PID này có/không được hỗ trợ."""
+        if not self.pid_ranges_read:
+            return False
+        base = ((pid - 1) // 0x20) * 0x20 if pid else 0
+        return base in self.pid_ranges_read or (self.pid_bitmap_complete and base > max(self.pid_ranges_read))
 
     def read_vin(self) -> str | None:
         try:

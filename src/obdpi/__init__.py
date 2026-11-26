@@ -1,4 +1,4 @@
-"""obdpi — vehicle gateway chạy trên Raspberry Pi 4.
+"""obdpi — vehicle gateway (bản Python: công cụ trên PC + dự phòng Raspberry Pi OS; bản chính chạy Android ở android/).
 
 Pipeline: Transport (ELM327/Vgate qua Bluetooth | SocketCAN | Replay | Simulator)
           -> CanFrame / SignalUpdate
@@ -7,5 +7,5 @@ Pipeline: Transport (ELM327/Vgate qua Bluetooth | SocketCAN | Replay | Simulator
           -> WebSocket JSON (hợp đồng v1, xem docs/CONTRACT.md)
 """
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"
 CONTRACT_VERSION = 1

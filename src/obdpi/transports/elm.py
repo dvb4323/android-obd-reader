@@ -124,14 +124,23 @@ class ElmTransport(Transport):
     ):
         super().__init__()
         self.cfg = cfg
-        extra = {int(x, 16) for x in cfg.monitor_ids}
+        try:
+            extra = {int(x, 16) for x in cfg.monitor_ids}
+        except ValueError:
+            raise ConfigError(f"transport.elm.monitor_ids phải là hex: {cfg.monitor_ids}") from None
         self.monitor_ids = sorted(set(monitor_ids or []) | extra)
-        self.requests = [PollRequest(r) for r in cfg.poll] if cfg.mode in ("poll", "hybrid") else []
+        # Dựng (và kiểm tra) MỌI request ngay từ đầu, kể cả ở mode monitor: nếu xe không phải CAN, _loop chuyển
+        # sang poll — lỗi config lúc đó sẽ làm chết thread giữa chừng thay vì báo ngay khi khởi động.
+        self._all_requests = [PollRequest(r) for r in cfg.poll]
+        self.requests = self._all_requests if cfg.mode in ("poll", "hybrid") else []
         self._link_factory = link_factory
         self._link: ByteLink | None = None
         self._dtc_db = DtcDatabase()
         self._round = 0
         self._last_restart_warn = -1e9
+        self._id_len: int | None = None
+        self._last_round_m: float | None = None
+        self.round_s: float | None = None  # EMA thời gian 1 chu kỳ poll (hybrid: gồm cả cửa sổ monitor)
         self.stats = {
             "connects": 0,
             "disconnects": 0,
@@ -146,9 +155,12 @@ class ElmTransport(Transport):
             "mode": cfg.mode,
             "adapter": {},
         }
-        if cfg.mode in ("monitor", "hybrid") and not self.monitor_ids and not cfg.monitor_all:
+        if cfg.mode == "monitor" and not self.monitor_ids and not cfg.monitor_all:
             log.warning("Chưa có CAN ID nào trong DBC mapping -> monitor KHÔNG lọc (dễ BUFFER FULL). "
                         "Dùng cho reverse-engineer; khi chạy thật hãy cấu hình decoder.signals.")
+        elif cfg.mode == "hybrid" and not self.monitor_ids and not cfg.monitor_all:
+            log.info("hybrid: chưa có CAN ID để lọc -> chỉ poll PID (tránh nghe cả bus mỗi chu kỳ gây BUFFER FULL). "
+                     "Sau Phase 2, khai báo decoder.signals để bật monitor.")
 
     def _interrupt(self) -> None:
         link = self._link
@@ -172,6 +184,8 @@ class ElmTransport(Transport):
                 elm = Elm327(link)
                 info = elm.initialize(self.cfg.protocol, self.cfg.timeout_ms, self.cfg.adaptive_timing)
                 elm.ensure_protocol()
+                self._id_len = elm.id_len
+                self._last_round_m = None
                 self.stats["adapter"] = dict(info)
                 self.stats["connects"] += 1
                 sink(self._vehicle_info(elm))
@@ -198,13 +212,16 @@ class ElmTransport(Transport):
 
     def _vehicle_info(self, elm: Elm327) -> VehicleInfo:
         info = VehicleInfo(adapter=dict(elm.info), protocol=elm.info.get("protocol"))
+        for req in self._all_requests:  # mỗi lần kết nối lại đánh giá từ đầu (có thể đã đổi xe / lần trước đọc lỗi)
+            req.unsupported = False
         if not self.cfg.read_vehicle_info:
             return info
         try:
             supported = elm.read_supported_pids()
             info.supported_pids = [f"{p:02X}" for p in sorted(supported)]
-            for req in self.requests:
-                if req.pid is not None and supported and req.pid not in supported:
+            for req in self._all_requests:
+                # Chỉ kết luận "không hỗ trợ" khi bitmap của dải chứa PID đó đã đọc được thật sự.
+                if req.pid is not None and req.pid not in supported and elm.pid_support_known(req.pid):
                     req.unsupported = True
                     log.warning("Xe không hỗ trợ PID %02X (%s) -> bỏ qua", req.pid, req.signal)
             info.vin = elm.read_vin()
@@ -221,8 +238,10 @@ class ElmTransport(Transport):
         if mode in ("monitor", "hybrid") and not elm.is_can:
             log.error("Protocol %s không phải CAN -> không thể monitor, chuyển sang poll", elm.protocol_num)
             mode = "poll"
-            if not self.requests:
-                self.requests = [PollRequest(r) for r in self.cfg.poll]
+            self.requests = self._all_requests
+        elif mode == "hybrid" and not self.monitor_ids and not self.cfg.monitor_all:
+            mode = "poll"
+        self.stats["active_mode"] = mode
         if mode == "monitor":
             self._monitor(elm, sink, window_s=None)
         elif mode == "poll":
@@ -279,7 +298,7 @@ class ElmTransport(Transport):
         got = False
         for line in lines:
             self.stats["monitor_lines"] += 1
-            frame = parse_monitor_line(line, ts)
+            frame = parse_monitor_line(line, ts, self._id_len)
             if frame is not None:
                 self.stats["frames"] += 1
                 got = True
@@ -300,8 +319,18 @@ class ElmTransport(Transport):
 
     # ------------------------------------------------------------------ poll
 
+    def _track_round_time(self) -> None:
+        now = time.monotonic()
+        if self._last_round_m is not None:
+            dt = now - self._last_round_m
+            if 0 < dt < 30:
+                self.round_s = dt if self.round_s is None else 0.2 * dt + 0.8 * self.round_s
+                self.stats["round_ms"] = round(self.round_s * 1000)
+        self._last_round_m = now
+
     def _poll_round(self, elm: Elm327, sink: Sink) -> None:
         self._round += 1
+        self._track_round_time()
         any_ok = False
         attempted = 0
         for req in self.requests:
@@ -312,6 +341,11 @@ class ElmTransport(Transport):
             attempted += 1
             try:
                 updates = req.execute(elm, self.cfg.fast_response)
+                if self.round_s is not None:
+                    # PID `every: 20` chỉ được đọc lại sau ~20 chu kỳ -> không được coi là "cũ" sau poll_stale_s.
+                    hint = req.every * self.round_s * 1.5 + 0.5
+                    for u in updates:
+                        u.max_age = hint
             except (ElmNoData, NegativeResponse, ElmUnsupported, ValueError) as exc:
                 req.failures += 1
                 self.stats["poll_fail"] += 1

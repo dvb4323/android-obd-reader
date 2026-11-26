@@ -24,7 +24,11 @@ class CanDecoder:
         if not dbc_path.exists():
             raise ConfigError(f"Không tìm thấy DBC: {dbc_path}")
         self.dbc_path = dbc_path
-        self.db = cantools.database.load_file(str(dbc_path), strict=False)
+        try:
+            self.db = cantools.database.load_file(str(dbc_path), strict=False)
+        except Exception as exc:  # noqa: BLE001 — cantools có nhiều loại lỗi parse khác nhau
+            raise ConfigError(f"DBC {dbc_path.name} lỗi cú pháp: {exc}") from None
+        self._last_true: dict[str, float] = {}  # canonical -> ts lần cuối true (cho hold_true_s)
         self._by_id: dict[int, tuple[Any, list[tuple[str, SignalMapConfig]]]] = {}
         names = [m.name for m in self.db.messages]
         for canonical, m in mappings.items():
@@ -74,8 +78,19 @@ class CanDecoder:
             raw = values.get(m.signal)
             if raw is None:
                 continue
-            out.append(SignalUpdate(canonical, self.transform(canonical, m, raw), frame.ts, source))
+            value = self.transform(canonical, m, raw)
+            if m.hold_true_s and isinstance(value, bool):
+                value = self._hold(canonical, value, frame.ts, m.hold_true_s)
+            out.append(SignalUpdate(canonical, value, frame.ts, source))
         return out
+
+    def _hold(self, canonical: str, value: bool, ts: float, hold_s: float) -> bool:
+        """Đèn xi-nhan nhấp nháy on/off ~1,5 Hz -> giữ true thêm hold_s sau lần sáng cuối = "đang bật xi-nhan"."""
+        if value:
+            self._last_true[canonical] = ts
+            return True
+        last = self._last_true.get(canonical)
+        return last is not None and 0 <= ts - last < hold_s
 
     @staticmethod
     def transform(canonical: str, m: SignalMapConfig, raw: Any) -> Any:

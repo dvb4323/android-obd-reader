@@ -10,9 +10,11 @@ Cách dùng nhanh nhất (vòng lặp game/Pygame/Qt — không cần asyncio):
         s = client.latest()            # VehicleSnapshot | None
         if s and s.interlock_ok:
             draw_wheel(s.steer_deg)    # dương = trái
-        for evt in client.events():    # gear_changed, brake_pressed, interlock_changed...
+        for evt in client.events():    # gear_changed, brake_pressed, turn_signal_changed, interlock_changed...
             ...
     client.stop()
+
+UI viết bằng Android (Kotlin) thì dùng SDK tương đương android/client (VehicleClient.kt) — cùng hợp đồng v1.
 
 Không phụ thuộc phần còn lại của obdpi (chỉ cần `pip install websockets`) -> teammate có thể
 copy riêng file này sang project UI.
@@ -57,6 +59,10 @@ class VehicleSnapshot:
     link_state: str
     extra: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    # bổ sung 2026-11-26 — None nếu server cũ hoặc xe chưa map tín hiệu này
+    turn_signal: str | None = None  # OFF | LEFT | RIGHT | HAZARD | UNKNOWN
+    seatbelt_on: bool | None = None
+    door_open: bool | None = None
 
     @classmethod
     def from_message(cls, m: dict[str, Any]) -> "VehicleSnapshot":
@@ -70,6 +76,8 @@ class VehicleSnapshot:
             valid=m.get("valid", {}), interlock_ok=bool(il.get("ok", False)),
             interlock_reasons=list(il.get("reasons", [])), interlock_warnings=list(il.get("warnings", [])),
             link_state=m.get("link", {}).get("state", "down"), extra=m.get("extra", {}), raw=m,
+            turn_signal=m.get("turn_signal"), seatbelt_on=m.get("seatbelt_on"),
+            door_open=m.get("door_open"),
         )
 
     def is_valid(self, name: str) -> bool:

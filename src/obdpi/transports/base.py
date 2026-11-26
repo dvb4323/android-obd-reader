@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Callable
 
 from ..models import LinkState, LinkStatus, Sink
 
@@ -23,6 +23,10 @@ class Transport(ABC):
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.stats: dict[str, Any] = {}
+        # Gọi khi thread transport chết vì lỗi KHÔNG lường trước (bug, thiếu thư viện...). App dùng để dừng cả
+        # tiến trình với mã lỗi != 0 -> systemd (Restart=always) khởi động lại, thay vì chạy "sống mà như chết".
+        self.on_fatal: Callable[[BaseException], None] | None = None
+        self.fatal_error: str | None = None
 
     def start(self, sink: Sink) -> None:
         if self._thread is not None:
@@ -34,14 +38,21 @@ class Transport(ABC):
     def _safe_run(self, sink: Sink) -> None:
         try:
             self._run(sink)
-        except RuntimeError as exc:  # event loop đã đóng khi đang shutdown
-            log.debug("Transport dừng: %s", exc)
         except Exception as exc:  # noqa: BLE001 — không để thread chết im lặng
+            if self.stopping and isinstance(exc, RuntimeError):  # event loop đã đóng khi đang shutdown: bình thường
+                log.debug("Transport dừng: %s", exc)
+                return
             log.exception("Transport %s bị lỗi không mong đợi", self.kind)
+            self.fatal_error = f"{type(exc).__name__}: {exc}"
             try:
                 sink(LinkStatus(LinkState.DOWN, f"crash: {exc}"))
             except RuntimeError:
                 pass
+            if self.on_fatal is not None and not self.stopping:
+                try:
+                    self.on_fatal(exc)
+                except RuntimeError:  # event loop đã đóng
+                    pass
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop.set()

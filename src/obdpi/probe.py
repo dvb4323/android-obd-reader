@@ -110,7 +110,7 @@ def _monitor_test(elm: Elm327, seconds: float, log_path: Path) -> dict[str, Any]
         def handle(lines: list[str]) -> None:
             ts = time.time()
             for line in lines:
-                f = parse_monitor_line(line, ts)
+                f = parse_monitor_line(line, ts, elm.id_len)
                 if f is not None:
                     stats["frames"] += 1
                     counts[f.arb_id] += 1

@@ -1,6 +1,7 @@
 # Ghi log CAN để REVERSE-ENGINEER (Phase 2) — nghe toàn bộ bus, không lọc, không decode.
-#   python main.py record -c config/re_capture.yaml --label steer_sweep
-# Gõ nhãn + Enter mỗi khi đổi thao tác (idle, steer_left, steer_right, brake, accel, gear_R...).
+#   PC:      python main.py record -c config/re_capture.yaml --label steer_sweep
+#   Android: app OBD Gateway -> hồ sơ re_capture.yaml -> Start; gõ nhãn vào ô "Nhãn mốc" + bấm "Đánh dấu"
+# Gõ nhãn mỗi khi đổi thao tác (idle, steer_left, steer_right, brake, accel, gear_P, gear_R, gear_N, gear_D...).
 # Lưu ý: không lọc -> Vgate có thể báo BUFFER FULL trên bus 500k; obdpi tự khởi động lại monitor.
 # Nếu mất quá nhiều frame: điền monitor_ids các ID nghi ngờ rồi ghi lại từng nhóm.
 
@@ -24,4 +25,5 @@ logging:
   dir: ../logs
   candump: true
   rotate_mb: 100
+  keep_mb: 4000             # log reverse-engineer rất quý: copy sang laptop sau mỗi buổi
   level: INFO

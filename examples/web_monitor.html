@@ -48,6 +48,9 @@
     <div class="label" id="pbrake">phanh tay: --</div></div>
   <div class="card" id="c-rpm"><div class="label">Vòng tua / tốc độ</div><div class="big" id="rpm">--</div>
     <div class="label" id="speed">-- km/h</div></div>
+  <div class="card" id="c-body"><div class="label">Xi-nhan / dây an toàn / côn / cửa</div>
+    <div class="big" id="turn">--</div>
+    <div class="label" id="body">--</div></div>
   <div class="card"><div class="label">Link / thông tin</div><div id="link">--</div><div class="label" id="extra"></div></div>
 </div>
 <div class="card" style="margin-top:12px">
@@ -59,6 +62,12 @@
     <button class="secondary" data-sim='{"steer_deg":-90}'>Lái phải 90°</button>
     <button class="secondary" data-sim='{"brake_on":true,"brake_pct":50}'>Đạp phanh</button>
     <button class="secondary" data-sim='{"accel_pct":25}'>Ga 25%</button>
+    <button class="secondary" data-sim='{"turn_signal":"LEFT"}'>Xi-nhan trái</button>
+    <button class="secondary" data-sim='{"turn_signal":"RIGHT"}'>Xi-nhan phải</button>
+    <button class="secondary" data-sim='{"turn_signal":"OFF"}'>Tắt xi-nhan</button>
+    <button class="secondary" data-sim='{"seatbelt_on":false}'>Tháo dây an toàn</button>
+    <button class="secondary" data-sim='{"parking_brake":false}'>Nhả phanh tay</button>
+    <button class="secondary" data-sim='{"parking_brake":true}'>Kéo phanh tay</button>
     <button class="secondary" id="simreset">Bỏ ghi đè</button>
     <button id="mark">Đánh dấu (mark)</button>
   </div>
@@ -71,7 +80,10 @@ const $ = (id) => document.getElementById(id);
 const log = (t) => { const el = $("log"); el.textContent = `${new Date().toLocaleTimeString()} ${t}\n` + el.textContent.slice(0, 4000); };
 const fmt = (v, d = 1) => (v === null || v === undefined) ? "--" : Number(v).toFixed(d);
 const REASON = { link_down:"mất kết nối xe", gear_unknown:"chưa đọc được cần số", speed_unknown:"chưa đọc được tốc độ",
-  vehicle_moving:"xe đang chạy", rpm_unknown:"chưa đọc được vòng tua", engine_off:"máy chưa nổ" };
+  vehicle_moving:"xe đang chạy", rpm_unknown:"chưa đọc được vòng tua", engine_off:"máy chưa nổ",
+  parking_brake_off:"chưa kéo phanh tay", parking_brake_unknown:"chưa đọc được phanh tay", settling:"đang ổn định tín hiệu" };
+const yn = (v, a, b) => v === null || v === undefined ? "--" : (v ? a : b);
+const TURN = { OFF:"—", LEFT:"◀ TRÁI", RIGHT:"PHẢI ▶", HAZARD:"◀ KHẨN CẤP ▶", UNKNOWN:"?" };
 const reasonText = (r) => r.startsWith("gear_not_allowed:") ? `đang ở số ${r.split(":")[1]}` : (REASON[r] || r);
 
 function render(s) {
@@ -81,6 +93,9 @@ function render(s) {
   $("c-brake").classList.toggle("stale", !v.brake_on);
   $("c-gear").classList.toggle("stale", !v.gear);
   $("c-rpm").classList.toggle("stale", !v.rpm);
+  $("c-body").classList.toggle("stale", !v.turn_signal && !v.seatbelt_on);
+  $("turn").textContent = s.turn_signal ? TURN[s.turn_signal] || s.turn_signal : "--";
+  $("body").textContent = `dây an toàn: ${yn(s.seatbelt_on, "đã cài", "CHƯA cài")} · phanh tay: ${yn(s.parking_brake, "kéo", "NHẢ")} · cửa: ${yn(s.door_open, "MỞ", "đóng")}`;
   $("steer").textContent = `${fmt(s.steer_deg)}°`;
   $("rate").textContent = `${fmt(s.steer_rate_dps, 0)} °/s`;
   $("wheel").style.transform = `rotate(${-(s.steer_deg || 0)}deg)`;  // CSS: dương = theo chiều kim đồng hồ

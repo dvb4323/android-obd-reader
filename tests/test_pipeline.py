@@ -41,7 +41,7 @@ def test_simulator_log_replay_roundtrip(tmp_path, mock_config_path):
     time.sleep(0.5)
     replay.stop()
     snap = state.snapshot()
-    assert snap["gear"] == "N" and snap["parking_brake"] is True
+    assert snap["gear"] == "P" and snap["parking_brake"] is True  # số tự động: 2,5 s đầu kịch bản ở P
     assert snap["rpm"] == pytest.approx(780, abs=50)
     assert decoder.decode_errors == 0
 
@@ -53,7 +53,7 @@ def test_simulator_log_replay_roundtrip(tmp_path, mock_config_path):
 
 def test_demo_scenario_hits_interlock_case():
     assert demo_scenario(37)["gear"] == "D"
-    assert demo_scenario(2)["gear"] == "N"
+    assert demo_scenario(2)["gear"] == "P" and demo_scenario(3)["gear"] == "N"
     assert abs(demo_scenario(7.5)["steer_deg"]) > 400
 
 

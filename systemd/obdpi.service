@@ -1,14 +1,18 @@
-# Template — scripts/setup_pi.sh thay @USER@, @DIR@, @CONFIG@ rồi cài vào /etc/systemd/system/
+# Template — scripts/setup_pi.sh thay @USER@, @DIR@, @CONFIG_PATH@ rồi cài vào /etc/systemd/system/
+# Đường dẫn trong ExecStart được đặt trong dấu "...": systemd tách lệnh theo khoảng trắng, nên repo nằm ở
+# thư mục có dấu cách (ví dụ "Đồ Án/ĐAKS") sẽ hỏng nếu không quote.
 [Unit]
 Description=obdpi vehicle gateway (OBD/CAN -> WebSocket)
 After=bluetooth.service network.target
 Wants=bluetooth.service
+# obdpi tự thoát mã 1 khi transport chết vì lỗi lạ -> systemd khởi động lại; không giới hạn số lần restart
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 User=@USER@
 WorkingDirectory=@DIR@
-ExecStart=@DIR@/.venv/bin/python @DIR@/main.py run -c @DIR@/@CONFIG@
+ExecStart="@DIR@/.venv/bin/python" "@DIR@/main.py" run -c "@CONFIG_PATH@"
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1
