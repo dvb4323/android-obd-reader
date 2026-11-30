@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical">
+
+    <Button
+        android:id="@+id/prep_back"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:minHeight="48dp"
+        android:drawableStart="@drawable/ic_back"
+        android:drawablePadding="4dp"
+        android:text="@string/back"
+        android:textAllCaps="false"
+        android:textColor="@color/accent" />
+
+    <TextView
+        style="@style/ScreenTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/prep_title"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+</LinearLayout>

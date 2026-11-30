@@ -1,0 +1,29 @@
+# Đặc tả yêu cầu phần mềm
+
+## Phạm vi và tác nhân
+
+Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và số đo sau từng lượt. Người hướng dẫn chuẩn bị môi trường, kiểm tra điều kiện xe và quan sát thử nghiệm. Gateway cung cấp tín hiệu bàn đạp, độ hợp lệ và quyết định cho phép tập. Trainer chỉ đọc trạng thái để hướng dẫn và chấm thao tác. Ba bài thuộc bản đầu là giữ phanh, phản xạ phanh và giữ ga trong vùng. Độ sâu đạp phanh, vô-lăng và xi-nhan nằm ngoài phạm vi chấm của bản này.
+
+## Ca sử dụng
+
+| Mã | Tiền điều kiện và tác nhân | Luồng chính | Nhánh khác và hậu điều kiện |
+|---|---|---|---|
+| UC1 · Thực hiện bài | Học viên mở Trainer, gateway đã cung cấp nguồn nhận diện được | Chọn bài → xem hướng dẫn → đủ điều kiện → bắt đầu → nhận hiệu lệnh → thao tác → xem kết quả | Thiếu dữ liệu thì chờ ở bước chuẩn bị. Hết hạn với dữ liệu hợp lệ thì hiện chưa đạt. Mỗi lượt kết thúc có một bản ghi |
+| UC2 · Xử lý gián đoạn | Đang tập, xảy ra mất kết nối, khóa tập hoặc app ra nền | App tạm dừng → hiện lý do → dữ liệu phục hồi → học viên chọn tiếp tục → app kiểm tra tư thế ban đầu và phát lại hiệu lệnh | Người học có thể kết thúc lượt. Nếu tiến trình bị đóng, lần mở kế tiếp cho thấy lượt bị gián đoạn |
+| UC3 · Xem lại | Có lượt đã kết thúc hoặc cần khôi phục | Học viên mở lịch sử → chọn lượt → xem kết quả, nguồn và bộ ngưỡng lúc tập | Chưa có lượt thì hiện trạng thái trống. Tập lại tạo lượt mới |
+
+## Yêu cầu và điều kiện chấp nhận
+
+| ID | Yêu cầu | Điều kiện chấp nhận quan sát được |
+|---|---|---|
+| FR01 | Chọn bài và nhận diện nguồn dữ liệu | Có ba bài, hướng dẫn và nhãn nguồn. Nguồn hoặc phiên bản giao tiếp chưa xác định được thì báo chờ/không tương thích |
+| FR02 | Kiểm tra điều kiện trước và trong bài | Cần snapshot mới, kết nối hoạt động, interlock cho phép, mọi đầu vào của bài hợp lệ và có giá trị. Thiếu điều kiện nào thì hiển thị lý do và khóa bắt đầu hoặc tạm dừng |
+| FR03 | Chấm giữ phanh | Sau hiệu lệnh và cạnh nhả → đạp, đủ 3 giây liên tục trên mock thì đạt. Nhả trước hạn giữ thì đếm lại |
+| FR04 | Chấm phản xạ phanh | Phanh đạp sẵn thì chờ nhả. Cạnh đạp sau hiệu lệnh và trong 1.500 ms, kể cả đúng hạn, thì đạt trên mock. Hiện số đo hoặc lý do hết hạn |
+| FR05 | Chấm giữ ga | Trên mock, giữ trong [15%, 25%] đủ 2 giây thì đạt. Ra ngoài vùng thì đếm lại. Chấm cả giới hạn vòng tua theo hồ sơ bài |
+| FR06 | Tạm dừng, tiếp tục và kết thúc sớm | Thời gian tạm dừng bị loại khỏi thời gian hoạt động. Không cộng dồn hai đoạn giữ cách nhau bởi gián đoạn. Tiếp tục cần thao tác xác nhận. Kết thúc sớm có kết quả riêng |
+| FR07 | Trình bày kết quả và lịch sử | Mỗi lượt có một mã, một kết quả, số đo có đơn vị, ngưỡng, nguồn và lý do phù hợp. Tập lại có mã mới. Mở lại app vẫn xem được lịch sử |
+| NFR01 | Thời gian và tính lặp lại | Đo bằng đồng hồ đơn điệu. Cùng chuỗi mẫu và mốc hiệu lệnh cho cùng kết quả kể cả khi giao diện vẽ lại |
+| NFR02 | Khả năng chạy và đo trên Pi | Cài hai APK lên image mục tiêu, ghi nhận khởi động, kết nối lại, nhịp trạng thái và độ trễ bàn đạp → màn hình theo kế hoạch thử hệ thống |
+
+Các thời gian và mức ga trong FR03–FR05 là tiêu chí chấp nhận cho chế độ mô phỏng. Bộ tham số xe thật phụ thuộc kết quả khảo sát. Cấu hình hiện tại chưa ánh xạ phanh chân, cần số và phanh tay. [Hồ sơ xe thực](../../config/vgate_icar_pro_2s.yaml) · [Yêu cầu cấp hệ thống](../REQUIREMENTS_ANALYSIS.md)

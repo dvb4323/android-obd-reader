@@ -55,6 +55,12 @@ mklink /J D:\obdpi "D:\Đồ Án\ĐAKS\ODB_Pi"
 
 ## Build, test
 
+### Mở màn Chọn bài của Trainer
+
+Trong Android Studio, chọn module `trainer` rồi bấm Run trên máy ảo hoặc Pi. Có thể cài từ thư mục `android/` bằng `gradlew.bat :trainer:installDebug` trên Windows. Mở **Nhịp lái** để chọn một trong ba bài và đọc hướng dẫn.
+
+Để xem trạng thái tín hiệu, chạy **OBD Gateway** với hồ sơ `mock.yaml` trên cùng thiết bị rồi quay lại Nhịp lái. Nhãn nguồn chuyển sang **Mô phỏng** khi ứng dụng nhận được dữ liệu mới. Các bài vẫn mở được hướng dẫn khi gateway chưa kết nối.
+
 ```bat
 cd D:\obdpi\android
 gradlew :core:test :client:test          :: 51 test JVM, ~15 s, không cần thiết bị

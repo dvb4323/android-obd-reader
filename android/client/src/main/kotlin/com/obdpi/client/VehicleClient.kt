@@ -162,6 +162,9 @@ class VehicleClient(
 
     private inner class Listener(val done: CompletableDeferred<Unit>, val opened: CompletableDeferred<Boolean>) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            // A reconnected gateway may use a different source or protocol version.
+            _hello.value = null
+            _snapshots.value = null
             _connection.value = ConnectionState.CONNECTED
             opened.complete(true)
         }

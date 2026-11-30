@@ -1,0 +1,55 @@
+# Thiết kế chi tiết phiên tập và dữ liệu
+
+## CT1 · Vòng đời một lượt
+
+```mermaid
+stateDiagram-v2
+    [*] --> Preparing
+    Preparing --> AwaitCue: Bắt đầu khi đủ điều kiện
+    AwaitCue --> Running: Khung hình hiệu lệnh xuất hiện
+    Running --> Paused: Dữ liệu mất hoặc app ra nền
+    AwaitCue --> Paused: Điều kiện thay đổi
+    Paused --> AwaitCue: Tiếp tục khi đủ điều kiện
+    Running --> Finished: Đạt hoặc hết hạn hoặc vượt ngưỡng bài
+    AwaitCue --> Finished: Hủy lượt
+    Running --> Finished: Hủy lượt
+    Paused --> Finished: Kết thúc sớm
+    Finished --> Preparing: Tập lại bằng lượt mới
+```
+
+Ở Preparing, học viên có thể quay lại danh sách. Bắt đầu tạo một mã lượt và lưu bản ghi đang mở trước khi cho hiện hiệu lệnh. Nếu ghi lỗi, giữ màn chuẩn bị và cho thử lại. Mỗi hiệu lệnh có một mã riêng. Phản hồi UI đến muộn, thuộc lượt cũ hoặc trùng mã đã xử lý đều bị bỏ qua. Tại thời điểm hiện hiệu lệnh, kiểm tra lại phanh đã nhả cho hai bài phanh. Nếu đã đạp, yêu cầu nhả và phát hiệu lệnh mới khi hợp lệ.
+
+Khi mất dữ liệu hoặc ra nền, hủy mốc giữ và cạnh bàn đạp đang theo dõi. Khi trở lại app, hiển thị trạng thái tạm dừng. Sau khi học viên bấm tiếp tục, kiểm tra lại toàn bộ điều kiện rồi tạo hiệu lệnh mới. Thời gian hoạt động của lượt là tổng các khoảng Running. Bài phản xạ dùng mốc hiệu lệnh mới cho từng phép đo. Đổi loại nguồn giữa lượt thì kết thúc lượt cũ với trạng thái gián đoạn và yêu cầu bắt đầu lượt mới.
+
+## CT2 · Xử lý mẫu và đồng hồ
+
+Dùng một đồng hồ đơn điệu của thiết bị cho mốc hiển thị và mốc quan sát. Đề xuất truyền cùng nguồn đồng hồ vào tham số `clock` của VehicleClient và bộ quản lý phiên để dùng được `receivedAtMs`. Giữ thời gian lịch riêng cho lịch sử. Hàng đợi đầu vào có thứ tự thời gian. Với các sự kiện cùng mốc, ưu tiên mất điều kiện, sau đó xử lý mẫu hợp lệ, cuối cùng mới xét hết hạn. Chỉ chấp nhận mẫu đạp thuộc hiệu lệnh hiện tại và đến sau khi đã xác nhận hiển thị. Vẽ lại UI giữ nguyên mốc ban đầu.
+
+Bỏ qua `seq` đã xử lý trong cùng kết nối. Sau khi ngắt và nối lại, xóa mẫu nền và chờ mẫu mới của kết nối mới. Nếu không quan sát được một đoạn mẫu (nhảy số thứ tự), quy ước bản đầu là coi phép đo đang thực hiện bị gián đoạn, bởi trong khoảng đó người học có thể đã nhả phanh. Theo dõi tỷ lệ gián đoạn khi chạy trên Pi để đánh giá quy ước này. Không cộng thời gian giữ bằng cách đếm số snapshot.
+
+Mỗi nhịp kiểm tra, kể cả khi luồng snapshot im lặng, kiểm tra trạng thái kết nối và `latest()`. Snapshot mất, cũ, khóa tập hoặc trường cần dùng không hợp lệ đều dẫn đến tạm dừng trước khi xét kết quả. Đồng hồ có thể cập nhật thanh tiến độ trên UI giữa hai mẫu. Chỉ xác nhận giữ đủ lâu khi có **mẫu mới hợp lệ** chứng minh điều kiện vẫn còn đạt tới mốc đó.
+
+## CT3 · Bảng chấm và ca biên
+
+| Bài | Khi bắt đầu | Trong lúc tập | Khi kết thúc |
+|---|---|---|---|
+| Giữ phanh | Phanh nhả. Sau hiệu lệnh, cạnh nhả → đạp tại t1 mở đoạn giữ | Mỗi mẫu vẫn đạp cho thời gian giữ bằng t − t1. Phanh nhả đặt lại t1 | Mẫu hợp lệ xác nhận ≥3.000 ms liên tục trước hoặc đúng hạn toàn bài thì đạt |
+| Phản xạ phanh | Phanh nhả. Ghi t0 lúc UI hiển thị hiệu lệnh | Cạnh nhả → đạp đầu tiên sau hiệu lệnh cho số đo t1 − t0 | Demo đạt khi 0 ≤ t1 − t0 ≤ 1.500 ms. Không thấy cạnh hợp lệ trong hạn thì chưa đạt. Nếu hệ thống gián đoạn thì hủy phép đo này |
+| Giữ ga | Có vị trí bàn đạp và RPM hợp lệ. Đề xuất cho mock bắt đầu với ga dưới biên dưới | Mẫu đầu tiên trong vùng mở đoạn giữ. Hai biên đều thuộc vùng. Ra ngoài đặt lại mốc | Trong mock, giữ [15, 25]% liên tục ≥2.000 ms thì đạt. RPM >2.500 trong bài mock thì chưa đạt với lý do vượt giới hạn. Kiểm tra RPM trước khi công nhận đủ thời gian |
+
+Đề xuất thời hạn mock cho hai bài giữ là 15.000 ms thời gian hoạt động kể từ hiệu lệnh, cộng qua các lần tiếp tục. Đây là tham số thiết kế mới. Bài phản xạ có hạn riêng theo từng hiệu lệnh. Mẫu đúng hạn được xét trước khi đóng lượt. Mẫu muộn không thể biến lượt hết hạn thành đạt. Nếu vừa mất điều kiện ở thời hạn, trả về gián đoạn/tạm dừng tương ứng. Các con số demo cần được thay bằng bộ ngưỡng đã xác minh khi nghiệm thu xe.
+
+## CT4 · Lưu phiên và khôi phục
+
+Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất.
+
+| Trường | Kiểu / đơn vị | Ý nghĩa |
+|---|---|---|
+| attemptId, exerciseId, ruleVersion | TEXT | UUID, loại bài và phiên bản thuật toán |
+| source, environment, profileRef | TEXT | Loại nguồn SDK, môi trường thử và mã hồ sơ hiệu chỉnh. Cho phép môi trường chưa xác minh |
+| params | JSON | Lưu bản sao ngưỡng và đơn vị khi bắt đầu, kể cả thời hạn và giới hạn RPM nếu có |
+| startedAt, endedAt | INTEGER, epoch ms | Thời gian lịch. endedAt trống khi lượt còn mở |
+| activeMs, measurement | INTEGER ms, JSON | Tổng thời gian hoạt động và số đo có đơn vị. Giá trị chưa đo được để trống |
+| status, reason, pauseCount | TEXT, TEXT, INTEGER | Đang mở, đạt, chưa đạt, chủ động kết thúc hoặc gián đoạn. Lưu lý do và số lần tạm dừng |
+
+Khi tạm dừng, cập nhật thời gian tích lũy và nguyên nhân. Khi kết thúc, cập nhật hàng theo mã lượt trong một giao dịch với điều kiện trạng thái đang mở. Nếu ghi lỗi, giữ kết quả trong bộ nhớ, hiện “Chưa lưu được” và thử lại cùng mã. Khi ứng dụng khởi động lại sau khi tiến trình chết, chuyển hàng còn mở sang “Gián đoạn” với nguyên nhân “Phiên trước bị đóng”, giữ số liệu ở lần lưu cuối. Thao tác tái tạo Activity trong cùng phiên phải dùng lại mã lượt. Tập lại luôn tạo UUID mới.

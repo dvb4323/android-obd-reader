@@ -1,0 +1,13 @@
+<resources>
+    <bool name="chooser_shallow_landscape">false</bool>
+    <dimen name="chooser_heading_size">48sp</dimen>
+    <item type="dimen" name="chooser_vertical_padding">@dimen/page_margin</item>
+    <dimen name="chooser_list_gap">28dp</dimen>
+    <dimen name="chooser_row_gap">12dp</dimen>
+    <dimen name="chooser_row_min_height">136dp</dimen>
+    <dimen name="chooser_row_vertical_padding">16dp</dimen>
+    <dimen name="chooser_pedal_size">64dp</dimen>
+    <dimen name="chooser_exercise_size">34sp</dimen>
+    <dimen name="chooser_summary_size">20sp</dimen>
+    <dimen name="chooser_signal_size">22sp</dimen>
+</resources>
