@@ -1,0 +1,4 @@
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/prep_start" android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:minHeight="48dp" android:backgroundTint="@color/practice_button" android:enabled="false"
+    android:text="@string/practice_start" android:textAllCaps="false" android:textColor="@color/practice_button_text" />

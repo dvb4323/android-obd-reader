@@ -35,7 +35,7 @@ class ChooseExerciseActivity : Activity() {
         setContentView(if (shallowLandscape) R.layout.chooser_shallow else R.layout.chooser)
         source = findViewById(R.id.source)
         findViewById<View>(R.id.history).setOnClickListener {
-            startActivity(Intent(this, ExerciseInfoActivity::class.java))
+            startActivity(Intent(this, HistoryActivity::class.java))
         }
         val list = findViewById<LinearLayout>(R.id.exercises)
         val exerciseLayout = if (shallowLandscape) R.layout.exercise_tile else R.layout.exercise_row

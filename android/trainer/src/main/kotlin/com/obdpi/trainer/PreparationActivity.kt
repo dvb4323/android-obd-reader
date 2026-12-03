@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.TextView
+import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
 import java.text.NumberFormat
 import java.util.Locale
@@ -19,6 +20,7 @@ class PreparationActivity : Activity() {
     private lateinit var pedal: TextView
     private lateinit var readiness: TextView
     private lateinit var reason: TextView
+    private lateinit var startPractice: View
 
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
@@ -34,7 +36,11 @@ class PreparationActivity : Activity() {
             val gateway = client ?: return
             val sample = gateway.latest()
             if (sample != null) hasReceivedData = true
-            val status = preparationStatus(exercise, gateway.connection.value, gateway.hello.value, sample, hasReceivedData)
+            val status = preparationStatus(
+                exercise, gateway.connection.value, gateway.hello.value, sample,
+                hasReceivedData = hasReceivedData,
+                previousSimulatorGoal = displayed?.showSimulatorGoal == true,
+            )
             if (status != displayed) render(status)
             handler.postDelayed(this, 200)
         }
@@ -51,9 +57,19 @@ class PreparationActivity : Activity() {
         setContentView(R.layout.preparation)
         source = findViewById(R.id.prep_source)
         goal = findViewById(R.id.prep_goal)
+        goal.setText(exercise.simulatorGoal)
         pedal = findViewById(R.id.prep_pedal)
         readiness = findViewById(R.id.prep_readiness)
         reason = findViewById(R.id.prep_reason)
+        startPractice = findViewById(R.id.prep_start)
+        startPractice.setOnClickListener {
+            val gateway = client ?: return@setOnClickListener
+            val status = preparationStatus(exercise, gateway.connection.value, gateway.hello.value, gateway.latest())
+            if (status.blocker == null) {
+                startPractice.isEnabled = false
+                startActivity(Intent(this, PracticeActivity::class.java).putExtra(EXTRA_EXERCISE, exercise.name))
+            }
+        }
         findViewById<TextView>(R.id.prep_title).setText(exercise.title)
         findViewById<TextView>(R.id.prep_summary).setText(exercise.summary)
         findViewById<View>(R.id.prep_back).setOnClickListener { finish() }
@@ -61,7 +77,18 @@ class PreparationActivity : Activity() {
             startActivity(Intent(this, ExerciseInfoActivity::class.java)
                 .putExtra(ExerciseInfoActivity.EXTRA_EXERCISE, exercise.name))
         }
-        render(PreparationStatus(R.string.source_wait))
+        hasReceivedData = savedInstanceState?.getBoolean(HAS_RECEIVED_DATA) == true
+        render(preparationStatus(
+            exercise, ConnectionState.DISCONNECTED, null, null,
+            hasReceivedData = hasReceivedData,
+            previousSimulatorGoal = savedInstanceState?.getBoolean(SHOW_SIMULATOR_GOAL) == true,
+        ))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(HAS_RECEIVED_DATA, hasReceivedData)
+        outState.putBoolean(SHOW_SIMULATOR_GOAL, displayed?.showSimulatorGoal == true)
     }
 
     override fun onStart() {
@@ -85,8 +112,9 @@ class PreparationActivity : Activity() {
             val sourceName = getString(status.source)
             val detail = if (status.linkDown) getString(R.string.source_down, sourceName) else sourceName
             source.text = getString(R.string.source_description, detail)
-            goal.visibility = if (status.source == R.string.source_sim) View.VISIBLE else View.GONE
-            goal.setText(exercise.simulatorGoal)
+        }
+        if (previous?.showSimulatorGoal != status.showSimulatorGoal) {
+            goal.visibility = if (status.showSimulatorGoal) View.VISIBLE else View.GONE
         }
         if (previous?.pedal != status.pedal || previous.pedalPercent != status.pedalPercent) {
             val percent = status.pedalPercent
@@ -100,9 +128,12 @@ class PreparationActivity : Activity() {
             readiness.setTextColor(getColor(if (ready) R.color.accent else R.color.warm))
             reason.setText(status.blocker ?: R.string.prep_ready_detail)
         }
+        startPractice.isEnabled = status.blocker == null
     }
 
     companion object {
         internal const val EXTRA_EXERCISE = "exercise"
+        private const val HAS_RECEIVED_DATA = "hasReceivedData"
+        private const val SHOW_SIMULATOR_GOAL = "showSimulatorGoal"
     }
 }

@@ -4,6 +4,9 @@
         android:icon="@drawable/ic_trainer" android:networkSecurityConfig="@xml/network_security">
         <activity android:name=".ExerciseInfoActivity" android:exported="false" />
         <activity android:name=".PreparationActivity" android:exported="false" />
+        <activity android:name=".PracticeActivity" android:exported="false" />
+        <activity android:name=".ResultActivity" android:exported="false" />
+        <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".ChooseExerciseActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

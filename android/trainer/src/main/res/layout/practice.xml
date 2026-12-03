@@ -1,0 +1,61 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_horizontal" android:orientation="vertical"
+        android:paddingHorizontal="20dp" android:paddingVertical="6dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/practice_title" style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:accessibilityHeading="true" android:includeFontPadding="false" />
+                <TextView android:id="@+id/practice_pause_elapsed" style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp" android:includeFontPadding="false"
+                    android:textSize="15sp" android:visibility="gone" />
+            </LinearLayout>
+            <Button android:id="@+id/practice_resume"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:backgroundTint="@color/practice_button"
+                android:text="@string/practice_resume" android:textAllCaps="false"
+                android:textColor="@color/practice_button_text" android:visibility="gone" />
+            <Button android:id="@+id/practice_end" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:minHeight="48dp"
+                android:text="@string/practice_end" android:textAllCaps="false" android:textColor="@color/ink" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/practice_cue" style="@style/ScreenTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:accessibilityLiveRegion="polite"
+            android:includeFontPadding="false" android:textSize="32sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/practice_value" style="@style/ScreenTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:gravity="center"
+            android:includeFontPadding="false" android:textSize="24sp" />
+
+        <TextView android:id="@+id/practice_detail" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:gravity="center" android:includeFontPadding="false" />
+
+        <LinearLayout android:id="@+id/practice_tracks" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="7dp"
+            android:gravity="center_vertical" android:baselineAligned="false">
+            <ProgressBar android:id="@+id/practice_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="10dp"
+                android:importantForAccessibility="no" android:progressBackgroundTint="@color/rule"
+                android:progressTint="@color/accent" />
+            <com.obdpi.trainer.AcceleratorBandView android:id="@+id/practice_band"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="10dp"
+                android:layout_marginStart="16dp" android:importantForAccessibility="no" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/practice_goal" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center" android:includeFontPadding="false" />
+
+    </LinearLayout>
+</ScrollView>

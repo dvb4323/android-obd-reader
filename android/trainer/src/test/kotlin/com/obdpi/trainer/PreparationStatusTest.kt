@@ -6,7 +6,10 @@ import com.obdpi.client.VehicleSnapshot
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreparationStatusTest {
@@ -57,5 +60,44 @@ class PreparationStatusTest {
         assertEquals(14.9, belowLimit.pedalPercent!!, 0.001)
         assertEquals(R.string.prep_profile_unconfirmed,
             preparationStatus(exercise, CONNECTED, null, snapshot(source = "elm")).blocker)
+    }
+
+    @Test fun simulatorGoalSurvivesConnectionGapsAndClearsWhenSourceChanges() {
+        val exercise = Exercise.ACCEL_HOLD
+        assertFalse(preparationStatus(exercise, DISCONNECTED, null, null).showSimulatorGoal)
+
+        val simulator = preparationStatus(exercise, CONNECTED, null, snapshot(accel = 8.0))
+        assertTrue(simulator.showSimulatorGoal)
+        assertNull(simulator.blocker)
+
+        val disconnected = preparationStatus(
+            exercise, DISCONNECTED, null, null,
+            hasReceivedData = true, previousSimulatorGoal = simulator.showSimulatorGoal,
+        )
+        val awaitingSample = preparationStatus(
+            exercise, CONNECTED, null, null,
+            hasReceivedData = true, previousSimulatorGoal = disconnected.showSimulatorGoal,
+        )
+        for (status in listOf(disconnected, awaitingSample)) {
+            assertTrue(status.showSimulatorGoal)
+            assertNotNull(status.blocker)
+            assertEquals(R.string.prep_pedal_wait, status.pedal)
+            assertNull(status.pedalPercent)
+        }
+
+        val recovered = preparationStatus(
+            exercise, CONNECTED, null, snapshot(accel = 4.0),
+            hasReceivedData = true, previousSimulatorGoal = awaitingSample.showSimulatorGoal,
+        )
+        assertTrue(recovered.showSimulatorGoal)
+        assertNull(recovered.blocker)
+        assertEquals(4.0, recovered.pedalPercent!!, 0.001)
+
+        val adapter = preparationStatus(
+            exercise, CONNECTED, null, snapshot(source = "elm"),
+            hasReceivedData = true, previousSimulatorGoal = awaitingSample.showSimulatorGoal,
+        )
+        assertFalse(adapter.showSimulatorGoal)
+        assertEquals(R.string.prep_profile_unconfirmed, adapter.blocker)
     }
 }

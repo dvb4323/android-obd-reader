@@ -63,12 +63,18 @@ class VehicleClient(
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _snapshots = MutableStateFlow<VehicleSnapshot?>(null)
+    private val _statePackets = MutableSharedFlow<VehicleSnapshot>(
+        extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     private val _events = MutableSharedFlow<VehicleEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val _connection = MutableStateFlow(ConnectionState.DISCONNECTED)
     private val _hello = MutableStateFlow<Hello?>(null)
 
     /** Bản tin `state` mới nhất (giữ cả khi đã cũ — dùng [latest] nếu cần kiểm tra độ tươi). */
     val snapshots: StateFlow<VehicleSnapshot?> = _snapshots.asStateFlow()
+
+    /** Ordered state packets for measurements. Check seq for gaps if a consumer falls behind. */
+    val statePackets: SharedFlow<VehicleSnapshot> = _statePackets.asSharedFlow()
 
     /** Event (gear_changed, brake_pressed, interlock_changed, ...). Chỉ nhận event phát SAU khi collect. */
     val events: SharedFlow<VehicleEvent> = _events.asSharedFlow()
@@ -177,7 +183,11 @@ class VehicleClient(
                 null
             } ?: return
             when (obj.str("type")) {
-                "state" -> _snapshots.value = VehicleSnapshot(obj, clock())
+                "state" -> {
+                    val snapshot = VehicleSnapshot(obj, clock())
+                    _snapshots.value = snapshot
+                    _statePackets.tryEmit(snapshot)
+                }
                 "event" -> _events.tryEmit(VehicleEvent(obj.str("name") ?: "", obj.double("ts") ?: 0.0, obj))
                 "hello" -> _hello.value = Hello(obj)
                 "reply" -> {

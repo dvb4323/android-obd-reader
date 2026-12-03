@@ -1,0 +1,53 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="@dimen/history_start_inset"
+    android:paddingEnd="@dimen/page_margin">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/history_back"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_back" android:contentDescription="@string/back" />
+        <TextView android:id="@+id/history_title" style="@style/ScreenTitle"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:accessibilityHeading="true" android:text="@string/history" android:textSize="28sp" />
+    </LinearLayout>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
+        <ListView android:id="@+id/history_list"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@color/rule" android:dividerHeight="1dp"
+            android:paddingBottom="8dp" android:clipToPadding="false"
+            android:saveEnabled="false"
+            android:listSelector="?android:attr/selectableItemBackground"
+            android:visibility="gone" />
+
+        <include layout="@layout/history_detail" />
+
+        <ScrollView android:id="@+id/history_state"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center"
+                android:padding="12dp">
+                <TextView android:id="@+id/history_message" style="@style/ScreenTitle"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center" android:accessibilityLiveRegion="polite"
+                    android:text="@string/history_loading" android:textSize="23sp" />
+                <TextView android:id="@+id/history_description" style="@style/BodyText"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center"
+                    android:text="@string/history_help" android:visibility="gone" />
+                <Button android:id="@+id/history_action"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" android:minHeight="48dp"
+                    android:backgroundTint="@color/practice_button"
+                    android:textColor="@color/practice_button_text"
+                    android:textAllCaps="false" android:visibility="gone" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

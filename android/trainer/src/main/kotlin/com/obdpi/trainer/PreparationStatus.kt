@@ -5,15 +5,13 @@ import com.obdpi.client.Hello
 import com.obdpi.client.VehicleSnapshot
 import kotlin.math.floor
 
-private const val SIM_ACCEL_START_LIMIT = 15
-private const val SIM_RPM_LIMIT = 2500
-
 internal data class PreparationStatus(
     val source: Int,
     val linkDown: Boolean = false,
     val pedal: Int = R.string.prep_pedal_wait,
     val pedalPercent: Double? = null,
     val blocker: Int? = R.string.prep_connect_gateway,
+    val showSimulatorGoal: Boolean = source == R.string.source_sim,
 )
 
 internal fun preparationStatus(
@@ -22,13 +20,21 @@ internal fun preparationStatus(
     hello: Hello?,
     sample: VehicleSnapshot?,
     hasReceivedData: Boolean = false,
+    previousSimulatorGoal: Boolean = false,
 ): PreparationStatus {
     val gateway = chooserStatus(connection, hello, sample)
     val source = gateway.source
     if (source == R.string.source_wait) {
         return if (hasReceivedData) {
-            PreparationStatus(R.string.source_reconnecting, blocker = R.string.prep_reconnecting)
+            PreparationStatus(
+                R.string.source_reconnecting,
+                blocker = R.string.prep_reconnecting,
+                showSimulatorGoal = previousSimulatorGoal,
+            )
         } else PreparationStatus(source)
+    }
+    if (source == R.string.source_stale) {
+        return PreparationStatus(source, blocker = source, showSimulatorGoal = previousSimulatorGoal)
     }
     if (sample == null || source in unavailableSources) return PreparationStatus(source, blocker = source)
     if (gateway.linkDown) {
@@ -58,7 +64,7 @@ internal fun preparationStatus(
             accel == null -> R.string.prep_accel_wait
             rpm == null -> R.string.prep_accel_wait
             rpm > SIM_RPM_LIMIT -> R.string.prep_high_rpm
-            accel >= SIM_ACCEL_START_LIMIT -> R.string.prep_release_accel
+            accel >= ACCEL_TARGET_MIN -> R.string.prep_release_accel
             else -> null
         }
         else -> null
@@ -74,7 +80,7 @@ internal fun preparationStatus(
 }
 
 private val unavailableSources = setOf(
-    R.string.source_wait, R.string.source_stale, R.string.source_incompatible, R.string.source_unknown,
+    R.string.source_incompatible, R.string.source_unknown,
 )
 
 private fun interlockBlocker(reason: String?) = when (reason?.substringBefore(':')) {
