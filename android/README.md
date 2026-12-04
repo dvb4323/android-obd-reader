@@ -45,18 +45,18 @@ Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry
 - Android SDK Platform 34.
 - **Đường dẫn project phải không có dấu tiếng Việt** (xem mục bên dưới).
 
-### ⚠ Đường dẫn có dấu ("D:\Đồ Án\...") trên Windows
+### ⚠ Đường dẫn có dấu tiếng Việt trên Windows
 Java trên Windows không nạp được classpath có ký tự ngoài bảng mã hệ thống. Vì vậy `gradlew` báo `Could not find or load main class org.gradle.wrapper.GradleWrapperMain`, và test báo `ClassNotFoundException`. Chọn **một** trong hai cách:
 ```bat
-:: Cách 1: clone repo vào thư mục không dấu, ví dụ D:\DoAn\ODB_Pi
+:: Cách 1: để repo trong thư mục không dấu, ví dụ D:\Thesis\Final_Thesis\ODB_Pi
 :: Cách 2: tạo "lối tắt" (junction) không dấu trỏ vào thư mục hiện tại, rồi mở D:\obdpi\android bằng Android Studio
-mklink /J D:\obdpi "D:\Đồ Án\ĐAKS\ODB_Pi"
+mklink /J D:\obdpi "D:\<thư mục có dấu>\ODB_Pi"
 ```
 
 ## Build, test
 
 ```bat
-cd D:\obdpi\android
+cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
 gradlew :core:test :client:test          :: 51 test JVM, ~15 s, không cần thiết bị
 gradlew :gateway:assembleDebug           :: -> gateway\build\outputs\apk\debug\gateway-debug.apk (~2,5 MB)
 ```

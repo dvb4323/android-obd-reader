@@ -43,10 +43,10 @@ Teammate **chỉ dùng WebSocket hoặc SDK** ([Kotlin](android/client/src/main/
 - Build và chạy trên máy ảo: xem [android/README.md](android/README.md).
 - Cài lên Pi4: xem [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md).
 
-> ⚠ Trên Windows, đường dẫn có dấu như `D:\Đồ Án\...` làm Gradle lỗi. Hãy clone vào thư mục không dấu, hoặc chạy `mklink /J D:\obdpi "D:\Đồ Án\ĐAKS\ODB_Pi"` rồi mở `D:\obdpi\android`.
+> ⚠ Trên Windows, đường dẫn có dấu tiếng Việt làm Gradle lỗi. Hãy để repo trong thư mục không dấu, ví dụ `D:\Thesis\Final_Thesis\ODB_Pi`.
 
 ```bat
-cd D:\obdpi\android
+cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
 gradlew :core:test :client:test :gateway:assembleDebug     :: 51 test + APK
 ```
 
