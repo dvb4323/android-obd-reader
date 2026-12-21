@@ -32,6 +32,11 @@
                 android:layout_weight="1"
                 android:layout_marginHorizontal="16dp"/>
 
+            <Button android:id="@+id/learner" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:maxWidth="@dimen/learner_max_width" android:maxLines="1" android:ellipsize="end"
+                android:drawableStart="@drawable/ic_person" android:drawablePadding="8dp"
+                android:textColor="@color/accent" android:textAllCaps="false" android:textSize="17sp" android:text="@string/learner_guest"/>
             <Button
                 android:id="@+id/history"
                 style="?android:attr/borderlessButtonStyle"

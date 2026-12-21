@@ -1,7 +1,27 @@
 <resources>
     <string name="app_name">Nhịp lái</string>
     <string name="choose">Chọn bài</string>
+    <string name="learners">Người tập</string>
+    <string name="learner_guest">Khách</string>
+    <string name="learner_guest_help">Tập không ghi tên.</string>
+    <string name="learner_change">Người tập: %1$s. Chạm để đổi.</string>
+    <string name="learner_chosen">Đang chọn</string>
+    <string name="learner_attempts">%1$d lượt · Gần nhất %2$s</string>
+    <string name="learner_add">Thêm người tập</string>
+    <string name="learner_edit">Sửa người tập</string>
+    <string name="learner_edit_named">Sửa %1$s</string>
+    <string name="learner_name_hint">Tên hoặc mã người tập</string>
+    <string name="learner_name_missing">Nhập tên hoặc mã.</string>
+    <string name="learner_name_taken">Tên này đã có.</string>
+    <string name="learner_save">Lưu</string>
+    <string name="learner_cancel">Hủy</string>
+    <string name="learner_delete">Xóa</string>
+    <string name="learner_delete_title">Xóa %1$s?</string>
+    <string name="learner_delete_empty">Người này chưa có lượt tập nào.</string>
+    <string name="learner_delete_attempts">%1$d lượt tập của người này cũng bị xóa và không khôi phục được.</string>
+    <string name="learner_error">Không mở được danh sách người tập.</string>
     <string name="history">Lịch sử</string>
+    <string name="history_learner">Lịch sử · %1$s</string>
     <string name="history_empty">Chưa có lượt tập</string>
     <string name="history_help">Kết quả của các lượt đã kết thúc sẽ xuất hiện ở đây.</string>
     <string name="history_loading">Đang tải lịch sử…</string>
@@ -49,6 +69,7 @@
     <string name="signal_ok">Có tín hiệu</string>
     <string name="signal_unavailable">Chưa khả dụng</string>
     <string name="prep_title">Chuẩn bị</string>
+    <string name="prep_title_learner">Chuẩn bị · %1$s</string>
     <string name="prep_back">Về bước chuẩn bị</string>
     <string name="prep_ready">Đã đủ điều kiện</string>
     <string name="prep_ready_detail">Bàn đạp ở vị trí ban đầu.</string>

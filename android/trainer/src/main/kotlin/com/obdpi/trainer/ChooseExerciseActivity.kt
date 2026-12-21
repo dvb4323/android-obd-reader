@@ -10,9 +10,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.obdpi.client.VehicleClient
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class ChooseExerciseActivity : Activity() {
+    private val scope = MainScope()
     private lateinit var source: TextView
+    private lateinit var learner: TextView
     private val signalLabels = mutableMapOf<Exercise, TextView>()
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
@@ -33,6 +38,8 @@ class ChooseExerciseActivity : Activity() {
         val shallowLandscape = resources.getBoolean(R.bool.chooser_shallow_landscape)
         setContentView(if (shallowLandscape) R.layout.chooser_shallow else R.layout.chooser)
         source = findViewById(R.id.source)
+        learner = findViewById(R.id.learner)
+        learner.setOnClickListener { startActivity(Intent(this, LearnersActivity::class.java)) }
         findViewById<View>(R.id.history).setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
@@ -58,6 +65,11 @@ class ChooseExerciseActivity : Activity() {
         super.onStart()
         client = GatewayEndpoint.connect()
         refresh.run()
+        scope.launch {
+            val name = currentLearnerName()
+            learner.text = name
+            learner.contentDescription = getString(R.string.learner_change, name)
+        }
     }
 
     override fun onStop() {
@@ -65,6 +77,11 @@ class ChooseExerciseActivity : Activity() {
         client?.close()
         client = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun render(status: ChooserStatus) {

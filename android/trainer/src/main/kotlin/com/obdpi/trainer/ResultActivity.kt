@@ -150,7 +150,7 @@ class ResultActivity : Activity() {
         scope.launch {
             val record = withContext(Dispatchers.IO) {
                 try {
-                    AttemptStore(applicationContext).use { practiceRecord(result.exercise, it.list()) }
+                    AttemptStore(applicationContext).use { practiceRecord(result.exercise, it.list(result.learnerId)) }
                 } catch (error: SQLiteException) {
                     Log.w("TrainerResult", "Could not read earlier attempts", error)
                     null

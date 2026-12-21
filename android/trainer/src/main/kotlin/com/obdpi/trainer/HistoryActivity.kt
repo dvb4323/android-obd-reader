@@ -76,7 +76,11 @@ class HistoryActivity : Activity() {
         scope.launch {
             try {
                 if (id == null) {
-                    val attempts = readAttempts { it.list() }
+                    val name = getString(R.string.history_learner, currentLearnerName())
+                    setTitle(name)
+                    findViewById<TextView>(R.id.history_title).text = name
+                    val learner = currentLearnerId
+                    val attempts = readAttempts { it.list(learner) }
                     if (attempts.isEmpty()) {
                         showState(R.string.history_empty, R.string.history_help, R.string.choose) { finish() }
                     } else {

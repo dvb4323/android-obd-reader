@@ -12,8 +12,16 @@
         <item name="android:statusBarColor">@color/ground</item>
         <item name="android:navigationBarColor">@color/ground</item>
         <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorBackgroundFloating">@color/panel</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
+    </style>
+    <style name="DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">88dp</item>
     </style>
     <style name="ScreenTitle">
         <item name="android:textSize">36sp</item>

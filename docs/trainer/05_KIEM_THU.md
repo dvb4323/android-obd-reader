@@ -19,6 +19,7 @@
 | TC09 · Pi + xe | Ghi phiên bản image và APK, thử khởi động, ngắt/nối Vgate, chạy soak 60 phút, quay đồng thời bàn đạp và màn hình | Ghi số đo thực, đối chiếu mục tiêu trong bảng bên dưới. Có log tương ứng với video và bằng chứng xác nhận từng tín hiệu được dùng |
 | TC10 · Nghiệm thu học viên | Trên Pi chọn từng bài, đọc hướng dẫn từ vị trí tập, thực hiện một lượt đạt và một lượt chưa đạt, mở lại từ lịch sử. Nguồn ELM ghi cả môi trường thử | Đọc được hiệu lệnh và đơn vị. Thao tác quan sát khớp kết quả, đúng nguồn. Chưa có tín hiệu đã kiểm chứng thì ghi “chưa thử trên xe” cho bài bị ảnh hưởng |
 | TC11 · Tích hợp | Đổi từ mock sang replay giữa một lượt, rồi bắt đầu lượt mới sau khi gateway sẵn sàng | Lượt cũ mang nhãn gián đoạn và giữ nguồn ban đầu. Lượt mới ghi replay. Nếu có ngắt kết nối trước đó, kiểm tra lại nguồn trước khi tiếp tục |
+| TC12 · JVM + UI | Thêm P01, tập một lượt, mở lịch sử của P01 và của Khách. Thử tên trống, “p01” và “khách”. Sửa tên. Xóa một người chưa có lượt và một người có lượt. Nâng cấp từ cơ sở dữ liệu cũ và cài mới | Lượt chỉ nằm trong lịch sử của P01. Ba tên không hợp lệ đều bị chặn kèm lý do. Đổi tên giữ nguyên các lượt. Xóa cần xác nhận kèm số lượt, sau đó quay về Khách nếu người bị xóa đang được chọn. Lượt cũ thuộc về Khách |
 
 ## Truy vết từ yêu cầu đến bằng chứng
 
@@ -31,6 +32,7 @@
 | FR05 | KT3, CT3, UI3 | TC02, TC05 |
 | FR06 | CT1, CT2, UI4 | TC06, TC08, TC11 |
 | FR07 | CT4, UI5, UI6 | TC08, TC10, TC11 |
+| FR08 | CT4, UI1, UI2, UI6, UI7 | TC12 |
 | NFR01 | CT2, CT3 | TC03, TC04, TC07 |
 | NFR02 | KT1, KT3, UI3 | TC09, TC10 |
 

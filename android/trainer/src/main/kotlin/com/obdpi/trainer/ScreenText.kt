@@ -3,9 +3,13 @@ package com.obdpi.trainer
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteException
+import android.util.Log
 import android.view.View
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun decimals(min: Int, max: Int) = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
     minimumFractionDigits = min
@@ -92,6 +96,21 @@ private fun Context.seriesTimes(series: ReactionSeries): String? =
     if (series.triesMs.isEmpty()) null else getString(R.string.series_times, series.triesMs.joinToString(" · ") {
         if (it == null) getString(R.string.series_missed) else fixedSeconds(shownMs(Exercise.BRAKE_REACTION, it))
     })
+
+/** The name of whoever is practising. */
+internal suspend fun Context.currentLearnerName(): String {
+    val name = currentLearnerId?.let { id ->
+        withContext(Dispatchers.IO) {
+            try {
+                AttemptStore(applicationContext).use { it.learnerName(id) }
+            } catch (error: SQLiteException) {
+                Log.w("TrainerLearners", "Could not read the learner's name", error)
+                null
+            }
+        }
+    }
+    return name ?: getString(R.string.learner_guest)
+}
 
 /** Android Automotive floats its Back control over the start edge without reporting an inset. */
 internal fun Activity.clearAutomotiveBack() {

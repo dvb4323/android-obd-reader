@@ -79,10 +79,15 @@ Chọn RMSE thay cho trung bình sai số tuyệt đối, và độ lệch chu�
 | Trường | Kiểu / đơn vị | Ý nghĩa |
 |---|---|---|
 | attemptId, exerciseId, ruleVersion | TEXT | UUID, loại bài và phiên bản thuật toán |
+| learnerId | TEXT, có thể trống | Người tập của lượt. Trống là Khách, gồm cả các lượt lưu trước khi có tính năng này |
 | source, environment, profileRef | TEXT | Loại nguồn SDK, môi trường thử và mã hồ sơ hiệu chỉnh. Cho phép môi trường chưa xác minh |
 | params | JSON | Lưu bản sao ngưỡng và đơn vị khi bắt đầu, kể cả thời hạn và giới hạn RPM nếu có |
 | startedAt, endedAt | INTEGER, epoch ms | Thời gian lịch. endedAt trống khi lượt còn mở |
 | activeMs, measurement | INTEGER ms, JSON | Tổng thời gian hoạt động và số đo có đơn vị. Giá trị chưa đo được để trống |
 | status, reason, pauseCount | TEXT, TEXT, INTEGER | Đang mở, đạt, chưa đạt, chủ động kết thúc hoặc gián đoạn. Lưu lý do và số lần tạm dừng |
+
+Bảng `learners` chỉ có mã UUID và tên. Người đang chọn được nhớ riêng ngoài cơ sở dữ liệu. Mã người tập được chốt khi bấm Bắt đầu và đi theo lượt tới lúc lưu. Xóa người tập và các lượt của họ nằm trong một giao dịch, nên không còn dữ liệu sót lại.
+
+Khi thử với người học, nên nhập mã như P01 thay cho tên thật và giữ bảng đối chiếu ở nơi khác. Như vậy số liệu trên thiết bị và trong báo cáo không trực tiếp chỉ ra ai là ai.
 
 Khi tạm dừng, cập nhật thời gian tích lũy và nguyên nhân. Khi kết thúc, cập nhật hàng theo mã lượt trong một giao dịch với điều kiện trạng thái đang mở. Nếu ghi lỗi, giữ kết quả trong bộ nhớ, hiện “Chưa lưu được” và thử lại cùng mã. Khi ứng dụng khởi động lại sau khi tiến trình chết, chuyển hàng còn mở sang “Gián đoạn” với nguyên nhân “Phiên trước bị đóng”, giữ số liệu ở lần lưu cuối. Thao tác tái tạo Activity trong cùng phiên phải dùng lại mã lượt. Tập lại luôn tạo UUID mới.

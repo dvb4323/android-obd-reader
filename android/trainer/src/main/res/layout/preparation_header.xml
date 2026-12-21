@@ -17,10 +17,13 @@
         android:textColor="@color/accent" />
 
     <TextView
+        android:id="@+id/prep_heading"
         style="@style/ScreenTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:text="@string/prep_title"
         android:textSize="26sp"
         android:textStyle="bold" />

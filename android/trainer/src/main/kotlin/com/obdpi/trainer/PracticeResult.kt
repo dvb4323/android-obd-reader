@@ -13,6 +13,8 @@ internal data class PracticeResult(
     val startedAtMs: Long,
     val endedAtMs: Long,
     val score: PracticeScore? = null,
+    /** Null for the guest. */
+    val learnerId: String? = null,
 ) {
     fun toBundle() = Bundle().apply {
         putString("attemptId", attemptId)
@@ -25,6 +27,7 @@ internal data class PracticeResult(
         putLong("startedAtMs", startedAtMs)
         putLong("endedAtMs", endedAtMs)
         putString("score", score?.encode())
+        putString("learnerId", learnerId)
     }
 
     companion object {
@@ -39,7 +42,7 @@ internal data class PracticeResult(
                 bundle.getLong("measuredMs").takeIf { bundle.containsKey("measuredMs") },
                 bundle.getLong("activeMs"), bundle.getInt("pauseCount"),
                 bundle.getLong("startedAtMs"), bundle.getLong("endedAtMs"),
-                decodeScore(exercise, bundle.getString("score")),
+                decodeScore(exercise, bundle.getString("score")), bundle.getString("learnerId"),
             )
         }
     }

@@ -12,8 +12,12 @@ import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class PreparationActivity : Activity() {
+    private val scope = MainScope()
     private lateinit var exercise: Exercise
     private lateinit var source: TextView
     private lateinit var goal: TextView
@@ -70,12 +74,16 @@ class PreparationActivity : Activity() {
             val status = preparationStatus(exercise, gateway.connection.value, gateway.hello.value, gateway.latest())
             if (status.blocker == null) {
                 startPractice.isEnabled = false
-                startActivity(Intent(this, PracticeActivity::class.java).putExtra(EXTRA_EXERCISE, exercise.name))
+                startActivity(Intent(this, PracticeActivity::class.java)
+                    .putExtra(EXTRA_EXERCISE, exercise.name).putExtra(EXTRA_LEARNER, currentLearnerId))
             }
         }
         findViewById<TextView>(R.id.prep_title).setText(exercise.title)
         findViewById<TextView>(R.id.prep_summary)?.setText(exercise.summary)
         findViewById<View>(R.id.prep_back).setOnClickListener { finish() }
+        scope.launch {
+            findViewById<TextView>(R.id.prep_heading).text = getString(R.string.prep_title_learner, currentLearnerName())
+        }
         // Tall landscape screens show the instructions and every condition in place.
         checkList = findViewById(R.id.prep_checks)
         findViewById<TextView>(R.id.prep_help)?.setText(exercise.instructions)
@@ -112,6 +120,11 @@ class PreparationActivity : Activity() {
         client?.close()
         client = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun render(status: PreparationStatus) {
@@ -163,6 +176,7 @@ class PreparationActivity : Activity() {
 
     companion object {
         internal const val EXTRA_EXERCISE = "exercise"
+        internal const val EXTRA_LEARNER = "learner"
         private const val HAS_RECEIVED_DATA = "hasReceivedData"
         private const val SHOW_SIMULATOR_GOAL = "showSimulatorGoal"
     }

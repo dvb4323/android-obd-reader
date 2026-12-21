@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 4) {
+internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE practice_attempts (
@@ -26,9 +26,11 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
                 profile_ref TEXT,
                 rule_version INTEGER NOT NULL,
                 params_json TEXT NOT NULL,
-                score_json TEXT
+                score_json TEXT,
+                learner_id TEXT
             )
         """.trimIndent())
+        db.execSQL(CREATE_LEARNERS)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -43,10 +45,62 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             db.execSQL("ALTER TABLE practice_attempts ADD COLUMN score_json TEXT")
             db.execSQL("UPDATE practice_attempts SET score_json = reaction_json")
         }
+        if (oldVersion < 5) {
+            // Attempts made before learners existed have none, which makes them the guest's.
+            db.execSQL("ALTER TABLE practice_attempts ADD COLUMN learner_id TEXT")
+            db.execSQL(CREATE_LEARNERS)
+        }
     }
 
-    fun list(): List<AttemptSummary> = readableDatabase.query(
-        "practice_attempts", SUMMARY_COLUMNS, null, null, null, null, "ended_at_ms DESC, rowid DESC",
+    /** Every person on the list, and the guest (null) with the attempts that belong to nobody. */
+    fun learners(): List<LearnerSummary> = readableDatabase.rawQuery("""
+        SELECT NULL, NULL, COUNT(*), MAX(ended_at_ms) FROM practice_attempts WHERE learner_id IS NULL
+        UNION ALL
+        SELECT l.id, l.name, COUNT(a.id), MAX(a.ended_at_ms)
+        FROM learners l LEFT JOIN practice_attempts a ON a.learner_id = l.id GROUP BY l.id, l.name
+    """.trimIndent(), null).use { rows ->
+        buildList {
+            while (rows.moveToNext()) add(LearnerSummary(
+                if (rows.isNull(0)) null else Learner(rows.getString(0), rows.getString(1)),
+                rows.getInt(2), if (rows.isNull(3)) null else rows.getLong(3),
+            ))
+        }
+    }
+
+    fun learnerName(id: String): String? = readableDatabase.query(
+        "learners", arrayOf("name"), "id = ?", arrayOf(id), null, null, null,
+    ).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    fun addLearner(learner: Learner) {
+        writableDatabase.insertOrThrow("learners", null, ContentValues().apply {
+            put("id", learner.id)
+            put("name", learner.name)
+        })
+    }
+
+    fun renameLearner(learner: Learner) {
+        val values = ContentValues().apply { put("name", learner.name) }
+        writableDatabase.update("learners", values, "id = ?", arrayOf(learner.id))
+    }
+
+    /** Also deletes everything the person did, so no data about them stays behind. */
+    fun deleteLearner(id: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("practice_attempts", "learner_id = ?", arrayOf(id))
+            db.delete("learners", "id = ?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** One learner's attempts, or the guest's when [learnerId] is null. */
+    fun list(learnerId: String?): List<AttemptSummary> = readableDatabase.query(
+        "practice_attempts", SUMMARY_COLUMNS,
+        if (learnerId == null) "learner_id IS NULL" else "learner_id = ?", learnerId?.let { arrayOf(it) },
+        null, null, "ended_at_ms DESC, rowid DESC",
     ).use { rows -> buildList { while (rows.moveToNext()) add(rows.summary()) } }
 
     fun find(id: String): SavedAttempt? = readableDatabase.query(
@@ -85,6 +139,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             put("source", PracticeResult.SOURCE)
             put("rule_version", ruleVersion(result.exercise))
             put("score_json", result.score?.encode())
+            put("learner_id", result.learnerId)
             put("params_json", parameters(result.exercise).toString())
         }
         val db = writableDatabase
@@ -117,6 +172,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
     }
 
     private companion object {
+        const val CREATE_LEARNERS = "CREATE TABLE learners (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL)"
         val SUMMARY_COLUMNS = arrayOf(
             "id", "exercise", "outcome", "ended_at_ms", "source", "measured_ms", "score_json", "rule_version",
         )

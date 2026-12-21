@@ -11,6 +11,7 @@ Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và
 | UC1 · Thực hiện bài | Học viên mở Trainer, gateway đã cung cấp nguồn nhận diện được | Chọn bài → xem hướng dẫn → đủ điều kiện → bắt đầu → nhận hiệu lệnh → thao tác → xem kết quả | Thiếu dữ liệu thì chờ ở bước chuẩn bị. Hết hạn với dữ liệu hợp lệ thì hiện chưa đạt. Mỗi lượt kết thúc có một bản ghi |
 | UC2 · Xử lý gián đoạn | Đang tập, xảy ra mất kết nối, khóa tập hoặc app ra nền | App tạm dừng → hiện lý do → dữ liệu phục hồi → học viên chọn tiếp tục → app kiểm tra tư thế ban đầu và phát lại hiệu lệnh | Người học có thể kết thúc lượt. Nếu tiến trình bị đóng, lần mở kế tiếp cho thấy lượt bị gián đoạn |
 | UC3 · Xem lại | Có lượt đã kết thúc hoặc cần khôi phục | Học viên mở lịch sử → chọn lượt → xem kết quả, nguồn và bộ ngưỡng lúc tập | Chưa có lượt thì hiện trạng thái trống. Tập lại tạo lượt mới |
+| UC4 · Chọn người tập | Trainer đang ở màn chọn bài | Chạm tên người tập → chọn người có sẵn hoặc thêm tên hay mã mới → các lượt sau ghi cho người đó | Không chọn thì tập với tư cách Khách. Có thể sửa tên. Xóa người tập thì xóa luôn mọi lượt của người đó sau khi xác nhận |
 
 ## Yêu cầu và điều kiện chấp nhận
 
@@ -23,6 +24,7 @@ Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và
 | FR05 | Chấm giữ ga | Trên mock, đưa ga vào [15%, 25%] trong 5 giây, sau đó chấm đúng 10 giây. Đạt khi ở trong vùng ít nhất 80% thời gian. Hiện tỷ lệ trong vùng, sai lệch, độ dao động và số lần ra khỏi vùng. Chấm cả giới hạn vòng tua theo hồ sơ bài |
 | FR06 | Tạm dừng, tiếp tục và kết thúc sớm | Thời gian tạm dừng bị loại khỏi thời gian hoạt động. Không cộng dồn hai đoạn giữ cách nhau bởi gián đoạn. Tiếp tục cần thao tác xác nhận. Kết thúc sớm có kết quả riêng |
 | FR07 | Trình bày kết quả và lịch sử | Mỗi lượt có một mã, một kết quả, số đo có đơn vị, ngưỡng, nguồn và lý do phù hợp. Tập lại có mã mới. Mở lại app vẫn xem được lịch sử |
+| FR08 | Quản lý người tập | Mỗi lượt gắn với người được chọn lúc bắt đầu hoặc với Khách. Lịch sử và thành tích chỉ tính lượt của người đang chọn. Tên không được trống, tối đa 30 ký tự, không trùng nhau kể cả khác chữ hoa thường. App nhớ người đang chọn khi mở lại |
 | NFR01 | Thời gian và tính lặp lại | Đo bằng đồng hồ đơn điệu. Cùng chuỗi mẫu và mốc hiệu lệnh cho cùng kết quả kể cả khi giao diện vẽ lại |
 | NFR02 | Khả năng chạy và đo trên Pi | Cài hai APK lên image mục tiêu, ghi nhận khởi động, kết nối lại, nhịp trạng thái và độ trễ bàn đạp → màn hình theo kế hoạch thử hệ thống |
 

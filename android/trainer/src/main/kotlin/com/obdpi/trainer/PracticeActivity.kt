@@ -426,7 +426,7 @@ class PracticeActivity : Activity() {
             session.attemptId, session.exercise, outcome, reason,
             session.measuredMs.takeIf { it > 0 }, session.activeDurationMs(SystemClock.elapsedRealtime()),
             session.pauseCount, session.startedAtMs, System.currentTimeMillis(),
-            session.score,
+            session.score, intent.getStringExtra(PreparationActivity.EXTRA_LEARNER),
         )
         startActivity(Intent(this, ResultActivity::class.java).putExtra(ResultActivity.EXTRA_RESULT, result.toBundle()))
         finish()
