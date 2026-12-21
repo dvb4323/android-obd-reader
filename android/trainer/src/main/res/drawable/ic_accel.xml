@@ -1,3 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M2,17l6,-6 4,2 4,-3 6,1 M3,6h18 M3,20h18" android:strokeColor="@color/accent" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- A foot on the floor-hinged accelerator, with a gauge: keep it at a level. -->
+    <group android:translateX="5" android:translateY="40.5" android:rotation="-20">
+        <path android:pathData="M0,0V-9L4.1,-21.3L13.5,-17.9L12,-13.5C14,-11.3 17,-10.4 21,-9.2C25.5,-8 28,-5 28,0H11.5L10,-2.2H8.5V0Z" android:fillColor="@color/accent" android:strokeColor="@color/accent" android:strokeWidth="1.6" android:strokeLineJoin="round"/>
+    </group>
+    <path android:pathData="M7,44.5L42,31.7 M3,45H20" android:strokeColor="@color/accent" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M24.5,15A10.5,10.5 0,0 1,45.5 15 M35,15L39.5,8.5" android:strokeColor="@color/accent" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
 </vector>

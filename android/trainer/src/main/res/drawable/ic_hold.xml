@@ -1,3 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M2,18h4v-11h12v11h4 M9,11v3 M15,11v3" android:strokeColor="@color/accent" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- A foot on the hanging brake pedal, with a clock: keep it down for a time. -->
+    <group android:translateX="5" android:translateY="42.5" android:rotation="-20">
+        <path android:pathData="M0,0V-9L4.1,-21.3L13.5,-17.9L12,-13.5C14,-11.3 17,-10.4 21,-9.2C25.5,-8 28,-5 28,0H11.5L10,-2.2H8.5V0Z" android:fillColor="@color/accent" android:strokeColor="@color/accent" android:strokeWidth="1.6" android:strokeLineJoin="round"/>
+    </group>
+    <path android:pathData="M20,43.2L36,37.4 M28.5,40.2L35,43.8Q45,41 45,26" android:strokeColor="@color/accent" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M27,11a8,8 0,1 0,16 0a8,8 0,1 0,-16 0 M35,6.5V11H38.5" android:strokeColor="@color/accent" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
 </vector>
