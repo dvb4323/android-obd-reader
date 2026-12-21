@@ -68,7 +68,7 @@
                 android:paddingHorizontal="16dp" android:visibility="gone">
                 <TextView android:id="@+id/result_third_label" style="@style/BodyText"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:text="@string/score_spread" android:textSize="20sp" />
+                    android:gravity="center" android:text="@string/series_spread" android:textSize="20sp" />
                 <TextView android:id="@+id/result_third" style="@style/ScreenTitle"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp" android:gravity="center"

@@ -55,7 +55,7 @@ internal fun Context.scoreText(score: PracticeScore): ScoreText {
             listOf(
                 R.string.series_average to (score.averageMs?.let { measuredSeconds(Exercise.BRAKE_REACTION, it) } ?: none),
                 R.string.series_best to (score.bestMs?.let { measuredSeconds(Exercise.BRAKE_REACTION, it) } ?: none),
-                R.string.score_spread to
+                R.string.series_spread to
                     (score.spreadMs?.let { getString(R.string.series_spread_value, fixedSeconds(it)) } ?: none),
             ),
             seriesSummary(score), seriesTimes(score),
@@ -64,7 +64,7 @@ internal fun Context.scoreText(score: PracticeScore): ScoreText {
             listOf(
                 R.string.accel_in_band to getString(R.string.practice_accel_value, score.bandPercent),
                 R.string.accel_error to getString(R.string.percent, tenth.format(score.errorPercent)),
-                R.string.score_spread to getString(R.string.accel_spread_value, tenth.format(score.spreadPercent)),
+                R.string.accel_spread to getString(R.string.accel_spread_value, tenth.format(score.spreadPercent)),
             ),
             getString(R.string.accel_average, tenth.format(score.meanPercent)) + " · " +
                 if (score.exits == 0) getString(R.string.accel_no_exits) else getString(R.string.accel_exits, score.exits),

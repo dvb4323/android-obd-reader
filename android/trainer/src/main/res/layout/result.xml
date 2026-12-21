@@ -70,7 +70,7 @@
                 <TextView android:id="@+id/result_third_label" style="@style/BodyText"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center" android:includeFontPadding="false"
-                    android:text="@string/score_spread" android:textSize="15sp" />
+                    android:text="@string/series_spread" android:textSize="15sp" />
                 <TextView android:id="@+id/result_third" style="@style/ScreenTitle"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="3dp" android:gravity="center"
