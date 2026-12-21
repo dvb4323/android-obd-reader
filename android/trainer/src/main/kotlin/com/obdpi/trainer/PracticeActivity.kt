@@ -81,7 +81,7 @@ class PracticeActivity : Activity() {
             startedAtMs = savedInstanceState?.getLong(STARTED_AT, System.currentTimeMillis()) ?: System.currentTimeMillis(),
             initialActiveMs = savedInstanceState?.getLong(ACTIVE_TIME) ?: 0L,
             initialPauseCount = savedInstanceState?.getInt(PAUSE_COUNT) ?: 0,
-            initialSeries = ReactionSeries.decode(savedInstanceState?.getString(SERIES)) ?: ReactionSeries(),
+            initialScore = decodeScore(exercise, savedInstanceState?.getString(SCORE)),
         )
         if (retained == null && savedInstanceState != null) {
             val savedOutcome = PracticeOutcome.entries.find { it.name == savedInstanceState.getString(OUTCOME) }
@@ -161,7 +161,7 @@ class PracticeActivity : Activity() {
             outState.putLong(STARTED_AT, session.startedAtMs)
             outState.putLong(ACTIVE_TIME, session.activeDurationMs(SystemClock.elapsedRealtime()))
             outState.putInt(PAUSE_COUNT, session.pauseCount)
-            outState.putString(SERIES, session.series.encode())
+            outState.putString(SCORE, session.score?.encode())
         }
     }
 
@@ -286,7 +286,7 @@ class PracticeActivity : Activity() {
         val feedback = session.feedback
         val inPosition = active && when (session.exercise) {
             Exercise.BRAKE_HOLD -> sample?.brakeOn == true
-            Exercise.ACCEL_HOLD -> accel != null && accel >= ACCEL_TARGET_MIN && accel <= ACCEL_TARGET_MAX
+            Exercise.ACCEL_HOLD -> accel != null && inAccelBand(accel)
             Exercise.BRAKE_REACTION -> false
         }
         val liveCue = when (session.exercise) {
@@ -339,9 +339,9 @@ class PracticeActivity : Activity() {
         val guidance = when {
             active && accelerator && !inPosition && accel != null -> {
                 val move = getString(if (accel < ACCEL_TARGET_MIN) R.string.practice_more_accel else R.string.practice_less_accel)
-                if (session.resetHold) "${getString(R.string.practice_try_hold_again)} · $move" else move
+                if (session.scoring) "$move · ${secondsLeft()}" else move
             }
-            active && accelerator -> getString(R.string.practice_hold_time, tenthsHeld())
+            active && accelerator -> secondsLeft()
             active && session.resetHold -> getString(R.string.practice_try_hold_again)
             active && !reaction -> getString(status.pedal)
             resumeReady -> getString(R.string.practice_resume_ready)
@@ -381,6 +381,9 @@ class PracticeActivity : Activity() {
         progress.progressBackgroundTintList = if (on) ColorStateList.valueOf(getColor(R.color.cue_track)) else null
     }
 
+    private fun secondsLeft(): String =
+        getString(R.string.practice_remaining, ((session.targetMs - session.heldMs + 999) / 1000).toString())
+
     private fun tenthsHeld(): String = tenths.format(session.heldMs / 100 / 10.0)
 
     /** Whole percents that never round a pedal outside the band onto its limit. */
@@ -407,9 +410,13 @@ class PracticeActivity : Activity() {
         if (isFinishing) return
         val outcome = session.outcome ?: return
         val reason = session.outcomeReason?.let(::getString) ?: when (outcome) {
-            PracticeOutcome.TIMED_OUT -> if (session.exercise == Exercise.BRAKE_REACTION) {
-                getString(R.string.result_too_few, REACTION_PASS_TRIES, REACTION_TRIES)
-            } else getString(R.string.practice_timed_out)
+            PracticeOutcome.TIMED_OUT -> when (session.exercise) {
+                Exercise.BRAKE_HOLD -> getString(R.string.practice_timed_out)
+                Exercise.BRAKE_REACTION -> getString(R.string.result_too_few, REACTION_PASS_TRIES, REACTION_TRIES)
+                Exercise.ACCEL_HOLD -> if (session.score == null) {
+                    getString(R.string.result_band_not_reached, plainSeconds(ACCEL_REACH_MS))
+                } else getString(R.string.result_band_too_short, ACCEL_PASS_PERCENT)
+            }
             PracticeOutcome.FALSE_STARTS -> getString(R.string.result_false_starts, REACTION_FALSE_STARTS)
             PracticeOutcome.HIGH_RPM -> getString(R.string.prep_high_rpm)
             PracticeOutcome.INTERRUPTED -> getString(R.string.practice_interrupted_detail)
@@ -419,7 +426,7 @@ class PracticeActivity : Activity() {
             session.attemptId, session.exercise, outcome, reason,
             session.measuredMs.takeIf { it > 0 }, session.activeDurationMs(SystemClock.elapsedRealtime()),
             session.pauseCount, session.startedAtMs, System.currentTimeMillis(),
-            session.series.takeIf { session.exercise == Exercise.BRAKE_REACTION },
+            session.score,
         )
         startActivity(Intent(this, ResultActivity::class.java).putExtra(ResultActivity.EXTRA_RESULT, result.toBundle()))
         finish()
@@ -433,7 +440,7 @@ class PracticeActivity : Activity() {
         private const val STARTED_AT = "practiceStartedAt"
         private const val ACTIVE_TIME = "practiceActiveTime"
         private const val PAUSE_COUNT = "practicePauseCount"
-        private const val SERIES = "practiceReactionSeries"
+        private const val SCORE = "practiceScore"
         private val otherSources = setOf(R.string.source_replay, R.string.source_elm, R.string.source_can)
         private val recoveryPauseReasons = setOf(R.string.practice_background, R.string.practice_sample_gap)
     }

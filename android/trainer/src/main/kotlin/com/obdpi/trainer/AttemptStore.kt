@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 3) {
+internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE practice_attempts (
@@ -26,7 +26,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
                 profile_ref TEXT,
                 rule_version INTEGER NOT NULL,
                 params_json TEXT NOT NULL,
-                reaction_json TEXT
+                score_json TEXT
             )
         """.trimIndent())
     }
@@ -38,6 +38,11 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             db.execSQL("ALTER TABLE practice_attempts ADD COLUMN profile_ref TEXT")
         }
         if (oldVersion < 3) db.execSQL("ALTER TABLE practice_attempts ADD COLUMN reaction_json TEXT")
+        if (oldVersion < 4) {
+            // Every exercise has a score now. The old column stays unused: SQLite on Android 8 can't rename it.
+            db.execSQL("ALTER TABLE practice_attempts ADD COLUMN score_json TEXT")
+            db.execSQL("UPDATE practice_attempts SET score_json = reaction_json")
+        }
     }
 
     fun list(): List<AttemptSummary> = readableDatabase.query(
@@ -62,7 +67,8 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
         endedAtMs = getLong(3),
         source = getString(4),
         measuredMs = if (isNull(5)) null else getLong(5),
-        reaction = ReactionSeries.decode(getString(6)),
+        score = decodeScore(Exercise.entries.find { it.name == getString(1) }, getString(6)),
+        ruleVersion = getInt(7),
     )
 
     fun save(result: PracticeResult) {
@@ -77,9 +83,8 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             put("started_at_ms", result.startedAtMs)
             put("ended_at_ms", result.endedAtMs)
             put("source", PracticeResult.SOURCE)
-            // Version 2 of the reaction exercise is a series of cues. Version 1 measured a single one.
-            put("rule_version", if (result.exercise == Exercise.BRAKE_REACTION) 2 else 1)
-            put("reaction_json", result.reaction?.encode())
+            put("rule_version", ruleVersion(result.exercise))
+            put("score_json", result.score?.encode())
             put("params_json", parameters(result.exercise).toString())
         }
         val db = writableDatabase
@@ -106,13 +111,15 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             .put("anticipation_ms", ANTICIPATION_MS)
             .put("cue_delay_min_ms", CUE_DELAY_MIN_MS).put("cue_delay_max_ms", CUE_DELAY_MAX_MS)
         Exercise.ACCEL_HOLD -> JSONObject()
-            .put("hold_ms", ACCEL_HOLD_MS).put("attempt_ms", HOLD_ATTEMPT_MS)
+            .put("scored_ms", ACCEL_SCORED_MS).put("reach_ms", ACCEL_REACH_MS).put("pass_pct", ACCEL_PASS_PERCENT)
             .put("accel_min_pct", ACCEL_TARGET_MIN).put("accel_max_pct", ACCEL_TARGET_MAX)
             .put("rpm_max", SIM_RPM_LIMIT)
     }
 
     private companion object {
-        val SUMMARY_COLUMNS = arrayOf("id", "exercise", "outcome", "ended_at_ms", "source", "measured_ms", "reaction_json")
+        val SUMMARY_COLUMNS = arrayOf(
+            "id", "exercise", "outcome", "ended_at_ms", "source", "measured_ms", "score_json", "rule_version",
+        )
     }
 }
 
@@ -123,7 +130,8 @@ internal data class AttemptSummary(
     val endedAtMs: Long,
     val source: String,
     val measuredMs: Long? = null,
-    val reaction: ReactionSeries? = null,
+    val score: PracticeScore? = null,
+    val ruleVersion: Int = 1,
 )
 
 internal data class SavedAttempt(

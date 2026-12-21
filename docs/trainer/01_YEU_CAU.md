@@ -18,9 +18,9 @@ Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và
 |---|---|---|
 | FR01 | Chọn bài và nhận diện nguồn dữ liệu | Có ba bài, hướng dẫn và nhãn nguồn. Nguồn hoặc phiên bản giao tiếp chưa xác định được thì báo chờ/không tương thích |
 | FR02 | Kiểm tra điều kiện trước và trong bài | Cần snapshot mới, kết nối hoạt động, interlock cho phép, mọi đầu vào của bài hợp lệ và có giá trị. Thiếu điều kiện nào thì hiển thị lý do và khóa bắt đầu hoặc tạm dừng |
-| FR03 | Chấm giữ phanh | Sau hiệu lệnh và cạnh nhả → đạp, đủ 3 giây liên tục trên mock thì đạt. Nhả trước hạn giữ thì đếm lại |
+| FR03 | Chấm giữ phanh | Sau hiệu lệnh và cạnh nhả → đạp, đủ 3 giây liên tục trên mock thì đạt. Nhả trước hạn giữ thì đếm lại và tính một lần nhả sớm. Hiện số lần nhả sớm |
 | FR04 | Chấm phản xạ phanh | Mỗi lượt có 5 hiệu lệnh, chờ ngẫu nhiên 1–4 giây. Phanh đạp sẵn thì chờ nhả. Cạnh đạp trong 1.500 ms sau hiệu lệnh, kể cả đúng hạn, là kịp. Đạp trước hiệu lệnh hoặc dưới 100 ms là đạp sớm và hiệu lệnh được phát lại. Đạt trên mock khi kịp ít nhất 4/5 lần và đạp sớm không quá 2 lần. Hiện từng số đo, trung bình, nhanh nhất và độ dao động |
-| FR05 | Chấm giữ ga | Trên mock, giữ trong [15%, 25%] đủ 2 giây thì đạt. Ra ngoài vùng thì đếm lại. Chấm cả giới hạn vòng tua theo hồ sơ bài |
+| FR05 | Chấm giữ ga | Trên mock, đưa ga vào [15%, 25%] trong 5 giây, sau đó chấm đúng 10 giây. Đạt khi ở trong vùng ít nhất 80% thời gian. Hiện tỷ lệ trong vùng, sai lệch, độ dao động và số lần ra khỏi vùng. Chấm cả giới hạn vòng tua theo hồ sơ bài |
 | FR06 | Tạm dừng, tiếp tục và kết thúc sớm | Thời gian tạm dừng bị loại khỏi thời gian hoạt động. Không cộng dồn hai đoạn giữ cách nhau bởi gián đoạn. Tiếp tục cần thao tác xác nhận. Kết thúc sớm có kết quả riêng |
 | FR07 | Trình bày kết quả và lịch sử | Mỗi lượt có một mã, một kết quả, số đo có đơn vị, ngưỡng, nguồn và lý do phù hợp. Tập lại có mã mới. Mở lại app vẫn xem được lịch sử |
 | NFR01 | Thời gian và tính lặp lại | Đo bằng đồng hồ đơn điệu. Cùng chuỗi mẫu và mốc hiệu lệnh cho cùng kết quả kể cả khi giao diện vẽ lại |

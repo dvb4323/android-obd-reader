@@ -29,7 +29,7 @@
     <string name="accel_hold_summary">Giữ bàn đạp ga trong vùng mục tiêu.</string>
     <string name="brake_hold_help">Nhả phanh để chuẩn bị. Khi thấy hiệu lệnh, đạp và giữ phanh. Nếu nhả sớm, thời gian giữ được tính lại từ đầu.</string>
     <string name="brake_reaction_help">Khi màn hình sáng lên, đạp phanh ngay, rồi nhả để chờ lần sau. Có 5 lần, hiệu lệnh đến bất ngờ. Đạp sớm quá 2 lần thì lượt kết thúc.</string>
-    <string name="accel_hold_help">Khi có hiệu lệnh, đưa bàn đạp ga vào vùng mục tiêu và giữ liên tục. Nếu ra ngoài vùng, thời gian giữ được tính lại từ đầu.</string>
+    <string name="accel_hold_help">Đưa ga vào vùng mục tiêu trong 5 giây, rồi giữ thật đều trong 10 giây. Nếu lệch ra ngoài thì chỉnh lại ngay. Cần ở trong vùng ít nhất 8 giây.</string>
     <string name="instructions">Cách tập</string>
     <string name="source_description">Nguồn dữ liệu · %1$s</string>
     <string name="source_wait">Đang chờ gateway</string>
@@ -78,7 +78,7 @@
     <string name="prep_interlock_blocked">Bộ kiểm tra an toàn chưa cho phép tập.</string>
     <string name="prep_goal_brake_hold">Mục tiêu mô phỏng · Giữ liên tục 3 giây</string>
     <string name="prep_goal_brake_reaction">Mục tiêu mô phỏng · Kịp 4/5 lần trong 1,5 giây</string>
-    <string name="prep_goal_accel_hold" formatted="false">Mục tiêu mô phỏng · Giữ 15–25% trong 2 giây</string>
+    <string name="prep_goal_accel_hold" formatted="false">Mục tiêu mô phỏng · Giữ 15–25% trong 8/10 giây</string>
     <string name="practice_start">Bắt đầu</string>
     <string name="practice_end">Kết thúc</string>
     <string name="practice_resume">Tiếp tục</string>
@@ -88,7 +88,6 @@
     <string name="practice_cue_brake">Đạp phanh ngay</string>
     <string name="practice_cue_accel">Đưa ga vào vùng mục tiêu</string>
     <string name="practice_remaining">Còn %1$s giây</string>
-    <string name="practice_hold_time">Đã giữ %1$s giây</string>
     <string name="practice_try_hold_again">Giữ lại từ đầu</string>
     <string name="practice_paused">Tạm dừng</string>
     <string name="practice_pause_elapsed">Đã tập %1$s giây</string>
@@ -143,19 +142,34 @@
     <string name="series_early">Đạp sớm %1$d lần</string>
     <string name="series_times">Từng lần (giây): %1$s</string>
     <string name="series_missed">quá chậm</string>
-    <string name="series_none">–</string>
+    <string name="score_none">–</string>
     <string name="series_average">Trung bình</string>
     <string name="series_best">Nhanh nhất</string>
-    <string name="series_best_value">Nhanh nhất %1$s</string>
-    <string name="series_spread">Độ dao động</string>
+    <string name="score_spread">Độ dao động</string>
     <string name="series_spread_value">±%1$s giây</string>
-    <string name="series_spread_line">Độ dao động %1$s</string>
     <string name="series_goal">Kịp %1$d/%2$d lần trong %3$s giây</string>
     <string name="result_too_few">Cần đạp kịp ít nhất %1$d/%2$d lần.</string>
     <string name="result_false_starts">Bạn đã đạp sớm quá %1$d lần.</string>
     <string name="result_short">Còn thiếu %1$s giây</string>
     <string name="record_passed">Đạt %1$d/%2$d lượt hoàn thành</string>
-    <string name="record_best_average">%1$s · Trung bình tốt nhất %2$s</string>
+    <string name="record_best_average">Trung bình tốt nhất %1$s</string>
+    <string name="record_clean_holds">%1$d lượt giữ liền một lần</string>
+    <string name="record_best_band">Tốt nhất %1$d%% trong vùng</string>
+    <string name="times">%1$d lần</string>
+    <string name="percent">%1$s%%</string>
+    <string name="hold_releases">Nhả sớm</string>
+    <string name="accel_in_band">Trong vùng</string>
+    <string name="accel_band_share">%1$d%% trong vùng</string>
+    <string name="accel_min_band">≥ %1$d%% thời gian</string>
+    <string name="accel_goal">%1$d–%2$d%%, ít nhất %3$d%% của %4$s giây</string>
+    <string name="accel_error">Sai lệch</string>
+    <string name="accel_spread_value">±%1$s%%</string>
+    <string name="accel_average">Ga trung bình %1$s%%</string>
+    <string name="accel_exits">Ra khỏi vùng %1$d lần</string>
+    <string name="accel_no_exits">Không ra khỏi vùng</string>
+    <string name="accel_reached">Vào vùng sau %1$s</string>
+    <string name="result_band_not_reached">Chưa đưa ga vào vùng trong %1$s giây.</string>
+    <string name="result_band_too_short">Cần ở trong vùng ít nhất %1$d%% thời gian.</string>
     <string name="history_all">Tất cả</string>
     <string name="history_none_for_exercise">Chưa có lượt tập cho bài này</string>
 </resources>

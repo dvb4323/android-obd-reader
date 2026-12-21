@@ -2,14 +2,13 @@ package com.obdpi.trainer
 
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
@@ -28,7 +27,7 @@ internal const val CUE_DELAY_MAX_MS = 4_000L
 internal const val REACTION_FEEDBACK_MS = 1_200L
 
 /** One reaction session: a time per cue, null where the cue was missed, plus presses made before a cue. */
-internal data class ReactionSeries(val triesMs: List<Long?> = emptyList(), val falseStarts: Int = 0) {
+internal data class ReactionSeries(val triesMs: List<Long?> = emptyList(), val falseStarts: Int = 0) : PracticeScore {
     private val answered = triesMs.filterNotNull()
 
     val inTime get() = answered.size
@@ -45,24 +44,15 @@ internal data class ReactionSeries(val triesMs: List<Long?> = emptyList(), val f
         return sqrt(answered.sumOf { (it - mean) * (it - mean) } / (answered.size - 1)).roundToLong()
     }
 
-    fun encode(): String = buildJsonObject {
+    override fun encode(): String = buildJsonObject {
         put("tries_ms", buildJsonArray { triesMs.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } })
         put("false_starts", falseStarts)
     }.toString()
 
     companion object {
-        /** Null for attempts saved without a series and for unreadable data. */
-        fun decode(text: String?): ReactionSeries? = try {
-            text?.let(Json::parseToJsonElement)?.jsonObject?.let { json ->
-                ReactionSeries(
-                    json.getValue("tries_ms").jsonArray.map { if (it is JsonNull) null else it.jsonPrimitive.long },
-                    json.getValue("false_starts").jsonPrimitive.int,
-                )
-            }
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: NoSuchElementException) {
-            null
-        }
+        fun from(json: JsonObject) = ReactionSeries(
+            json.getValue("tries_ms").jsonArray.map { if (it is JsonNull) null else it.jsonPrimitive.long },
+            json.getValue("false_starts").jsonPrimitive.int,
+        )
     }
 }

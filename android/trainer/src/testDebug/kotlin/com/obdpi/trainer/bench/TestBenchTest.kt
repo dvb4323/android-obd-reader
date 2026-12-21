@@ -2,6 +2,7 @@ package com.obdpi.trainer.bench
 
 import com.obdpi.client.VehicleClient
 import com.obdpi.client.VehicleSnapshot
+import com.obdpi.trainer.AccelScore
 import com.obdpi.trainer.Exercise
 import com.obdpi.trainer.PracticeOutcome
 import com.obdpi.trainer.PracticePhase
@@ -66,6 +67,15 @@ class TestBenchTest {
         await("result") { session.outcome }
         assertEquals(PracticeOutcome.PASSED, session.outcome)
         assertTrue("held ${session.measuredMs} ms", session.measuredMs >= 3_000)
+    }
+
+    @Test fun acceleratorInTheBandIsScored() {
+        val session = begin(Exercise.ACCEL_HOLD)
+        bench.set("accel_pct" to 20)
+        val score = await("one second of scoring") { (session.score as AccelScore?)?.takeIf { it.scoredMs >= 1_000 } }
+        assertEquals(100, score.bandPercent)
+        assertEquals(20.0, score.meanPercent, 1.0)
+        assertTrue("reached after ${score.reachMs} ms", score.reachMs in 1L..1_000L)
     }
 
     @Test fun acceleratorAboveTheRpmLimitFails() {

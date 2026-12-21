@@ -123,7 +123,7 @@ class HistoryActivity : Activity() {
         val exercise = filter
         val shown = if (exercise == null) attempts else attempts.filter { it.exercise == exercise }
         val record = exercise?.let { practiceRecord(it, attempts) }
-        showOptional(R.id.history_record, record?.let(::recordText))
+        showOptional(R.id.history_record, record?.let { recordText(exercise, it) })
         if (shown.isEmpty()) {
             list.visibility = View.GONE
             showState(R.string.history_none_for_exercise)
@@ -165,6 +165,8 @@ class HistoryActivity : Activity() {
         val hold = parameters.duration("hold_ms")
         val min = parameters.opt("accel_min_pct") as? Int
         val max = parameters.opt("accel_max_pct") as? Int
+        val scored = parameters.duration("scored_ms")
+        val share = parameters.opt("pass_pct") as? Int
         val goal = when (summary.exercise) {
             Exercise.BRAKE_HOLD -> hold?.let { getString(R.string.result_min_hold, seconds(it)) }
             Exercise.BRAKE_REACTION -> parameters.duration("reaction_limit_ms")?.let {
@@ -173,7 +175,9 @@ class HistoryActivity : Activity() {
                 if (pass != null && tries != null) getString(R.string.series_goal, pass, tries, seconds(it))
                 else getString(R.string.result_reaction_limit, seconds(it))
             }
-            Exercise.ACCEL_HOLD -> if (hold != null && min != null && max != null && min in 0..max && max <= 100) {
+            Exercise.ACCEL_HOLD -> if (scored != null && share != null && min != null && max != null) {
+                getString(R.string.accel_goal, min, max, share, seconds(scored))
+            } else if (hold != null && min != null && max != null && min in 0..max && max <= 100) {
                 getString(R.string.result_accel_goal, min, max, seconds(hold))
             } else null
             null -> null
@@ -183,20 +187,18 @@ class HistoryActivity : Activity() {
         findViewById<TextView>(R.id.history_title).setText(exerciseTitle(summary))
         showOutcome(findViewById(R.id.history_outcome), summary.outcome)
         findViewById<TextView>(R.id.history_meta).text = metadata(summary)
-        findViewById<TextView>(R.id.history_measurement_label).setText(when (summary.exercise) {
-            Exercise.BRAKE_REACTION -> if (summary.reaction == null) R.string.result_reaction_time else R.string.series_average
-            Exercise.BRAKE_HOLD, Exercise.ACCEL_HOLD -> R.string.result_longest_hold
-            null -> R.string.history_measurement
+        val score = summary.score?.let(::scoreText)
+        findViewById<TextView>(R.id.history_measurement_label).setText(score?.columns?.first()?.first ?: when {
+            summary.exercise == null -> R.string.history_measurement
+            summary.exercise == Exercise.BRAKE_REACTION -> R.string.result_reaction_time
+            summary.exercise == Exercise.ACCEL_HOLD && summary.ruleVersion > 1 -> R.string.accel_in_band
+            else -> R.string.result_longest_hold
         })
-        findViewById<TextView>(R.id.history_measurement).text = measurement(summary) ?: getString(R.string.result_no_measurement)
+        findViewById<TextView>(R.id.history_measurement).text = score?.columns?.first()?.second ?: measurement(summary) ?: getString(R.string.result_no_measurement)
         findViewById<TextView>(R.id.history_goal).text = goal ?: getString(R.string.history_missing_goal)
-        showOptional(R.id.history_series, summary.reaction?.let { series ->
-            listOfNotNull(
-                seriesSummary(series),
-                series.bestMs?.let { getString(R.string.series_best_value, measuredSeconds(Exercise.BRAKE_REACTION, it)) },
-                spreadText(series)?.let { getString(R.string.series_spread_line, it) },
-                seriesTimes(series),
-            ).joinToString("\n")
+        showOptional(R.id.history_score, score?.let { text ->
+            val figures = text.columns.drop(1).filterNotNull().map { (label, value) -> "${getString(label)}: $value" }
+            (listOfNotNull(text.summary) + figures + listOfNotNull(text.detail)).joinToString("\n")
         })
         showOptional(R.id.history_reason, attempt.reason?.takeIf { it.isNotBlank() })
         showOptional(R.id.history_attempt_limit, parameters.duration("attempt_ms")?.let {
@@ -211,7 +213,7 @@ class HistoryActivity : Activity() {
 
     private fun measurement(attempt: AttemptSummary): String? {
         val exercise = attempt.exercise ?: return null
-        return attempt.measuredMs?.let { measuredSeconds(exercise, it) }
+        return headlineMeasurement(exercise, attempt.measuredMs, attempt.score)
     }
 
     private fun showOptional(id: Int, value: String?) {

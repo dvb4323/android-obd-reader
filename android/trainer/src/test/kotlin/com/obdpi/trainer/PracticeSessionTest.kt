@@ -105,16 +105,76 @@ class PracticeSessionTest {
         assertEquals(listOf<Long?>(500L, 600L), run.series.triesMs)
     }
 
+    /** Feeds accelerator positions at the given times after a cue at 100 ms. */
+    private fun PracticeSession.drive(vararg samples: Pair<Long, Double>) =
+        samples.forEachIndexed { i, (at, accel) -> accept(frame(i + 2, at, accel = accel)) }
+
     @Test fun acceleratorIncludesBothBoundariesAndChecksRpmBeforePass() {
         val run = session(Exercise.ACCEL_HOLD)
-        run.accept(frame(2, 200L, accel = 15.0))
-        run.accept(frame(3, 2200L, accel = 25.0))
+        run.drive(200L to 15.0, 5_000L to 25.0, 10_199L to 25.0)
+        assertNull(run.outcome)
+        run.accept(frame(5, 10_200L, accel = 25.0))
         assertEquals(PracticeOutcome.PASSED, run.outcome)
+        assertEquals(100, (run.score as AccelScore).bandPercent)
 
         val highRpm = session(Exercise.ACCEL_HOLD)
         highRpm.accept(frame(2, 200L, accel = 17.0))
-        highRpm.accept(frame(3, 2200L, accel = 17.0, rpm = 2501))
+        highRpm.accept(frame(3, 10_200L, accel = 17.0, rpm = 2501))
         assertEquals(PracticeOutcome.HIGH_RPM, highRpm.outcome)
+    }
+
+    @Test fun acceleratorNeedsEightOfTenSecondsInTheBand() {
+        for ((back, outcome) in listOf(3_200L to PracticeOutcome.PASSED, 3_201L to PracticeOutcome.TIMED_OUT)) {
+            val run = session(Exercise.ACCEL_HOLD)
+            run.drive(200L to 20.0, 1_200L to 30.0, back to 20.0, 10_200L to 20.0)
+            assertEquals(outcome, run.outcome)
+            assertEquals(1, (run.score as AccelScore).exits)
+        }
+    }
+
+    @Test fun acceleratorThatNeverReachesTheBandTimesOutWithoutAScore() {
+        val run = session(Exercise.ACCEL_HOLD)
+        run.drive(200L to 5.0, 5_100L to 14.9)
+        assertNull(run.outcome)
+        run.tick(5_101L)
+        assertEquals(PracticeOutcome.TIMED_OUT, run.outcome)
+        assertNull(run.score)
+
+        val reached = session(Exercise.ACCEL_HOLD)
+        reached.drive(5_100L to 15.0)
+        reached.tick(60_000L) // Scoring ends on data, not on the screen clock.
+        assertNull(reached.outcome)
+    }
+
+    @Test fun pausingAScoredHoldStartsItAgain() {
+        val run = session(Exercise.ACCEL_HOLD)
+        run.drive(200L to 20.0, 6_200L to 20.0)
+        run.pause(R.string.practice_background, 6_300L)
+        assertNull(run.score)
+        assertEquals(0L, run.measuredMs)
+        assertEquals(6_200L, run.pausedActiveMs)
+        run.arm()
+        run.cueShown(9_000L, frame(1, 9_000L))
+        run.accept(frame(2, 9_500L, accel = 20.0))
+        run.accept(frame(3, 15_000L, accel = 20.0))
+        assertNull(run.outcome)
+        run.accept(frame(4, 19_500L, accel = 20.0))
+        assertEquals(PracticeOutcome.PASSED, run.outcome)
+    }
+
+    @Test fun brakeHoldCountsReleasesButNotPauses() {
+        val run = session(Exercise.BRAKE_HOLD)
+        run.accept(frame(2, 200L, brake = true))
+        run.accept(frame(3, 900L))
+        run.accept(frame(4, 1_000L))
+        run.accept(frame(5, 1_100L, brake = true))
+        run.pause(R.string.practice_background, 1_200L)
+        run.arm()
+        run.cueShown(5_000L, frame(1, 5_000L))
+        run.accept(frame(2, 5_100L, brake = true))
+        run.accept(frame(3, 8_100L, brake = true))
+        assertEquals(PracticeOutcome.PASSED, run.outcome)
+        assertEquals(BrakeHoldScore(1), run.score)
     }
 
     @Test fun missingSequencePausesAndNewCueResetsHoldWithoutCountingPause() {

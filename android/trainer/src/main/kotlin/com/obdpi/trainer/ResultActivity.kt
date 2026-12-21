@@ -56,13 +56,15 @@ class ResultActivity : Activity() {
         findViewById<TextView>(R.id.result_measurement).text = if (measurement == null) {
             getString(R.string.result_no_measurement)
         } else measuredSeconds(attempt.exercise, measurement)
-        if (attempt.exercise != Exercise.BRAKE_REACTION) {
-            findViewById<TextView>(R.id.result_measurement_label).setText(R.string.result_longest_hold)
-        }
+        findViewById<TextView>(R.id.result_measurement_label).setText(when (attempt.exercise) {
+            Exercise.BRAKE_HOLD -> R.string.result_longest_hold
+            Exercise.BRAKE_REACTION -> R.string.series_average
+            Exercise.ACCEL_HOLD -> R.string.accel_in_band
+        })
         findViewById<TextView>(R.id.result_goal).text = when (attempt.exercise) {
             Exercise.BRAKE_HOLD -> getString(R.string.result_min_hold, plainSeconds(BRAKE_HOLD_MS))
             Exercise.BRAKE_REACTION -> getString(R.string.result_reaction_limit, plainSeconds(BRAKE_REACTION_MS))
-            Exercise.ACCEL_HOLD -> getString(R.string.result_accel_goal, ACCEL_TARGET_MIN, ACCEL_TARGET_MAX, plainSeconds(ACCEL_HOLD_MS))
+            Exercise.ACCEL_HOLD -> getString(R.string.accel_min_band, ACCEL_PASS_PERCENT)
         }
 
         marginMs(attempt.exercise, attempt.outcome, measurement)?.let { margin ->
@@ -71,7 +73,7 @@ class ResultActivity : Activity() {
                 visibility = View.VISIBLE
             }
         }
-        attempt.reaction?.let(::showSeries)
+        attempt.score?.let(::showScore)
 
         val reason = findViewById<TextView>(R.id.result_reason)
         reason.visibility = if (attempt.reason == null) View.GONE else View.VISIBLE
@@ -93,24 +95,27 @@ class ResultActivity : Activity() {
         if (saved) showRecord() else saveAttempt()
     }
 
-    private fun showSeries(series: ReactionSeries) {
-        // One dash per column: three times "no measurement" would shout over the reason.
-        val none = getString(R.string.series_none)
-        if (series.averageMs == null) findViewById<TextView>(R.id.result_measurement).text = none
-        findViewById<TextView>(R.id.result_measurement_label).setText(R.string.series_average)
-        findViewById<TextView>(R.id.result_goal_label).setText(R.string.series_best)
-        findViewById<TextView>(R.id.result_goal).text = series.bestMs?.let { measuredSeconds(result.exercise, it) } ?: none
-        findViewById<TextView>(R.id.result_spread).text = spreadText(series) ?: none
-        findViewById<View>(R.id.result_spread_divider).visibility = View.VISIBLE
-        findViewById<View>(R.id.result_spread_column).visibility = View.VISIBLE
-        findViewById<TextView>(R.id.result_margin).apply {
-            text = seriesSummary(series)
-            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    private fun showScore(score: PracticeScore) {
+        val text = scoreText(score)
+        val columns = listOf(
+            R.id.result_measurement_label to R.id.result_measurement,
+            R.id.result_goal_label to R.id.result_goal,
+            R.id.result_third_label to R.id.result_third,
+        )
+        text.columns.zip(columns).forEach { (column, views) ->
+            if (column == null) return@forEach
+            findViewById<TextView>(views.first).setText(column.first)
+            findViewById<TextView>(views.second).text = column.second
         }
-        findViewById<TextView>(R.id.result_tries).apply {
-            text = seriesTimes(series)
-            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
-        }
+        findViewById<View>(R.id.result_third_divider).visibility = View.VISIBLE
+        findViewById<View>(R.id.result_third_column).visibility = View.VISIBLE
+        text.summary?.let { findViewById<TextView>(R.id.result_margin).show(it) }
+        text.detail?.let { findViewById<TextView>(R.id.result_detail).show(it) }
+    }
+
+    private fun TextView.show(value: String) {
+        text = value
+        visibility = View.VISIBLE
     }
 
     private fun saveAttempt() {
@@ -152,7 +157,7 @@ class ResultActivity : Activity() {
                 }
             } ?: return@launch
             findViewById<TextView>(R.id.result_record).apply {
-                text = recordText(record)
+                text = recordText(result.exercise, record)
                 visibility = View.VISIBLE
             }
         }

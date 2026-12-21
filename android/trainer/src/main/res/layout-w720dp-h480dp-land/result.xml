@@ -61,21 +61,21 @@
                     android:layout_marginTop="4dp" android:gravity="center"
                     android:includeFontPadding="false" android:textSize="@dimen/result_value_size" />
             </LinearLayout>
-            <View android:id="@+id/result_spread_divider" android:layout_width="1dp" android:layout_height="match_parent"
+            <View android:id="@+id/result_third_divider" android:layout_width="1dp" android:layout_height="match_parent"
                 android:background="@color/rule" android:importantForAccessibility="no" android:visibility="gone" />
-            <LinearLayout android:id="@+id/result_spread_column" android:layout_width="0dp"
+            <LinearLayout android:id="@+id/result_third_column" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
                 android:paddingHorizontal="16dp" android:visibility="gone">
-                <TextView style="@style/BodyText"
+                <TextView android:id="@+id/result_third_label" style="@style/BodyText"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:text="@string/series_spread" android:textSize="20sp" />
-                <TextView android:id="@+id/result_spread" style="@style/ScreenTitle"
+                    android:gravity="center" android:text="@string/score_spread" android:textSize="20sp" />
+                <TextView android:id="@+id/result_third" style="@style/ScreenTitle"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp" android:gravity="center"
                     android:includeFontPadding="false" android:textSize="@dimen/result_value_size" />
             </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/result_tries" style="@style/BodyText"
+        <TextView android:id="@+id/result_detail" style="@style/BodyText"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="10dp" android:gravity="center" android:fontFeatureSettings="tnum"
             android:includeFontPadding="false" android:textColor="@color/ink" android:textSize="20sp"

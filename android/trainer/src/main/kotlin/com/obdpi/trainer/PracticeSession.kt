@@ -5,7 +5,6 @@ import java.util.UUID
 
 internal const val BRAKE_HOLD_MS = 3_000L
 internal const val BRAKE_REACTION_MS = 1_500L
-internal const val ACCEL_HOLD_MS = 2_000L
 internal const val ACCEL_TARGET_MIN = 15
 internal const val ACCEL_TARGET_MAX = 25
 internal const val SIM_RPM_LIMIT = 2500
@@ -23,7 +22,7 @@ internal class PracticeSession(
     val startedAtMs: Long = System.currentTimeMillis(),
     initialActiveMs: Long = 0,
     initialPauseCount: Int = 0,
-    initialSeries: ReactionSeries = ReactionSeries(),
+    initialScore: PracticeScore? = null,
 ) {
     var phase = PracticePhase.CONNECTING
         private set
@@ -43,11 +42,23 @@ internal class PracticeSession(
         private set
 
     /** Reaction exercise only: every cue so far, and what the last press meant while [PracticePhase.BETWEEN]. */
-    var series = initialSeries
+    var series = initialScore as? ReactionSeries ?: ReactionSeries()
         private set
     var feedback: ReactionFeedback? = null
         private set
     private var feedbackUntil = 0L
+    private var releases = (initialScore as? BrakeHoldScore)?.releases ?: 0
+    private var tracker: AccelTracker? = null
+    private var accelScore = initialScore as? AccelScore
+
+    val score: PracticeScore? get() = when (exercise) {
+        Exercise.BRAKE_HOLD -> BrakeHoldScore(releases)
+        Exercise.BRAKE_REACTION -> series
+        Exercise.ACCEL_HOLD -> accelScore
+    }
+
+    /** The accelerator reached the band, so its position is being scored. */
+    val scoring get() = tracker != null
 
     private var activeMs = initialActiveMs
     private var cueAt = 0L
@@ -60,9 +71,13 @@ internal class PracticeSession(
     val targetMs get() = when (exercise) {
         Exercise.BRAKE_HOLD -> BRAKE_HOLD_MS
         Exercise.BRAKE_REACTION -> BRAKE_REACTION_MS
-        Exercise.ACCEL_HOLD -> ACCEL_HOLD_MS
+        Exercise.ACCEL_HOLD -> ACCEL_SCORED_MS
     }
-    private val windowMs get() = if (reaction) BRAKE_REACTION_MS else HOLD_ATTEMPT_MS - activeMs
+    private val windowMs get() = when (exercise) {
+        Exercise.BRAKE_HOLD -> HOLD_ATTEMPT_MS - activeMs
+        Exercise.BRAKE_REACTION -> BRAKE_REACTION_MS
+        Exercise.ACCEL_HOLD -> if (scoring) Long.MAX_VALUE else ACCEL_REACH_MS
+    }
 
     fun arm() {
         if (phase == PracticePhase.CONNECTING || phase == PracticePhase.PAUSED || phase == PracticePhase.BETWEEN) {
@@ -102,17 +117,16 @@ internal class PracticeSession(
             return
         }
 
-        if (exercise == Exercise.ACCEL_HOLD && (sample.rpm ?: 0.0) > SIM_RPM_LIMIT) {
-            finish(PracticeOutcome.HIGH_RPM, now = sample.receivedAtMs)
+        if (exercise == Exercise.ACCEL_HOLD) {
+            acceptAccelerator(sample, sinceCue)
             return
         }
-        val inPosition = when (exercise) {
-            Exercise.BRAKE_HOLD -> sample.brakeOn == true
-            Exercise.ACCEL_HOLD -> sample.accelPct?.let { it >= ACCEL_TARGET_MIN && it <= ACCEL_TARGET_MAX } == true
-            Exercise.BRAKE_REACTION -> false
-        }
-        if (!inPosition) {
-            if (holdStarted != null) resetHold = true
+
+        if (sample.brakeOn != true) {
+            if (holdStarted != null) {
+                resetHold = true
+                releases++
+            }
             holdStarted = null
             heldMs = 0
             return
@@ -122,6 +136,26 @@ internal class PracticeSession(
         heldMs = sample.receivedAtMs - started
         measuredMs = maxOf(measuredMs, heldMs)
         if (heldMs >= targetMs) finish(PracticeOutcome.PASSED, now = sample.receivedAtMs)
+    }
+
+    private fun acceptAccelerator(sample: VehicleSnapshot, sinceCue: Long) {
+        val now = sample.receivedAtMs
+        if ((sample.rpm ?: 0.0) > SIM_RPM_LIMIT) {
+            finish(PracticeOutcome.HIGH_RPM, now = now)
+            return
+        }
+        val percent = sample.accelPct ?: return
+        val running = tracker
+        if (running == null) {
+            if (inAccelBand(percent)) tracker = AccelTracker(sinceCue, now, percent)
+            return
+        }
+        running.add(now, percent)
+        val score = running.score() ?: return
+        accelScore = score
+        heldMs = score.scoredMs
+        measuredMs = score.inBandMs
+        if (running.done) finish(if (score.passed) PracticeOutcome.PASSED else PracticeOutcome.TIMED_OUT, now = now)
     }
 
     fun tick(now: Long) {
@@ -169,6 +203,12 @@ internal class PracticeSession(
         heldMs = 0
         holdStarted = null
         resetHold = false
+        // Part of a scored hold can't be compared with a whole one, so resuming starts it again.
+        if (scoring) {
+            tracker = null
+            accelScore = null
+            measuredMs = 0
+        }
         pauseReason = reason
         phase = PracticePhase.PAUSED
     }

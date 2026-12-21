@@ -39,7 +39,7 @@ Mỗi nhịp kiểm tra, kể cả khi luồng snapshot im lặng, kiểm tra tr
 |---|---|---|---|
 | Giữ phanh | Phanh nhả. Sau hiệu lệnh, cạnh nhả → đạp tại t1 mở đoạn giữ | Mỗi mẫu vẫn đạp cho thời gian giữ bằng t − t1. Phanh nhả đặt lại t1 | Mẫu hợp lệ xác nhận ≥3.000 ms liên tục trước hoặc đúng hạn toàn bài thì đạt |
 | Phản xạ phanh | Phanh nhả. Chờ ngẫu nhiên 1–4 giây rồi ghi t0 lúc UI hiển thị hiệu lệnh | Cạnh nhả → đạp đầu tiên cho số đo t1 − t0. Kịp khi 100 ≤ t1 − t0 ≤ 1.500 ms, quá hạn thì lỡ. Đạp trước t0 hoặc dưới 100 ms là đạp sớm, phát lại hiệu lệnh. Nếu hệ thống gián đoạn thì hủy riêng phép đo đang mở | Đủ 5 lần: đạt khi kịp ≥4 lần. Đạp sớm lần thứ 3 thì kết thúc, chưa đạt |
-| Giữ ga | Có vị trí bàn đạp và RPM hợp lệ. Đề xuất cho mock bắt đầu với ga dưới biên dưới | Mẫu đầu tiên trong vùng mở đoạn giữ. Hai biên đều thuộc vùng. Ra ngoài đặt lại mốc | Trong mock, giữ [15, 25]% liên tục ≥2.000 ms thì đạt. RPM >2.500 trong bài mock thì chưa đạt với lý do vượt giới hạn. Kiểm tra RPM trước khi công nhận đủ thời gian |
+| Giữ ga | Có vị trí bàn đạp và RPM hợp lệ. Mock bắt đầu với ga dưới biên dưới | Mẫu đầu tiên trong vùng mở đoạn chấm 10.000 ms. Hai biên đều thuộc vùng. Ra ngoài thì vẫn chấm tiếp và tính một lần ra khỏi vùng. Gián đoạn thì bỏ đoạn đang chấm và làm lại từ đầu | Trong mock, ở trong [15, 25]% ít nhất 80% thời gian thì đạt. Không vào vùng trong 5.000 ms thì chưa đạt. RPM >2.500 thì chưa đạt với lý do vượt giới hạn, kiểm tra trước khi công nhận kết quả |
 
 ### Căn cứ cho luật bài phản xạ
 
@@ -56,11 +56,25 @@ Trung bình, nhanh nhất và độ dao động (độ lệch chuẩn mẫu) ch�
 [2] Basner, Dinges (2011), *Maximizing Sensitivity of the Psychomotor Vigilance Test (PVT) to Sleep Loss*, SLEEP 34(5), [PMC3079937](https://pmc.ncbi.nlm.nih.gov/articles/PMC3079937).
 [3] Green, [*Driver Reaction Time*](https://visualexpert.com/Resources/reactiontime.html), trang tổng hợp của tác giả. Khi viết báo cáo nên trích bài gốc: Green (2000), *How Long Does It Take to Stop?*
 
-Đề xuất thời hạn mock cho hai bài giữ là 15.000 ms thời gian hoạt động kể từ hiệu lệnh, cộng qua các lần tiếp tục. Đây là tham số thiết kế mới. Bài phản xạ có hạn riêng theo từng hiệu lệnh. Mẫu đúng hạn được xét trước khi đóng lượt. Mẫu muộn không thể biến lượt hết hạn thành đạt. Nếu vừa mất điều kiện ở thời hạn, trả về gián đoạn/tạm dừng tương ứng. Các con số demo cần được thay bằng bộ ngưỡng đã xác minh khi nghiệm thu xe.
+### Cách chấm bài giữ ga
+
+Đoạn chấm có độ dài cố định để hai lượt so sánh được với nhau. Bản trước dừng ngay khi giữ đủ 2 giây nên không đo được độ đều. Mỗi vị trí bàn đạp được tính cho khoảng thời gian tới mẫu kế tiếp, vì vậy mẫu đến không đều không làm lệch kết quả. Gọi x là vị trí ga, T = 20% là giữa vùng:
+
+| Số đo | Cách tính | Trả lời câu hỏi |
+|---|---|---|
+| Trong vùng | Thời gian 15 ≤ x ≤ 25 chia cho thời gian chấm, làm tròn xuống | Giữ đúng vùng được bao lâu |
+| Ga trung bình | Trung bình x theo thời gian | Thường đạp sâu hay nhẹ quá |
+| Độ dao động | Độ lệch chuẩn của x | Chân có đều không |
+| Sai lệch | RMSE = √(trung bình (x − T)²) = √((ga trung bình − T)² + độ dao động²) | Tổng hợp cả lệch vị trí và không đều |
+| Ra khỏi vùng, vào vùng sau | Số lần rời vùng, thời gian từ hiệu lệnh tới lần đầu vào vùng | Có phải sửa nhiều không, tìm vùng nhanh không |
+
+Chọn RMSE thay cho trung bình sai số tuyệt đối, và độ lệch chuẩn cho độ đều, theo mục *Errors* của Zelaznik trong *Encyclopedia of Sport and Exercise Psychology* (2014), [SAGE](https://sk.sagepub.com/ency/edvol/embed/encyclopedia-of-sport-and-exercise-psychology/chpt/errors). **Nhóm mới đọc được phần trích, bài đầy đủ cần tài khoản thư viện. Đọc bản đầy đủ trước khi trích trong báo cáo.** Đẳng thức RMSE ở bảng trên là biến đổi toán học, không cần nguồn. Vùng 15–25%, 10 giây, mức 80% và hạn 5 giây là **nhóm tự chọn, chưa có căn cứ từ tài liệu**, cần thử với người học rồi chốt cùng GVHD.
+
+Đề xuất thời hạn mock cho bài giữ phanh là 15.000 ms thời gian hoạt động kể từ hiệu lệnh, cộng qua các lần tiếp tục. Đây là tham số thiết kế mới. Bài phản xạ có hạn riêng theo từng hiệu lệnh. Mẫu đúng hạn được xét trước khi đóng lượt. Mẫu muộn không thể biến lượt hết hạn thành đạt. Nếu vừa mất điều kiện ở thời hạn, trả về gián đoạn/tạm dừng tương ứng. Các con số demo cần được thay bằng bộ ngưỡng đã xác minh khi nghiệm thu xe.
 
 ## CT4 · Lưu phiên và khôi phục
 
-Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất. Bài phản xạ lưu từng lần đo và số lần đạp sớm trong cột `reaction_json`, với `rule_version` 2. Bản ghi phiên bản 1 chỉ có một phép đo nên vẫn xem được nhưng không tính vào thành tích.
+Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất. Cột `score_json` lưu số đo riêng của từng bài: từng lần phản xạ và số lần đạp sớm, số lần nhả phanh sớm, hoặc các số đo giữ ga. Bài phản xạ và bài giữ ga dùng `rule_version` 2. Bản ghi theo luật cũ vẫn xem được với mục tiêu lúc tập nhưng không tính vào thành tích.
 
 | Trường | Kiểu / đơn vị | Ý nghĩa |
 |---|---|---|

@@ -18,13 +18,4 @@ class ReactionSeriesTest {
         assertNull(ReactionSeries(listOf(null)).bestMs)
         assertNull(ReactionSeries(listOf(500L, null)).spreadMs)
     }
-
-    @Test fun savedSeriesRoundTripsAndDamagedDataIsIgnored() {
-        for (series in listOf(ReactionSeries(), ReactionSeries(listOf(400L, null, 612L), 2))) {
-            assertEquals(series, ReactionSeries.decode(series.encode()))
-        }
-        for (text in listOf(null, "", "{", "[]", "{}", """{"tries_ms":["x"],"false_starts":0}""")) {
-            assertNull(ReactionSeries.decode(text))
-        }
-    }
 }
