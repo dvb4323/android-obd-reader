@@ -72,6 +72,16 @@ Chọn RMSE thay cho trung bình sai số tuyệt đối, và độ lệch chu�
 
 Đề xuất thời hạn mock cho bài giữ phanh là 15.000 ms thời gian hoạt động kể từ hiệu lệnh, cộng qua các lần tiếp tục. Đây là tham số thiết kế mới. Bài phản xạ có hạn riêng theo từng hiệu lệnh. Mẫu đúng hạn được xét trước khi đóng lượt. Mẫu muộn không thể biến lượt hết hạn thành đạt. Nếu vừa mất điều kiện ở thời hạn, trả về gián đoạn/tạm dừng tương ứng. Các con số demo cần được thay bằng bộ ngưỡng đã xác minh khi nghiệm thu xe.
 
+### Số đo trên biểu đồ tiến bộ
+
+| Bài | Trục dọc | Lý do |
+|---|---|---|
+| Giữ phanh | Số lần nhả sớm | Thời gian giữ luôn dừng ở 3 giây khi đạt nên không cho thấy tiến bộ |
+| Phản xạ phanh | Trung bình của lượt, giây | Chỉ tính các lần kịp nên phải đọc cùng dấu đạt/chưa đạt. Không vẽ vạch mục tiêu vì điều kiện đạt là số lần kịp, không phải trung bình |
+| Giữ ga | Tỷ lệ thời gian trong vùng, % | Vạch mục tiêu 80% trùng điều kiện đạt. Lượt dừng sớm vì vòng tua không được vẽ vì đoạn chấm ngắn hơn |
+
+Biểu đồ dùng cùng tập lượt với dòng thành tích: đã có kết quả đạt hoặc chưa đạt, theo luật hiện tại. Trục ngang là thứ tự lượt, không phải ngày. Trục dọc luôn bắt đầu từ 0. Không nối qua lượt thiếu số đo. Biểu đồ mô tả kết quả đã đo, chưa phải bằng chứng thống kê về mức tiến bộ.
+
 ## CT4 · Lưu phiên và khôi phục
 
 Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất. Cột `score_json` lưu số đo riêng của từng bài: từng lần phản xạ và số lần đạp sớm, số lần nhả phanh sớm, hoặc các số đo giữ ga. Bài phản xạ và bài giữ ga dùng `rule_version` 2. Bản ghi theo luật cũ vẫn xem được với mục tiêu lúc tập nhưng không tính vào thành tích.

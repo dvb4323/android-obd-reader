@@ -14,18 +14,24 @@ internal fun marginMs(exercise: Exercise, outcome: PracticeOutcome, measuredMs: 
 }
 
 /**
- * Passes among the attempts that ran to an outcome. Ended and interrupted attempts say nothing about skill.
+ * The attempts that ran to an outcome under the current rules. Ended and interrupted ones say nothing about skill,
+ * and older rules measured something else.
+ */
+internal fun comparableAttempts(exercise: Exercise, attempts: List<AttemptSummary>) = attempts.filter {
+    it.exercise == exercise && it.ruleVersion == ruleVersion(exercise) && it.outcome in setOf(
+        PracticeOutcome.PASSED, PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS,
+    )
+}
+
+/**
+ * Passes among the comparable attempts.
  * [best] is the best session average in ms for reactions, the highest share of time in the band for the accelerator,
  * and the number of passes without letting go for the brake hold.
  */
 internal data class PracticeRecord(val passed: Int, val completed: Int, val best: Long?)
 
 internal fun practiceRecord(exercise: Exercise, attempts: List<AttemptSummary>): PracticeRecord? {
-    val completed = attempts.filter {
-        it.exercise == exercise && it.ruleVersion == ruleVersion(exercise) && it.outcome in setOf(
-            PracticeOutcome.PASSED, PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS,
-        )
-    }
+    val completed = comparableAttempts(exercise, attempts)
     if (completed.isEmpty()) return null
     val passed = completed.filter { it.outcome == PracticeOutcome.PASSED }
     val best = when (exercise) {

@@ -25,6 +25,7 @@ Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và
 | FR06 | Tạm dừng, tiếp tục và kết thúc sớm | Thời gian tạm dừng bị loại khỏi thời gian hoạt động. Không cộng dồn hai đoạn giữ cách nhau bởi gián đoạn. Tiếp tục cần thao tác xác nhận. Kết thúc sớm có kết quả riêng |
 | FR07 | Trình bày kết quả và lịch sử | Mỗi lượt có một mã, một kết quả, số đo có đơn vị, ngưỡng, nguồn và lý do phù hợp. Tập lại có mã mới. Mở lại app vẫn xem được lịch sử |
 | FR08 | Quản lý người tập | Mỗi lượt gắn với người được chọn lúc bắt đầu hoặc với Khách. Lịch sử và thành tích chỉ tính lượt của người đang chọn. Tên không được trống, tối đa 30 ký tự, không trùng nhau kể cả khác chữ hoa thường. App nhớ người đang chọn khi mở lại |
+| FR09 | Biểu đồ tiến bộ | Khi lọc lịch sử theo một bài và có từ 2 lượt có số đo, hiện biểu đồ các lượt theo thứ tự tập, tối đa 30 lượt gần nhất. Phân biệt đạt và chưa đạt bằng cả hình dạng lẫn màu. Lượt thiếu số đo để trống và được đếm. Chạm vào biểu đồ để xem số đo của từng lượt |
 | NFR01 | Thời gian và tính lặp lại | Đo bằng đồng hồ đơn điệu. Cùng chuỗi mẫu và mốc hiệu lệnh cho cùng kết quả kể cả khi giao diện vẽ lại |
 | NFR02 | Khả năng chạy và đo trên Pi | Cài hai APK lên image mục tiêu, ghi nhận khởi động, kết nối lại, nhịp trạng thái và độ trễ bàn đạp → màn hình theo kế hoạch thử hệ thống |
 

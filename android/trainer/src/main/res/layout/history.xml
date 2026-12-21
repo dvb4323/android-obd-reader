@@ -28,7 +28,41 @@
         android:paddingHorizontal="12dp" android:paddingVertical="6dp"
         android:accessibilityLiveRegion="polite" android:textColor="@color/ink" android:visibility="gone" />
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+    <!-- Both panes ask for everything and share it by weight, so the split works side by side and stacked. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:baselineAligned="false" android:orientation="@integer/history_panes">
+
+    <LinearLayout android:id="@+id/history_progress"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="vertical" android:paddingBottom="12dp" android:paddingEnd="12dp" android:visibility="gone">
+        <!-- Scrolls only when the text leaves the chart less than its minimum height. -->
+        <ScrollView android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/preparation_panel" android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+                <TextView android:id="@+id/progress_title" style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" />
+                <TextView android:id="@+id/progress_picked" style="@style/ScreenTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite" android:textSize="19sp" />
+                <com.obdpi.trainer.ProgressView android:id="@+id/progress_chart"
+                    android:layout_width="match_parent" android:layout_height="0dp"
+                    android:layout_marginTop="4dp" android:layout_weight="1" android:minHeight="130dp" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center_vertical">
+                    <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_passed"
+                        android:text="@string/practice_passed" />
+                    <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_missed"
+                        android:text="@string/practice_failed" />
+                    <TextView android:id="@+id/progress_goal" style="@style/ProgressKey"
+                        android:drawableStart="@drawable/progress_goal" android:visibility="gone" />
+                </LinearLayout>
+                <TextView android:id="@+id/progress_missing" style="@style/ProgressKey" android:visibility="gone" />
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:layout_weight="1">
         <ListView android:id="@+id/history_list"
             android:layout_width="match_parent" android:layout_height="match_parent"
@@ -60,4 +94,5 @@
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
+    </LinearLayout>
 </LinearLayout>

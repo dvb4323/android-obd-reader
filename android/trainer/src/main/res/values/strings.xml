@@ -192,5 +192,13 @@
     <string name="result_band_not_reached">Chưa đưa ga vào vùng trong %1$s giây.</string>
     <string name="result_band_too_short">Cần ở trong vùng ít nhất %1$d%% thời gian.</string>
     <string name="history_all">Tất cả</string>
+    <string name="progress_brake_hold">Số lần nhả sớm · Ít hơn là tốt hơn</string>
+    <string name="progress_brake_reaction">Phản xạ trung bình (giây) · Thấp hơn là tốt hơn</string>
+    <string name="progress_accel_hold" formatted="false">Thời gian trong vùng (%) · Cao hơn là tốt hơn</string>
+    <string name="progress_session">Lượt %1$d</string>
+    <string name="progress_picked">Lượt %1$d (%2$s) · %3$s · %4$s</string>
+    <string name="progress_goal">Mục tiêu %1$d%%</string>
+    <string name="progress_missing">%1$d lượt thiếu số đo</string>
+    <string name="progress_description">Đầu tiên: %1$s. Gần nhất: %2$s.</string>
     <string name="history_none_for_exercise">Chưa có lượt tập cho bài này</string>
 </resources>

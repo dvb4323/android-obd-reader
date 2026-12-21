@@ -31,6 +31,7 @@ class HistoryActivity : Activity() {
     private val scope = MainScope()
     private val locale = Locale.forLanguageTag("vi-VN")
     private val time = SimpleDateFormat("HH:mm · dd/MM/yyyy", locale)
+    private val day = SimpleDateFormat("dd/MM", locale)
     private val numbers = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
     private lateinit var list: ListView
     private lateinit var state: View
@@ -53,6 +54,9 @@ class HistoryActivity : Activity() {
                 }
             }
             findViewById<View>(R.id.history_record).apply {
+                setPaddingRelative(paddingStart + clearance.coerceAtLeast(0), paddingTop, paddingEnd, paddingBottom)
+            }
+            findViewById<View>(R.id.history_progress).apply {
                 setPaddingRelative(paddingStart + clearance.coerceAtLeast(0), paddingTop, paddingEnd, paddingBottom)
             }
         }
@@ -128,6 +132,7 @@ class HistoryActivity : Activity() {
         val shown = if (exercise == null) attempts else attempts.filter { it.exercise == exercise }
         val record = exercise?.let { practiceRecord(it, attempts) }
         showOptional(R.id.history_record, record?.let { recordText(exercise, it) })
+        showProgress(exercise, attempts)
         if (shown.isEmpty()) {
             list.visibility = View.GONE
             showState(R.string.history_none_for_exercise)
@@ -140,6 +145,35 @@ class HistoryActivity : Activity() {
         state.visibility = View.GONE
         list.visibility = View.VISIBLE
     }
+
+    private fun showProgress(exercise: Exercise?, attempts: List<AttemptSummary>) {
+        val progress = exercise?.let { progress(it, attempts) }
+        findViewById<View>(R.id.history_progress).visibility = if (progress == null) View.GONE else View.VISIBLE
+        if (progress == null) return
+        val title = getString(when (exercise) {
+            Exercise.BRAKE_HOLD -> R.string.progress_brake_hold
+            Exercise.BRAKE_REACTION -> R.string.progress_brake_reaction
+            Exercise.ACCEL_HOLD -> R.string.progress_accel_hold
+        })
+        findViewById<TextView>(R.id.progress_title).text = title
+        showOptional(R.id.progress_goal, progress.goal?.let { getString(R.string.progress_goal, it.toInt()) })
+        val missing = progress.points.count { it.value == null }
+        showOptional(R.id.progress_missing, if (missing == 0) null else getString(R.string.progress_missing, missing))
+        val measured = progress.points.filter { it.value != null }
+        val picked = findViewById<TextView>(R.id.progress_picked)
+        findViewById<ProgressView>(R.id.progress_chart).apply {
+            contentDescription = "$title. " + getString(
+                R.string.progress_description, describe(exercise, measured.first()), describe(exercise, measured.last()),
+            )
+            show(progress, ::axisNumber) { picked.text = describe(exercise, it) }
+        }
+    }
+
+    private fun describe(exercise: Exercise, point: ProgressPoint): String = getString(
+        R.string.progress_picked, point.number, day.format(Date(point.endedAtMs)),
+        progressValueText(exercise, point.value ?: 0.0),
+        getString(if (point.passed) R.string.practice_passed else R.string.practice_failed),
+    )
 
     private suspend fun <T> readAttempts(query: (AttemptStore) -> T): T = withContext(Dispatchers.IO) {
         AttemptStore(applicationContext).use(query)

@@ -97,6 +97,15 @@ private fun Context.seriesTimes(series: ReactionSeries): String? =
         if (it == null) getString(R.string.series_missed) else fixedSeconds(shownMs(Exercise.BRAKE_REACTION, it))
     })
 
+/** A progress value as the learner reads it elsewhere: "0,54 giây", "84%" or "2 lần". */
+internal fun Context.progressValueText(exercise: Exercise, value: Double): String = when (exercise) {
+    Exercise.BRAKE_HOLD -> getString(R.string.times, value.toInt())
+    Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, fixed.format(value))
+    Exercise.ACCEL_HOLD -> getString(R.string.practice_accel_value, value.toInt())
+}
+
+internal fun axisNumber(value: Double): String = short.format(value)
+
 /** The name of whoever is practising. */
 internal suspend fun Context.currentLearnerName(): String {
     val name = currentLearnerId?.let { id ->
