@@ -14,9 +14,9 @@ Bố trí ưu tiên màn hình ngang. Hiệu lệnh, trạng thái bàn đạp v
 |---|---|---|
 | UI1 · Chọn bài | Nguồn đang kết nối, danh sách Giữ phanh / Phản xạ phanh / Giữ ga, lối vào Lịch sử | Chạm bài để xem hướng dẫn. Với tín hiệu chưa nhận được, hiện “Đang chờ tín hiệu”. Bài đã xác định thiếu tín hiệu trên hồ sơ xe thì hiện lý do chưa khả dụng |
 | UI2 · Chuẩn bị | Tên bài, mục tiêu, nguồn, điều kiện còn thiếu, trạng thái bàn đạp | Nút Bắt đầu chỉ hoạt động khi đủ điều kiện. Ví dụ đang đạp trước bài phản xạ thì hiện “Nhả phanh để chuẩn bị”. Quay lại không tạo kết quả |
-| UI3 · Đang tập | Hiệu lệnh chính giữa, số đo lớn và thanh tiến độ, mục tiêu có đơn vị, nút Kết thúc | Phanh dùng chữ “Đang đạp” / “Đã nhả”. Bài ga có dải mục tiêu đánh dấu trên thang %. Khi nhả phanh sớm, tiến độ về 0 và hiện “Giữ lại từ đầu” |
+| UI3 · Đang tập | Hiệu lệnh chính giữa, số đo lớn và thanh tiến độ, mục tiêu có đơn vị, nút Kết thúc | Phanh dùng chữ “Đang đạp” / “Đã nhả”. Bài ga có dải mục tiêu đánh dấu trên thang %. Khi nhả phanh sớm, tiến độ về 0 và hiện “Giữ lại từ đầu”. Bài phản xạ sáng cả màn hình khi có hiệu lệnh, hiện số đo sau từng lần và “Đã xong 2/5 lần” |
 | UI4 · Tạm dừng | Thay hiệu lệnh bằng lý do cụ thể. Ví dụ “Mất kết nối với gateway” hoặc “Chưa có tín hiệu bàn đạp ga” | Giữ nguyên thời gian hoạt động đã ghi. Tiếp tục chỉ mở khi đủ điều kiện. Học viên cũng có thể kết thúc lượt |
-| UI5 · Kết quả | Trạng thái, số đo, mục tiêu, lý do và nguồn | Ví dụ “Đạt · 1,24 giây · Mục tiêu ≤1,50 giây · Mô phỏng”. Nếu mất dữ liệu mà học viên kết thúc, ghi rõ lý do. Có Tập lại và Chọn bài |
+| UI5 · Kết quả | Trạng thái, số đo, mục tiêu, lý do và nguồn | Ví dụ “Đạt · Giữ lâu nhất 3,00 giây · Mục tiêu ≥ 3 giây · Mô phỏng”. Bài phản xạ hiện số lần kịp, trung bình, nhanh nhất, độ dao động và từng lần đo. Nếu mất dữ liệu mà học viên kết thúc, ghi rõ lý do. Có Tập lại và Chọn bài |
 | UI6 · Lịch sử | Danh sách lượt gần nhất, tên bài, thời điểm, kết quả, nguồn, chi tiết bộ ngưỡng | Chạm một lượt để xem chi tiết. Nếu lỗi ghi ở màn kết quả thì báo “Chưa lưu được” và cung cấp Thử lưu lại |
 
 ## Kịch bản duyệt giao diện tại bàn

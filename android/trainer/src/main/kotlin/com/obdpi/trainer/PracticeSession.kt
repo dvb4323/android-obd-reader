@@ -11,9 +11,11 @@ internal const val ACCEL_TARGET_MAX = 25
 internal const val SIM_RPM_LIMIT = 2500
 internal const val HOLD_ATTEMPT_MS = 15_000L
 
-internal enum class PracticePhase { CONNECTING, AWAIT_CUE, RUNNING, PAUSED, FINISHED }
+internal enum class PracticePhase { CONNECTING, AWAIT_CUE, RUNNING, BETWEEN, PAUSED, FINISHED }
 
-internal enum class PracticeOutcome { PASSED, TIMED_OUT, HIGH_RPM, ENDED, INTERRUPTED }
+internal enum class PracticeOutcome { PASSED, TIMED_OUT, FALSE_STARTS, HIGH_RPM, ENDED, INTERRUPTED }
+
+internal enum class ReactionFeedback { IN_TIME, MISSED, FALSE_START }
 
 internal class PracticeSession(
     val exercise: Exercise,
@@ -21,6 +23,7 @@ internal class PracticeSession(
     val startedAtMs: Long = System.currentTimeMillis(),
     initialActiveMs: Long = 0,
     initialPauseCount: Int = 0,
+    initialSeries: ReactionSeries = ReactionSeries(),
 ) {
     var phase = PracticePhase.CONNECTING
         private set
@@ -39,6 +42,13 @@ internal class PracticeSession(
     var resetHold = false
         private set
 
+    /** Reaction exercise only: every cue so far, and what the last press meant while [PracticePhase.BETWEEN]. */
+    var series = initialSeries
+        private set
+    var feedback: ReactionFeedback? = null
+        private set
+    private var feedbackUntil = 0L
+
     private var activeMs = initialActiveMs
     private var cueAt = 0L
     private var holdStarted: Long? = null
@@ -55,9 +65,10 @@ internal class PracticeSession(
     private val windowMs get() = if (reaction) BRAKE_REACTION_MS else HOLD_ATTEMPT_MS - activeMs
 
     fun arm() {
-        if (phase == PracticePhase.CONNECTING || phase == PracticePhase.PAUSED) {
+        if (phase == PracticePhase.CONNECTING || phase == PracticePhase.PAUSED || phase == PracticePhase.BETWEEN) {
             phase = PracticePhase.AWAIT_CUE
             pauseReason = null
+            feedback = null
         }
     }
 
@@ -78,14 +89,15 @@ internal class PracticeSession(
         if (sample.receivedAtMs <= cueAt) return
         val sinceCue = sample.receivedAtMs - cueAt
         if (sinceCue > windowMs) {
-            finish(PracticeOutcome.TIMED_OUT, now = sample.receivedAtMs)
+            if (reaction) completeTry(null, sample.receivedAtMs)
+            else finish(PracticeOutcome.TIMED_OUT, now = sample.receivedAtMs)
             return
         }
         if (reaction) {
             // The cue is armed only after a fresh, released-brake baseline.
             if (sample.brakeOn == true) {
-                measuredMs = sinceCue
-                finish(PracticeOutcome.PASSED, now = sample.receivedAtMs)
+                if (sinceCue < ANTICIPATION_MS) falseStart(sample.receivedAtMs)
+                else completeTry(sinceCue, sample.receivedAtMs)
             }
             return
         }
@@ -114,9 +126,37 @@ internal class PracticeSession(
 
     fun tick(now: Long) {
         if (phase == PracticePhase.RUNNING && now - cueAt > windowMs) {
-            finish(PracticeOutcome.TIMED_OUT, now = now)
+            if (reaction) completeTry(null, now) else finish(PracticeOutcome.TIMED_OUT, now = now)
         }
     }
+
+    /** The brake went down before the cue, or too soon after it to be a reaction. The cue is repeated. */
+    fun falseStart(now: Long) {
+        if (!reaction || (phase != PracticePhase.AWAIT_CUE && phase != PracticePhase.RUNNING)) return
+        activeMs = activeDurationMs(now)
+        series = series.copy(falseStarts = series.falseStarts + 1)
+        showFeedback(ReactionFeedback.FALSE_START, now)
+        if (series.falseStarts > REACTION_FALSE_STARTS) finish(PracticeOutcome.FALSE_STARTS)
+    }
+
+    private fun completeTry(reactionMs: Long?, now: Long) {
+        activeMs = activeDurationMs(now)
+        series = series.copy(triesMs = series.triesMs + reactionMs)
+        measuredMs = series.averageMs ?: 0
+        showFeedback(if (reactionMs == null) ReactionFeedback.MISSED else ReactionFeedback.IN_TIME, now)
+        if (series.triesMs.size >= REACTION_TRIES) {
+            finish(if (series.passed) PracticeOutcome.PASSED else PracticeOutcome.TIMED_OUT)
+        }
+    }
+
+    private fun showFeedback(value: ReactionFeedback, now: Long) {
+        feedback = value
+        feedbackUntil = now + REACTION_FEEDBACK_MS
+        phase = PracticePhase.BETWEEN
+    }
+
+    /** Whether the last result has been on screen long enough to wait for the next cue. */
+    fun readyForNextCue(now: Long) = phase == PracticePhase.BETWEEN && now >= feedbackUntil
 
     fun remainingMs(now: Long): Long = (windowMs - (now - cueAt)).coerceAtLeast(0)
 

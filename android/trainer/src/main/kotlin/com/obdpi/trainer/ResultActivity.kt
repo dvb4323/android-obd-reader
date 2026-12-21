@@ -7,8 +7,6 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.TextView
-import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -24,10 +22,6 @@ class ResultActivity : Activity() {
     private lateinit var saveMessage: TextView
     private var saving = false
     private var saved = false
-
-    private val numbers = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
-        maximumFractionDigits = 3
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +44,7 @@ class ResultActivity : Activity() {
             PracticeOutcome.PASSED -> R.string.practice_passed
             PracticeOutcome.ENDED -> R.string.practice_ended
             PracticeOutcome.INTERRUPTED -> R.string.practice_interrupted
-            PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM -> R.string.practice_failed
+            PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS -> R.string.practice_failed
         })
         outcome.setTextColor(getColor(when (attempt.outcome) {
             PracticeOutcome.PASSED -> R.color.accent
@@ -61,15 +55,23 @@ class ResultActivity : Activity() {
         val measurement = attempt.measuredMs
         findViewById<TextView>(R.id.result_measurement).text = if (measurement == null) {
             getString(R.string.result_no_measurement)
-        } else getString(R.string.result_seconds, seconds(measurement))
+        } else measuredSeconds(attempt.exercise, measurement)
         if (attempt.exercise != Exercise.BRAKE_REACTION) {
             findViewById<TextView>(R.id.result_measurement_label).setText(R.string.result_longest_hold)
         }
         findViewById<TextView>(R.id.result_goal).text = when (attempt.exercise) {
-            Exercise.BRAKE_HOLD -> getString(R.string.result_min_hold, seconds(BRAKE_HOLD_MS))
-            Exercise.BRAKE_REACTION -> getString(R.string.result_reaction_limit, seconds(BRAKE_REACTION_MS))
-            Exercise.ACCEL_HOLD -> getString(R.string.result_accel_goal, ACCEL_TARGET_MIN, ACCEL_TARGET_MAX, seconds(ACCEL_HOLD_MS))
+            Exercise.BRAKE_HOLD -> getString(R.string.result_min_hold, plainSeconds(BRAKE_HOLD_MS))
+            Exercise.BRAKE_REACTION -> getString(R.string.result_reaction_limit, plainSeconds(BRAKE_REACTION_MS))
+            Exercise.ACCEL_HOLD -> getString(R.string.result_accel_goal, ACCEL_TARGET_MIN, ACCEL_TARGET_MAX, plainSeconds(ACCEL_HOLD_MS))
         }
+
+        marginMs(attempt.exercise, attempt.outcome, measurement)?.let { margin ->
+            findViewById<TextView>(R.id.result_margin).apply {
+                text = getString(R.string.result_short, fixedSeconds(margin))
+                visibility = View.VISIBLE
+            }
+        }
+        attempt.reaction?.let(::showSeries)
 
         val reason = findViewById<TextView>(R.id.result_reason)
         reason.visibility = if (attempt.reason == null) View.GONE else View.VISIBLE
@@ -88,7 +90,27 @@ class ResultActivity : Activity() {
         }
         saveRetry.setOnClickListener { saveAttempt() }
         saved = savedInstanceState?.getBoolean(SAVED) == true
-        if (!saved) saveAttempt()
+        if (saved) showRecord() else saveAttempt()
+    }
+
+    private fun showSeries(series: ReactionSeries) {
+        // One dash per column: three times "no measurement" would shout over the reason.
+        val none = getString(R.string.series_none)
+        if (series.averageMs == null) findViewById<TextView>(R.id.result_measurement).text = none
+        findViewById<TextView>(R.id.result_measurement_label).setText(R.string.series_average)
+        findViewById<TextView>(R.id.result_goal_label).setText(R.string.series_best)
+        findViewById<TextView>(R.id.result_goal).text = series.bestMs?.let { measuredSeconds(result.exercise, it) } ?: none
+        findViewById<TextView>(R.id.result_spread).text = spreadText(series) ?: none
+        findViewById<View>(R.id.result_spread_divider).visibility = View.VISIBLE
+        findViewById<View>(R.id.result_spread_column).visibility = View.VISIBLE
+        findViewById<TextView>(R.id.result_margin).apply {
+            text = seriesSummary(series)
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        findViewById<TextView>(R.id.result_tries).apply {
+            text = seriesTimes(series)
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun saveAttempt() {
@@ -115,6 +137,24 @@ class ResultActivity : Activity() {
             saveMessage.visibility = if (saved) View.GONE else View.VISIBLE
             saveMessage.setText(R.string.result_save_failed)
             saveRetry.visibility = if (saved) View.GONE else View.VISIBLE
+            if (saved) showRecord()
+        }
+    }
+
+    private fun showRecord() {
+        scope.launch {
+            val record = withContext(Dispatchers.IO) {
+                try {
+                    AttemptStore(applicationContext).use { practiceRecord(result.exercise, it.list()) }
+                } catch (error: SQLiteException) {
+                    Log.w("TrainerResult", "Could not read earlier attempts", error)
+                    null
+                }
+            } ?: return@launch
+            findViewById<TextView>(R.id.result_record).apply {
+                text = recordText(record)
+                visibility = View.VISIBLE
+            }
         }
     }
 
@@ -132,8 +172,6 @@ class ResultActivity : Activity() {
         scope.cancel()
         super.onDestroy()
     }
-
-    private fun seconds(ms: Long) = numbers.format(ms / 1000.0)
 
     companion object {
         internal const val EXTRA_RESULT = "practiceResult"

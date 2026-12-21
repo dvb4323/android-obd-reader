@@ -38,6 +38,10 @@
             </LinearLayout>
         </LinearLayout>
 
+        <TextView android:id="@+id/history_series" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:fontFeatureSettings="tnum" android:lineSpacingExtra="4dp"
+            android:textColor="@color/ink" android:visibility="gone" />
         <TextView android:id="@+id/history_reason" style="@style/BodyText"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp" android:textColor="@color/ink" />

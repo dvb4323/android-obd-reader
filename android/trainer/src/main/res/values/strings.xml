@@ -25,10 +25,10 @@
     <string name="brake_reaction">Phản xạ phanh</string>
     <string name="accel_hold">Giữ ga</string>
     <string name="brake_hold_summary">Đạp và giữ phanh liên tục.</string>
-    <string name="brake_reaction_summary">Đạp phanh ngay khi thấy hiệu lệnh.</string>
+    <string name="brake_reaction_summary">Đạp phanh ngay mỗi khi màn hình sáng lên.</string>
     <string name="accel_hold_summary">Giữ bàn đạp ga trong vùng mục tiêu.</string>
     <string name="brake_hold_help">Nhả phanh để chuẩn bị. Khi thấy hiệu lệnh, đạp và giữ phanh. Nếu nhả sớm, thời gian giữ được tính lại từ đầu.</string>
-    <string name="brake_reaction_help">Nhả phanh trước hiệu lệnh. Khi hiệu lệnh xuất hiện, đạp phanh một lần. Thời gian phản xạ tính đến lúc ứng dụng nhận được tín hiệu đạp phanh.</string>
+    <string name="brake_reaction_help">Khi màn hình sáng lên, đạp phanh ngay, rồi nhả để chờ lần sau. Có 5 lần, hiệu lệnh đến bất ngờ. Đạp sớm quá 2 lần thì lượt kết thúc.</string>
     <string name="accel_hold_help">Khi có hiệu lệnh, đưa bàn đạp ga vào vùng mục tiêu và giữ liên tục. Nếu ra ngoài vùng, thời gian giữ được tính lại từ đầu.</string>
     <string name="instructions">Cách tập</string>
     <string name="source_description">Nguồn dữ liệu · %1$s</string>
@@ -77,7 +77,7 @@
     <string name="prep_settling">Đang chờ các điều kiện ổn định.</string>
     <string name="prep_interlock_blocked">Bộ kiểm tra an toàn chưa cho phép tập.</string>
     <string name="prep_goal_brake_hold">Mục tiêu mô phỏng · Giữ liên tục 3 giây</string>
-    <string name="prep_goal_brake_reaction">Mục tiêu mô phỏng · Phản xạ trong 1,5 giây</string>
+    <string name="prep_goal_brake_reaction">Mục tiêu mô phỏng · Kịp 4/5 lần trong 1,5 giây</string>
     <string name="prep_goal_accel_hold" formatted="false">Mục tiêu mô phỏng · Giữ 15–25% trong 2 giây</string>
     <string name="practice_start">Bắt đầu</string>
     <string name="practice_end">Kết thúc</string>
@@ -117,4 +117,45 @@
     <string name="result_saving">Đang lưu…</string>
     <string name="result_save_failed">Chưa lưu được</string>
     <string name="result_save_retry">Thử lưu lại</string>
+    <string name="check_source">Có dữ liệu từ xe</string>
+    <string name="check_engine">Động cơ hoạt động</string>
+    <string name="check_still">Xe đứng yên</string>
+    <string name="check_gear">Cần số ở N</string>
+    <string name="check_park">Phanh tay đã kéo</string>
+    <string name="check_brake">Bàn đạp phanh đã nhả</string>
+    <string name="check_accel" formatted="false">Ga dưới 15%</string>
+    <string name="check_met">%1$s, đạt</string>
+    <string name="check_not_met">%1$s, chưa đạt</string>
+    <string name="check_unknown">%1$s, chưa có dữ liệu</string>
+    <string name="practice_keep">Giữ nguyên</string>
+    <string name="practice_more_accel">Nhấn thêm ga</string>
+    <string name="practice_less_accel">Nhả bớt ga</string>
+    <string name="practice_accel_value">%1$d%%</string>
+    <string name="practice_too_early">Đạp quá sớm</string>
+    <string name="practice_release_and_wait">Nhả phanh để chờ hiệu lệnh sau.</string>
+    <string name="practice_early_limit">Chờ màn hình sáng lên. Đạp sớm quá %1$d lần thì lượt kết thúc.</string>
+    <string name="practice_in_time">Đạp kịp</string>
+    <string name="practice_too_slow">Quá chậm</string>
+    <string name="practice_watch_screen">Đạp phanh ngay khi màn hình sáng lên.</string>
+    <string name="practice_next_cue">Chuẩn bị cho hiệu lệnh sau.</string>
+    <string name="series_done">Đã xong %1$d/%2$d lần</string>
+    <string name="series_in_time">Đạp kịp %1$d/%2$d lần</string>
+    <string name="series_early">Đạp sớm %1$d lần</string>
+    <string name="series_times">Từng lần (giây): %1$s</string>
+    <string name="series_missed">quá chậm</string>
+    <string name="series_none">–</string>
+    <string name="series_average">Trung bình</string>
+    <string name="series_best">Nhanh nhất</string>
+    <string name="series_best_value">Nhanh nhất %1$s</string>
+    <string name="series_spread">Độ dao động</string>
+    <string name="series_spread_value">±%1$s giây</string>
+    <string name="series_spread_line">Độ dao động %1$s</string>
+    <string name="series_goal">Kịp %1$d/%2$d lần trong %3$s giây</string>
+    <string name="result_too_few">Cần đạp kịp ít nhất %1$d/%2$d lần.</string>
+    <string name="result_false_starts">Bạn đã đạp sớm quá %1$d lần.</string>
+    <string name="result_short">Còn thiếu %1$s giây</string>
+    <string name="record_passed">Đạt %1$d/%2$d lượt hoàn thành</string>
+    <string name="record_best_average">%1$s · Trung bình tốt nhất %2$s</string>
+    <string name="history_all">Tất cả</string>
+    <string name="history_none_for_exercise">Chưa có lượt tập cho bài này</string>
 </resources>

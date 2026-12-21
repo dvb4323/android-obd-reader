@@ -5,8 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
@@ -21,10 +21,12 @@ class PreparationActivity : Activity() {
     private lateinit var readiness: TextView
     private lateinit var reason: TextView
     private lateinit var startPractice: View
+    private var checkList: LinearLayout? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
     private var displayed: PreparationStatus? = null
+    private var displayedChecks: List<PreparationCheck>? = null
     private var hasReceivedData = false
     private val pedalFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
         maximumFractionDigits = 1
@@ -42,6 +44,7 @@ class PreparationActivity : Activity() {
                 previousSimulatorGoal = displayed?.showSimulatorGoal == true,
             )
             if (status != displayed) render(status)
+            renderChecks(preparationChecks(exercise, status, sample))
             handler.postDelayed(this, 200)
         }
     }
@@ -71,18 +74,24 @@ class PreparationActivity : Activity() {
             }
         }
         findViewById<TextView>(R.id.prep_title).setText(exercise.title)
-        findViewById<TextView>(R.id.prep_summary).setText(exercise.summary)
+        findViewById<TextView>(R.id.prep_summary)?.setText(exercise.summary)
         findViewById<View>(R.id.prep_back).setOnClickListener { finish() }
-        findViewById<View>(R.id.prep_instructions).setOnClickListener {
+        // Tall landscape screens show the instructions and every condition in place.
+        checkList = findViewById(R.id.prep_checks)
+        findViewById<TextView>(R.id.prep_help)?.setText(exercise.instructions)
+        clearAutomotiveBack()
+        findViewById<View>(R.id.prep_instructions)?.setOnClickListener {
             startActivity(Intent(this, ExerciseInfoActivity::class.java)
                 .putExtra(ExerciseInfoActivity.EXTRA_EXERCISE, exercise.name))
         }
         hasReceivedData = savedInstanceState?.getBoolean(HAS_RECEIVED_DATA) == true
-        render(preparationStatus(
+        val initial = preparationStatus(
             exercise, ConnectionState.DISCONNECTED, null, null,
             hasReceivedData = hasReceivedData,
             previousSimulatorGoal = savedInstanceState?.getBoolean(SHOW_SIMULATOR_GOAL) == true,
-        ))
+        )
+        render(initial)
+        renderChecks(preparationChecks(exercise, initial, null))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -94,7 +103,7 @@ class PreparationActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (!::exercise.isInitialized) return
-        client = VehicleClient(clock = SystemClock::elapsedRealtime).start()
+        client = GatewayEndpoint.connect()
         refresh.run()
     }
 
@@ -129,6 +138,27 @@ class PreparationActivity : Activity() {
             reason.setText(status.blocker ?: R.string.prep_ready_detail)
         }
         startPractice.isEnabled = status.blocker == null
+    }
+
+    private fun renderChecks(checks: List<PreparationCheck>) {
+        val list = checkList ?: return
+        if (checks == displayedChecks) return
+        displayedChecks = checks
+        while (list.childCount > checks.size) list.removeViewAt(list.childCount - 1)
+        while (list.childCount < checks.size) layoutInflater.inflate(R.layout.preparation_check, list)
+        checks.forEachIndexed { index, check ->
+            val (icon, color, description) = when (check.state) {
+                CheckState.MET -> Triple(R.drawable.ic_check_met, R.color.ink, R.string.check_met)
+                CheckState.NOT_MET -> Triple(R.drawable.ic_check_not_met, R.color.warm, R.string.check_not_met)
+                CheckState.UNKNOWN -> Triple(R.drawable.ic_check_unknown, R.color.muted, R.string.check_unknown)
+            }
+            (list.getChildAt(index) as TextView).apply {
+                setText(check.label)
+                setTextColor(getColor(color))
+                setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+                contentDescription = getString(description, getString(check.label))
+            }
+        }
     }
 
     companion object {

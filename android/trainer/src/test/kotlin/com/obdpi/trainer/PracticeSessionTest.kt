@@ -33,14 +33,76 @@ class PracticeSessionTest {
         assertEquals(PracticeOutcome.PASSED, run.outcome)
     }
 
+    /** Arms, shows a cue at [at] and presses [after] ms later, or lets the cue run out when null. */
+    private fun PracticeSession.answer(at: Long, after: Long?) {
+        arm()
+        cueShown(at, frame(1, at))
+        if (after == null) tick(at + 1501) else accept(frame(2, at + after, brake = true))
+    }
+
     @Test fun reactionIgnoresPreCueSamplesAndHonorsExactDeadline() {
         for (time in listOf(1599L, 1600L, 1601L)) {
             val run = session(Exercise.BRAKE_REACTION)
             run.accept(frame(2, 100L, brake = true))
-            assertNull(run.outcome)
+            assertEquals(PracticePhase.RUNNING, run.phase)
             run.accept(frame(3, time, brake = true))
-            assertEquals(if (time <= 1600L) PracticeOutcome.PASSED else PracticeOutcome.TIMED_OUT, run.outcome)
+            assertEquals(PracticePhase.BETWEEN, run.phase)
+            assertEquals(if (time <= 1600L) ReactionFeedback.IN_TIME else ReactionFeedback.MISSED, run.feedback)
+            assertEquals(listOf(if (time <= 1600L) time - 100 else null), run.series.triesMs)
         }
+    }
+
+    @Test fun reactionSessionPassesWithOneMissAndFailsWithTwo() {
+        val pass = PracticeSession(Exercise.BRAKE_REACTION)
+        listOf(500L, 600L, null, 700L).forEachIndexed { i, ms -> pass.answer(10_000L * (i + 1), ms) }
+        assertNull(pass.outcome)
+        pass.answer(50_000L, 400L)
+        assertEquals(PracticeOutcome.PASSED, pass.outcome)
+        assertEquals(550L, pass.measuredMs)
+        assertEquals(500L + 600 + 1500 + 700 + 400, pass.activeDurationMs(90_000L))
+
+        val fail = PracticeSession(Exercise.BRAKE_REACTION)
+        listOf(500L, null, 600L, null, 700L).forEachIndexed { i, ms -> fail.answer(10_000L * (i + 1), ms) }
+        assertEquals(PracticeOutcome.TIMED_OUT, fail.outcome)
+    }
+
+    @Test fun earlyPressesRepeatTheCueUntilTheLimitEndsTheSession() {
+        val run = PracticeSession(Exercise.BRAKE_REACTION)
+        run.answer(1_000L, 99L) // Too soon after the cue to be a reaction to it.
+        assertEquals(ReactionFeedback.FALSE_START, run.feedback)
+        run.answer(5_000L, 100L)
+        assertEquals(listOf<Long?>(100L), run.series.triesMs)
+        run.arm()
+        run.falseStart(8_000L)
+        assertNull(run.outcome)
+        assertEquals(2, run.series.falseStarts)
+        run.falseStart(8_050L) // The same press, seen again before the next wait.
+        assertEquals(2, run.series.falseStarts)
+        run.arm()
+        run.falseStart(12_000L)
+        assertEquals(PracticeOutcome.FALSE_STARTS, run.outcome)
+    }
+
+    @Test fun aLatePressCountsAsAMissNotAnEarlyPressForTheNextCue() {
+        val run = PracticeSession(Exercise.BRAKE_REACTION)
+        run.answer(1_000L, null)
+        run.accept(frame(3, 2_600L, brake = true))
+        run.falseStart(2_600L)
+        assertEquals(0, run.series.falseStarts)
+        assertEquals(listOf<Long?>(null), run.series.triesMs)
+        assertEquals(false, run.readyForNextCue(2_501L + REACTION_FEEDBACK_MS - 1))
+        assertEquals(true, run.readyForNextCue(2_501L + REACTION_FEEDBACK_MS))
+    }
+
+    @Test fun pausingAReactionSessionKeepsFinishedCuesAndRepeatsTheOpenOne() {
+        val run = PracticeSession(Exercise.BRAKE_REACTION)
+        run.answer(1_000L, 500L)
+        run.arm()
+        run.cueShown(5_000L, frame(1, 5_000L))
+        run.pause(R.string.practice_background, 5_300L)
+        assertEquals(listOf<Long?>(500L), run.series.triesMs)
+        run.answer(9_000L, 600L)
+        assertEquals(listOf<Long?>(500L, 600L), run.series.triesMs)
     }
 
     @Test fun acceleratorIncludesBothBoundariesAndChecksRpmBeforePass() {

@@ -12,6 +12,7 @@ internal data class PracticeResult(
     val pauseCount: Int,
     val startedAtMs: Long,
     val endedAtMs: Long,
+    val reaction: ReactionSeries? = null,
 ) {
     fun toBundle() = Bundle().apply {
         putString("attemptId", attemptId)
@@ -23,6 +24,7 @@ internal data class PracticeResult(
         putInt("pauseCount", pauseCount)
         putLong("startedAtMs", startedAtMs)
         putLong("endedAtMs", endedAtMs)
+        putString("reaction", reaction?.encode())
     }
 
     companion object {
@@ -37,6 +39,7 @@ internal data class PracticeResult(
                 bundle.getLong("measuredMs").takeIf { bundle.containsKey("measuredMs") },
                 bundle.getLong("activeMs"), bundle.getInt("pauseCount"),
                 bundle.getLong("startedAtMs"), bundle.getLong("endedAtMs"),
+                ReactionSeries.decode(bundle.getString("reaction")),
             )
         }
     }

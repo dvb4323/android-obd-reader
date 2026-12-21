@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -51,12 +50,13 @@ class ChooseExerciseActivity : Activity() {
             }
             list.addView(row)
         }
+        clearAutomotiveBack()
         render(ChooserStatus())
     }
 
     override fun onStart() {
         super.onStart()
-        client = VehicleClient(clock = SystemClock::elapsedRealtime).start()
+        client = GatewayEndpoint.connect()
         refresh.run()
     }
 
@@ -72,7 +72,11 @@ class ChooseExerciseActivity : Activity() {
         val sourceName = getString(status.source)
         val detail = if (status.linkDown) getString(R.string.source_down, sourceName) else sourceName
         source.text = getString(R.string.source_description, detail)
+        // Before any data arrives the source line says it once; the rows only speak up about their own signal.
+        val waiting = status.signals.isEmpty()
+        source.setTextColor(getColor(if (waiting) R.color.warm else R.color.muted))
         for ((exercise, label) in signalLabels) {
+            label.visibility = if (waiting) View.INVISIBLE else View.VISIBLE
             val signal = status.signals[exercise] ?: R.string.signal_wait
             label.setText(signal)
             val color = if (signal == R.string.signal_ok) R.color.accent else R.color.warm

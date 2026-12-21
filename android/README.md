@@ -61,6 +61,19 @@ Trong Android Studio, chọn module `trainer` rồi bấm Run trên máy ảo ho
 
 Để xem trạng thái tín hiệu, chạy **OBD Gateway** với hồ sơ `mock.yaml` trên cùng thiết bị rồi quay lại Nhịp lái. Nhãn nguồn chuyển sang **Mô phỏng** khi ứng dụng nhận được dữ liệu mới. Các bài vẫn mở được hướng dẫn khi gateway chưa kết nối.
 
+#### Thử Trainer độc lập (không cần gateway, PC hay xe)
+
+Bản debug có sẵn nguồn thử: bấm **Thử không cần gateway** ở góc dưới màn hình. Trainer chạy chính `core.Gateway` với xe giả lập trong tiến trình của mình (cổng 8766, không đụng OBD Gateway ở 8765), nên dữ liệu vẫn đi qua giải mã CAN, khóa an toàn và WebSocket như thật. Xe đứng yên ở N, kéo phanh tay và chỉ thay đổi theo bảng điều khiển:
+
+| Điều khiển | Tác dụng |
+|---|---|
+| **Giữ để đạp phanh** hoặc phím cách | Đạp phanh trong lúc giữ, nhả tay là nhả phanh |
+| Thanh **Ga** hoặc giữ phím 1–9 | Đạp ga 0–100 %, hoặc 10–90 % bằng phím |
+| **Số N/D**, **Phanh tay** | Làm mất điều kiện an toàn để xem màn Chuẩn bị và Tạm dừng |
+| **Ngắt 3 giây** | Mất kết nối giữa lượt rồi tự kết nối lại |
+
+Mã nằm trong [`trainer/src/debug`](trainer/src/debug/kotlin/com/obdpi/trainer/bench) nên bản release không có phần này. Chạy `gradlew :trainer:testDebugUnitTest` để kiểm tra cả luật chấm bài lẫn đường dữ liệu đầu-cuối.
+
 ```bat
 cd D:\obdpi\android
 gradlew :core:test :client:test          :: 51 test JVM, ~15 s, không cần thiết bị

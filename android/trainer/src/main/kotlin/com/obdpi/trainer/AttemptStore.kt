@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 2) {
+internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE practice_attempts (
@@ -25,7 +25,8 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
                 environment TEXT,
                 profile_ref TEXT,
                 rule_version INTEGER NOT NULL,
-                params_json TEXT NOT NULL
+                params_json TEXT NOT NULL,
+                reaction_json TEXT
             )
         """.trimIndent())
     }
@@ -36,6 +37,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             db.execSQL("ALTER TABLE practice_attempts ADD COLUMN environment TEXT")
             db.execSQL("ALTER TABLE practice_attempts ADD COLUMN profile_ref TEXT")
         }
+        if (oldVersion < 3) db.execSQL("ALTER TABLE practice_attempts ADD COLUMN reaction_json TEXT")
     }
 
     fun list(): List<AttemptSummary> = readableDatabase.query(
@@ -43,14 +45,12 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
     ).use { rows -> buildList { while (rows.moveToNext()) add(rows.summary()) } }
 
     fun find(id: String): SavedAttempt? = readableDatabase.query(
-        "practice_attempts", SUMMARY_COLUMNS + arrayOf("reason", "measured_ms", "params_json"),
+        "practice_attempts", SUMMARY_COLUMNS + arrayOf("reason", "params_json"),
         "id = ?", arrayOf(id), null, null, null,
     ).use { row ->
         if (!row.moveToFirst()) return@use null
-        val measurement = row.getColumnIndexOrThrow("measured_ms")
         SavedAttempt(
             row.summary(), row.getString(row.getColumnIndexOrThrow("reason")),
-            if (row.isNull(measurement)) null else row.getLong(measurement),
             row.getString(row.getColumnIndexOrThrow("params_json")),
         )
     }
@@ -61,6 +61,8 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
         outcome = PracticeOutcome.entries.find { it.name == getString(2) },
         endedAtMs = getLong(3),
         source = getString(4),
+        measuredMs = if (isNull(5)) null else getLong(5),
+        reaction = ReactionSeries.decode(getString(6)),
     )
 
     fun save(result: PracticeResult) {
@@ -75,7 +77,9 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             put("started_at_ms", result.startedAtMs)
             put("ended_at_ms", result.endedAtMs)
             put("source", PracticeResult.SOURCE)
-            put("rule_version", 1)
+            // Version 2 of the reaction exercise is a series of cues. Version 1 measured a single one.
+            put("rule_version", if (result.exercise == Exercise.BRAKE_REACTION) 2 else 1)
+            put("reaction_json", result.reaction?.encode())
             put("params_json", parameters(result.exercise).toString())
         }
         val db = writableDatabase
@@ -96,7 +100,11 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
 
     private fun parameters(exercise: Exercise): JSONObject = when (exercise) {
         Exercise.BRAKE_HOLD -> JSONObject().put("hold_ms", BRAKE_HOLD_MS).put("attempt_ms", HOLD_ATTEMPT_MS)
-        Exercise.BRAKE_REACTION -> JSONObject().put("reaction_limit_ms", BRAKE_REACTION_MS)
+        Exercise.BRAKE_REACTION -> JSONObject()
+            .put("reaction_limit_ms", BRAKE_REACTION_MS).put("tries", REACTION_TRIES)
+            .put("pass_tries", REACTION_PASS_TRIES).put("false_starts_max", REACTION_FALSE_STARTS)
+            .put("anticipation_ms", ANTICIPATION_MS)
+            .put("cue_delay_min_ms", CUE_DELAY_MIN_MS).put("cue_delay_max_ms", CUE_DELAY_MAX_MS)
         Exercise.ACCEL_HOLD -> JSONObject()
             .put("hold_ms", ACCEL_HOLD_MS).put("attempt_ms", HOLD_ATTEMPT_MS)
             .put("accel_min_pct", ACCEL_TARGET_MIN).put("accel_max_pct", ACCEL_TARGET_MAX)
@@ -104,7 +112,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
     }
 
     private companion object {
-        val SUMMARY_COLUMNS = arrayOf("id", "exercise", "outcome", "ended_at_ms", "source")
+        val SUMMARY_COLUMNS = arrayOf("id", "exercise", "outcome", "ended_at_ms", "source", "measured_ms", "reaction_json")
     }
 }
 
@@ -114,11 +122,12 @@ internal data class AttemptSummary(
     val outcome: PracticeOutcome?,
     val endedAtMs: Long,
     val source: String,
+    val measuredMs: Long? = null,
+    val reaction: ReactionSeries? = null,
 )
 
 internal data class SavedAttempt(
     val summary: AttemptSummary,
     val reason: String?,
-    val measuredMs: Long?,
     val parameters: String,
 )

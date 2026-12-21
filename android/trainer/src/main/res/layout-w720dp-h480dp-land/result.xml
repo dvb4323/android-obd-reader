@@ -1,0 +1,102 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="10dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="48dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/result_title" style="@style/ScreenTitle"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:accessibilityHeading="true" android:textSize="26sp" />
+            <TextView android:id="@+id/result_save_message" style="@style/BodyText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite" android:textSize="18sp" android:visibility="gone" />
+            <Button android:id="@+id/result_save_retry" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:text="@string/result_save_retry" android:textColor="@color/accent"
+                android:textAllCaps="false" android:textSize="18sp" android:visibility="gone" />
+            <TextView style="@style/BodyText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="16dp" android:text="@string/result_source" android:textSize="18sp" />
+        </LinearLayout>
+
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
+        <TextView android:id="@+id/result_outcome" style="@style/ScreenTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:accessibilityHeading="true" android:includeFontPadding="false"
+            android:textSize="@dimen/practice_cue_size" android:textStyle="bold" />
+        <TextView android:id="@+id/result_margin" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:gravity="center" android:includeFontPadding="false"
+            android:textColor="@color/ink" android:textSize="24sp" android:visibility="gone" />
+        <TextView android:id="@+id/result_reason" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:gravity="center" android:includeFontPadding="false"
+            android:textColor="@color/ink" android:textSize="19sp" android:visibility="gone" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="72dp" android:layout_marginTop="14dp" android:baselineAligned="false"
+            android:background="@drawable/preparation_panel" android:paddingVertical="12dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="16dp">
+                <TextView android:id="@+id/result_measurement_label" style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:text="@string/result_reaction_time" android:textSize="20sp" />
+                <TextView android:id="@+id/result_measurement" style="@style/ScreenTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="@dimen/result_value_size" />
+            </LinearLayout>
+            <View android:layout_width="1dp" android:layout_height="match_parent"
+                android:background="@color/rule" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="16dp">
+                <TextView android:id="@+id/result_goal_label" style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:text="@string/result_goal" android:textSize="20sp" />
+                <TextView android:id="@+id/result_goal" style="@style/ScreenTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="@dimen/result_value_size" />
+            </LinearLayout>
+            <View android:id="@+id/result_spread_divider" android:layout_width="1dp" android:layout_height="match_parent"
+                android:background="@color/rule" android:importantForAccessibility="no" android:visibility="gone" />
+            <LinearLayout android:id="@+id/result_spread_column" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
+                android:paddingHorizontal="16dp" android:visibility="gone">
+                <TextView style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:text="@string/series_spread" android:textSize="20sp" />
+                <TextView android:id="@+id/result_spread" style="@style/ScreenTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="@dimen/result_value_size" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/result_tries" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:gravity="center" android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false" android:textColor="@color/ink" android:textSize="20sp"
+            android:visibility="gone" />
+        <TextView android:id="@+id/result_record" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:gravity="center" android:includeFontPadding="false"
+            android:textSize="19sp" android:visibility="gone" />
+
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="72dp" android:layout_marginTop="10dp">
+            <Button android:id="@+id/result_choose" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:minHeight="60dp" android:text="@string/choose" android:textColor="@color/accent"
+                android:textAllCaps="false" android:textSize="22sp" />
+            <Button android:id="@+id/result_retry" style="@style/PrimaryButton"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginStart="16dp" android:minHeight="60dp"
+                android:text="@string/result_retry" android:textSize="22sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

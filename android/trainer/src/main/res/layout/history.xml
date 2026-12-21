@@ -10,10 +10,23 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_back" android:contentDescription="@string/back" />
         <TextView android:id="@+id/history_title" style="@style/ScreenTitle"
-            android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="8dp"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:accessibilityHeading="true" android:text="@string/history" android:textSize="28sp" />
+        <HorizontalScrollView android:id="@+id/history_filters"
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="24dp"
+            android:scrollbars="none" android:visibility="gone">
+            <RadioGroup android:id="@+id/history_filter_group"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
     </LinearLayout>
+
+    <TextView android:id="@+id/history_record" style="@style/BodyText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="12dp" android:paddingVertical="6dp"
+        android:accessibilityLiveRegion="polite" android:textColor="@color/ink" android:visibility="gone" />
 
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
@@ -41,12 +54,9 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_marginTop="4dp" android:gravity="center"
                     android:text="@string/history_help" android:visibility="gone" />
-                <Button android:id="@+id/history_action"
+                <Button android:id="@+id/history_action" style="@style/PrimaryButton"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" android:minHeight="48dp"
-                    android:backgroundTint="@color/practice_button"
-                    android:textColor="@color/practice_button_text"
-                    android:textAllCaps="false" android:visibility="gone" />
+                    android:layout_marginTop="12dp" android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

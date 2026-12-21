@@ -7,6 +7,10 @@ stateDiagram-v2
     [*] --> Preparing
     Preparing --> AwaitCue: Bắt đầu khi đủ điều kiện
     AwaitCue --> Running: Khung hình hiệu lệnh xuất hiện
+    Running --> Between: Bài phản xạ, xong một hiệu lệnh
+    AwaitCue --> Between: Bài phản xạ, đạp sớm
+    Between --> AwaitCue: Đã nhả phanh và hết 1,2 giây xem kết quả
+    Between --> Finished: Đủ 5 lần hoặc đạp sớm quá 2 lần
     Running --> Paused: Dữ liệu mất hoặc app ra nền
     AwaitCue --> Paused: Điều kiện thay đổi
     Paused --> AwaitCue: Tiếp tục khi đủ điều kiện
@@ -34,14 +38,29 @@ Mỗi nhịp kiểm tra, kể cả khi luồng snapshot im lặng, kiểm tra tr
 | Bài | Khi bắt đầu | Trong lúc tập | Khi kết thúc |
 |---|---|---|---|
 | Giữ phanh | Phanh nhả. Sau hiệu lệnh, cạnh nhả → đạp tại t1 mở đoạn giữ | Mỗi mẫu vẫn đạp cho thời gian giữ bằng t − t1. Phanh nhả đặt lại t1 | Mẫu hợp lệ xác nhận ≥3.000 ms liên tục trước hoặc đúng hạn toàn bài thì đạt |
-| Phản xạ phanh | Phanh nhả. Ghi t0 lúc UI hiển thị hiệu lệnh | Cạnh nhả → đạp đầu tiên sau hiệu lệnh cho số đo t1 − t0 | Demo đạt khi 0 ≤ t1 − t0 ≤ 1.500 ms. Không thấy cạnh hợp lệ trong hạn thì chưa đạt. Nếu hệ thống gián đoạn thì hủy phép đo này |
+| Phản xạ phanh | Phanh nhả. Chờ ngẫu nhiên 1–4 giây rồi ghi t0 lúc UI hiển thị hiệu lệnh | Cạnh nhả → đạp đầu tiên cho số đo t1 − t0. Kịp khi 100 ≤ t1 − t0 ≤ 1.500 ms, quá hạn thì lỡ. Đạp trước t0 hoặc dưới 100 ms là đạp sớm, phát lại hiệu lệnh. Nếu hệ thống gián đoạn thì hủy riêng phép đo đang mở | Đủ 5 lần: đạt khi kịp ≥4 lần. Đạp sớm lần thứ 3 thì kết thúc, chưa đạt |
 | Giữ ga | Có vị trí bàn đạp và RPM hợp lệ. Đề xuất cho mock bắt đầu với ga dưới biên dưới | Mẫu đầu tiên trong vùng mở đoạn giữ. Hai biên đều thuộc vùng. Ra ngoài đặt lại mốc | Trong mock, giữ [15, 25]% liên tục ≥2.000 ms thì đạt. RPM >2.500 trong bài mock thì chưa đạt với lý do vượt giới hạn. Kiểm tra RPM trước khi công nhận đủ thời gian |
+
+### Căn cứ cho luật bài phản xạ
+
+| Luật | Giá trị | Căn cứ |
+|---|---|---|
+| Đạp sớm | Trước hiệu lệnh hoặc <100 ms | Cùng định nghĩa false start của bài đo phản xạ PVT [1], [2] |
+| Khoảng chờ | Ngẫu nhiên 1–4 giây | Cùng khoảng với PVT-B, bản rút gọn của PVT [1]. Người học không đoán được nhịp |
+| Hạn 1.500 ms | Giữ từ bản trước | Rộng hơn mức khoảng 0,7 giây khi tài xế đã chờ sẵn tín hiệu [3]. Có thể siết lại sau khi có số liệu người học |
+| 5 lần, kịp ≥4, đạp sớm ≤2 | Nhóm tự chọn | **Chưa có căn cứ từ tài liệu.** Cần chạy thử với người học rồi chốt cùng GVHD |
+
+Trung bình, nhanh nhất và độ dao động (độ lệch chuẩn mẫu) chỉ tính các lần kịp, nên phải đọc cùng số lần kịp. Với 5 lần đo, độ dao động chỉ là ước lượng thô. PVT đo sự tỉnh táo bằng nút bấm, Trainer chỉ mượn cách định nghĩa phép đo và không suy ra mức độ tỉnh táo. Số đo còn gồm độ trễ gateway và nhịp mẫu khoảng 33 ms, cần báo cáo kèm kết quả đo bằng video.
+
+[1] Basner, Mollicone, Dinges (2011), *Validity and Sensitivity of a Brief Psychomotor Vigilance Test (PVT-B)*, Acta Astronautica 69, [PMC3197786](https://pmc.ncbi.nlm.nih.gov/articles/PMC3197786).
+[2] Basner, Dinges (2011), *Maximizing Sensitivity of the Psychomotor Vigilance Test (PVT) to Sleep Loss*, SLEEP 34(5), [PMC3079937](https://pmc.ncbi.nlm.nih.gov/articles/PMC3079937).
+[3] Green, [*Driver Reaction Time*](https://visualexpert.com/Resources/reactiontime.html), trang tổng hợp của tác giả. Khi viết báo cáo nên trích bài gốc: Green (2000), *How Long Does It Take to Stop?*
 
 Đề xuất thời hạn mock cho hai bài giữ là 15.000 ms thời gian hoạt động kể từ hiệu lệnh, cộng qua các lần tiếp tục. Đây là tham số thiết kế mới. Bài phản xạ có hạn riêng theo từng hiệu lệnh. Mẫu đúng hạn được xét trước khi đóng lượt. Mẫu muộn không thể biến lượt hết hạn thành đạt. Nếu vừa mất điều kiện ở thời hạn, trả về gián đoạn/tạm dừng tương ứng. Các con số demo cần được thay bằng bộ ngưỡng đã xác minh khi nghiệm thu xe.
 
 ## CT4 · Lưu phiên và khôi phục
 
-Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất.
+Đề xuất dùng SQLite trong bộ nhớ riêng của Trainer. Một hàng ứng với một lượt. Phần tham số và số đo có cấu trúc riêng cho từng bài có thể lưu dạng JSON có phiên bản. Mã lượt là khóa chính. Màn lịch sử đọc theo thời điểm gần nhất. Bài phản xạ lưu từng lần đo và số lần đạp sớm trong cột `reaction_json`, với `rule_version` 2. Bản ghi phiên bản 1 chỉ có một phép đo nên vẫn xem được nhưng không tính vào thành tích.
 
 | Trường | Kiểu / đơn vị | Ý nghĩa |
 |---|---|---|

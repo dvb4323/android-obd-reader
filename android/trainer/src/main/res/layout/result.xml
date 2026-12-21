@@ -19,11 +19,9 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:minHeight="48dp" android:text="@string/choose"
                 android:textColor="@color/accent" android:textAllCaps="false" />
-            <Button android:id="@+id/result_retry"
+            <Button android:id="@+id/result_retry" style="@style/PrimaryButton"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:minHeight="48dp"
-                android:backgroundTint="@color/practice_button" android:text="@string/result_retry"
-                android:textColor="@color/practice_button_text" android:textAllCaps="false" />
+                android:layout_marginStart="8dp" android:text="@string/result_retry" />
         </LinearLayout>
 
         <TextView android:id="@+id/result_outcome" style="@style/ScreenTitle"
@@ -32,9 +30,14 @@
             android:accessibilityHeading="true" android:includeFontPadding="false"
             android:textSize="31sp" android:textStyle="bold" />
 
+        <TextView android:id="@+id/result_margin" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:gravity="center" android:includeFontPadding="false"
+            android:textColor="@color/ink" android:visibility="gone" />
+
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:baselineAligned="false"
-            android:background="@drawable/preparation_panel" android:paddingVertical="6dp">
+            android:layout_marginTop="4dp" android:baselineAligned="false"
+            android:background="@drawable/preparation_panel" android:paddingVertical="4dp">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
                 <TextView android:id="@+id/result_measurement_label" style="@style/BodyText"
@@ -50,7 +53,7 @@
                 android:background="@color/rule" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
-                <TextView style="@style/BodyText"
+                <TextView android:id="@+id/result_goal_label" style="@style/BodyText"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center" android:includeFontPadding="false"
                     android:text="@string/result_goal" android:textSize="15sp" />
@@ -59,7 +62,26 @@
                     android:layout_marginTop="3dp" android:gravity="center"
                     android:includeFontPadding="false" android:textSize="21sp" />
             </LinearLayout>
+            <View android:id="@+id/result_spread_divider" android:layout_width="1dp" android:layout_height="match_parent"
+                android:background="@color/rule" android:importantForAccessibility="no" android:visibility="gone" />
+            <LinearLayout android:id="@+id/result_spread_column" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
+                android:paddingHorizontal="12dp" android:visibility="gone">
+                <TextView style="@style/BodyText"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center" android:includeFontPadding="false"
+                    android:text="@string/series_spread" android:textSize="15sp" />
+                <TextView android:id="@+id/result_spread" style="@style/ScreenTitle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp" android:gravity="center"
+                    android:includeFontPadding="false" android:textSize="21sp" />
+            </LinearLayout>
         </LinearLayout>
+        <TextView android:id="@+id/result_tries" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:gravity="center" android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false" android:textColor="@color/ink" android:textSize="15sp"
+            android:visibility="gone" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp" android:gravity="center_vertical">
@@ -78,5 +100,10 @@
                 android:accessibilityLiveRegion="polite" android:includeFontPadding="false"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <TextView android:id="@+id/result_record" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:gravity="center" android:includeFontPadding="false"
+            android:textSize="15sp" android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
