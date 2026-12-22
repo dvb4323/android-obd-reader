@@ -14,13 +14,30 @@ internal data class ProgressPoint(val number: Int, val value: Double?, val passe
 /** Sessions from oldest to newest on an axis from 0 to [top], with a line every [step]. */
 internal data class Progress(val points: List<ProgressPoint>, val step: Double, val top: Double, val goal: Double?)
 
-/** Null until there are two sessions to compare. [attempts] come newest first, the way the store lists them. */
-internal fun progress(exercise: Exercise, attempts: List<AttemptSummary>): Progress? {
-    val points = comparableAttempts(exercise, attempts).asReversed().mapIndexed { index, attempt ->
+/** The comparable attempts from oldest to newest. [attempts] come newest first, the way the store lists them. */
+internal fun sessions(exercise: Exercise, attempts: List<AttemptSummary>): List<ProgressPoint> =
+    comparableAttempts(exercise, attempts).asReversed().mapIndexed { index, attempt ->
         ProgressPoint(
             index + 1, progressValue(exercise, attempt), attempt.outcome == PracticeOutcome.PASSED, attempt.endedAtMs,
         )
-    }.takeLast(PROGRESS_MAX)
+    }
+
+/**
+ * The latest session against the one before: above 0 when it went better, below when worse. A pass beats a miss.
+ * Null when there is nothing fair to say. The times and early releases of two misses don't tell which was better.
+ */
+internal fun trend(exercise: Exercise, sessions: List<ProgressPoint>): Int? {
+    if (sessions.size < 2) return null
+    val (before, latest) = sessions.takeLast(2)
+    if (latest.passed != before.passed) return latest.passed.compareTo(before.passed)
+    val was = before.value ?: return null
+    val now = latest.value ?: return null
+    return if (exercise == Exercise.ACCEL_HOLD) now.compareTo(was) else if (latest.passed) was.compareTo(now) else null
+}
+
+/** Null until there are two sessions to compare. */
+internal fun progress(exercise: Exercise, attempts: List<AttemptSummary>): Progress? {
+    val points = sessions(exercise, attempts).takeLast(PROGRESS_MAX)
     val values = points.mapNotNull { it.value }
     if (values.size < 2) return null
     val highest = values.max()

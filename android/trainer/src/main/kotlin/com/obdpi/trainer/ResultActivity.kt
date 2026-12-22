@@ -77,7 +77,7 @@ class ResultActivity : TrainerActivity() {
         }
         // Reads the saved attempt, so it opens only once there is one.
         details.setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java).putExtra(HistoryActivity.ATTEMPT_ID, attempt.attemptId))
+            startActivity(Intent(this, AttemptActivity::class.java).putExtra(AttemptActivity.ATTEMPT_ID, attempt.attemptId))
         }
         saveRetry.setOnClickListener { saveAttempt() }
         saved = savedInstanceState?.getBoolean(SAVED) == true
@@ -91,22 +91,7 @@ class ResultActivity : TrainerActivity() {
         scene.reservedBottom = resources.getDimensionPixelSize(R.dimen.buttons_over_road)
         // The car drives on after a pass and waits otherwise.
         scene.accel = if (attempt.outcome == PracticeOutcome.PASSED) 18.0 else 0.0
-
-        val stones = when (attempt.exercise) {
-            Exercise.BRAKE_HOLD -> milestones(attempt.measuredMs ?: 0)
-            Exercise.BRAKE_REACTION -> milestones(attempt.score as? ReactionSeries ?: ReactionSeries())
-            Exercise.ACCEL_HOLD -> emptyList()
-        }
-        findViewById<MilestonesView>(R.id.result_marks).apply {
-            this.stones = stones
-            contentDescription = (attempt.score as? ReactionSeries)?.let { seriesProgress(it) }
-            visibility = if (stones.isEmpty()) View.GONE else View.VISIBLE
-        }
-        val pattern = (attempt.score as? AccelScore)?.pattern.orEmpty()
-        findViewById<BandTimelineView>(R.id.result_timeline).apply {
-            this.pattern = pattern
-            visibility = if (pattern.isEmpty()) View.GONE else View.VISIBLE
-        }
+        showPicture(attempt.exercise, attempt.measuredMs, attempt.score)
     }
 
     private fun saveAttempt() {

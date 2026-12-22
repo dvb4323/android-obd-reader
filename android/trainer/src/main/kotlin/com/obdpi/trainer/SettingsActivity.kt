@@ -2,13 +2,18 @@ package com.obdpi.trainer
 
 import android.app.AlertDialog
 import android.database.sqlite.SQLiteException
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.LinearLayout
+import android.widget.GridLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
@@ -22,16 +27,14 @@ import kotlinx.coroutines.withContext
 /** Theme, language, sound, and the list of people who practise. */
 class SettingsActivity : TrainerActivity() {
     private val scope = MainScope()
-    private lateinit var rows: LinearLayout
+    private lateinit var rows: GridLayout
     private var learners = emptyList<LearnerSummary>()
     private var dialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.settings)
-        setTitle(R.string.settings)
+        showPage(R.layout.settings, getString(R.string.settings))
         rows = findViewById(R.id.learner_rows)
-        findViewById<View>(R.id.settings_back).setOnClickListener { finish() }
         findViewById<View>(R.id.learner_add).setOnClickListener { editName(null) }
         val current = displaySettings
         choice(R.id.settings_theme, current.theme, mapOf(
@@ -43,8 +46,30 @@ class SettingsActivity : TrainerActivity() {
         choice(R.id.settings_sound, current.sound, mapOf(
             R.id.settings_sound_on to true, R.id.settings_sound_off to false,
         )) { copy(sound = it) }
-        clearAutomotiveBack()
+        showThemePicture(R.id.settings_theme_light, ScreenTheme.LIGHT)
+        showThemePicture(R.id.settings_theme_dark, ScreenTheme.DARK)
         change {}
+    }
+
+    /** Shows the road by day or by night above the name of the theme. */
+    private fun showThemePicture(id: Int, theme: ScreenTheme) {
+        val button = findViewById<RadioButton>(id)
+        // The button's width is known only once it is laid out.
+        button.post {
+            val width = button.width - button.paddingStart - button.paddingEnd
+            val height = resources.getDimensionPixelSize(R.dimen.theme_picture_height)
+            if (width <= 0) return@post
+            val scene = RoadSceneView(createConfigurationContext(displaySettings.copy(theme = theme).configuration()), null)
+            scene.closeUp = true
+            scene.running = false
+            scene.layout(0, 0, width, height)
+            val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val corner = resources.getDimension(R.dimen.theme_picture_corner)
+            val canvas = Canvas(picture)
+            canvas.clipPath(Path().apply { addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corner, corner, Path.Direction.CW) })
+            scene.draw(canvas)
+            button.setCompoundDrawablesWithIntrinsicBounds(null, BitmapDrawable(resources, picture), null, null)
+        }
     }
 
     /** Checks the button for [chosen]. Picking another one saves it and redraws this screen with it. */

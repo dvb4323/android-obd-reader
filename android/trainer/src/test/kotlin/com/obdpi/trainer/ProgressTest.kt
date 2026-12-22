@@ -58,4 +58,25 @@ class ProgressTest {
         assertEquals(9.0, releases(1, 9).top, 0.0)
         assertEquals(3.0, releases(1, 9).step, 0.0)
     }
+
+    @Test fun aPassBeatsAMissWhateverTheFigures() {
+        val exercise = Exercise.BRAKE_REACTION
+        val slowPass = attempt(exercise, ReactionSeries(listOf(1_400L)))
+        val fastMiss = attempt(exercise, ReactionSeries(listOf(300L)), PracticeOutcome.TIMED_OUT)
+        assertEquals(1, trend(exercise, sessions(exercise, listOf(slowPass, fastMiss))))
+        assertEquals(-1, trend(exercise, sessions(exercise, listOf(fastMiss, slowPass))))
+        assertNull(trend(exercise, sessions(exercise, listOf(fastMiss, fastMiss))))
+        assertNull(trend(exercise, sessions(exercise, listOf(slowPass))))
+    }
+
+    @Test fun lessIsBetterExceptForTimeInTheBand() {
+        val reaction = Exercise.BRAKE_REACTION
+        fun time(ms: Long) = attempt(reaction, ReactionSeries(listOf(ms)))
+        assertEquals(1, trend(reaction, sessions(reaction, listOf(time(400L), time(500L)))))
+        assertEquals(0, trend(reaction, sessions(reaction, listOf(time(400L), time(400L)))))
+        val hold = Exercise.BRAKE_HOLD
+        assertEquals(-1, trend(hold, sessions(hold, listOf(attempt(hold, BrakeHoldScore(2)), attempt(hold, BrakeHoldScore(0))))))
+        val gas = Exercise.ACCEL_HOLD
+        assertEquals(1, trend(gas, sessions(gas, listOf(attempt(gas, accel(9_000L)), attempt(gas, accel(8_500L))))))
+    }
 }

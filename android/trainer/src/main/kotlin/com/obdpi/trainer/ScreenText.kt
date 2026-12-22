@@ -7,7 +7,10 @@ import android.database.sqlite.SQLiteException
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -95,7 +98,7 @@ internal fun Context.coaching(result: PracticeResult): String? {
 
 /** The one figure that stands for an attempt in a list. */
 internal fun Context.headlineMeasurement(exercise: Exercise, measuredMs: Long?, score: PracticeScore?): String? =
-    if (score is AccelScore) getString(R.string.accel_band_share, score.bandPercent)
+    if (score is AccelScore) getString(R.string.practice_accel_value, score.bandPercent)
     else measuredMs?.let { measuredSeconds(exercise, it) }
 
 /** "Đã xong 2/5 lần · Đạp sớm 1 lần" while practising. */
@@ -122,6 +125,87 @@ internal fun Context.progressValueText(exercise: Exercise, value: Double): Strin
     Exercise.BRAKE_HOLD -> getString(R.string.times, value.toInt())
     Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, decimals(2, 2).format(value))
     Exercise.ACCEL_HOLD -> getString(R.string.practice_accel_value, value.toInt())
+}
+
+/** The latest session of an exercise in a line. */
+internal fun Context.sessionText(exercise: Exercise, session: ProgressPoint): String {
+    val value = session.value
+    return getString(R.string.road_latest, when {
+        value == null || (!session.passed && exercise != Exercise.ACCEL_HOLD) -> getString(R.string.road_missed)
+        exercise == Exercise.ACCEL_HOLD -> getString(R.string.road_band, value.toInt())
+        exercise == Exercise.BRAKE_REACTION -> progressValueText(exercise, value)
+        value == 0.0 -> getString(R.string.road_clean)
+        else -> getString(R.string.road_releases, value.toInt())
+    })
+}
+
+internal fun Context.dateAndSource(attempt: AttemptSummary): String {
+    val source = when (attempt.source) {
+        PracticeResult.SOURCE -> R.string.source_sim
+        "replay" -> R.string.source_replay
+        "elm" -> R.string.source_elm
+        "socketcan" -> R.string.source_can
+        else -> R.string.source_unknown
+    }
+    val time = SimpleDateFormat(getString(R.string.date_time), locale)
+    return getString(R.string.history_date_source, time.format(Date(attempt.endedAtMs)), getString(source))
+}
+
+internal fun TextView.showOutcome(outcome: PracticeOutcome?) {
+    setText(when (outcome) {
+        PracticeOutcome.PASSED -> R.string.practice_passed
+        PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS -> R.string.practice_failed
+        PracticeOutcome.ENDED -> R.string.history_ended
+        PracticeOutcome.INTERRUPTED -> R.string.history_interrupted
+        null -> R.string.history_unknown_outcome
+    })
+    setTextColor(context.getColor(when (outcome) {
+        PracticeOutcome.PASSED -> R.color.accent
+        PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS -> R.color.scene_stop
+        PracticeOutcome.INTERRUPTED -> R.color.warm
+        PracticeOutcome.ENDED, null -> R.color.ink
+    }))
+}
+
+/** An attempt as one picture: stones for the brake exercises, the ten seconds for the accelerator. */
+internal fun Activity.showPicture(exercise: Exercise, measuredMs: Long?, score: PracticeScore?) {
+    val stones = when (exercise) {
+        Exercise.BRAKE_HOLD -> milestones(measuredMs ?: 0)
+        Exercise.BRAKE_REACTION -> milestones(score as? ReactionSeries ?: ReactionSeries())
+        Exercise.ACCEL_HOLD -> emptyList()
+    }
+    findViewById<MilestonesView>(R.id.result_marks).apply {
+        this.stones = stones
+        contentDescription = (score as? ReactionSeries)?.let { seriesProgress(it) }
+        visibility = if (stones.isEmpty()) View.GONE else View.VISIBLE
+    }
+    val pattern = (score as? AccelScore)?.pattern.orEmpty()
+    findViewById<BandTimelineView>(R.id.result_timeline).apply {
+        this.pattern = pattern
+        visibility = if (pattern.isEmpty()) View.GONE else View.VISIBLE
+    }
+}
+
+internal fun Activity.showOptional(id: Int, value: String?) = findViewById<TextView>(id).run {
+    visibility = if (value == null) View.GONE else View.VISIBLE
+    text = value
+}
+
+/** Opens a screen of tiles in front of a still road. */
+internal fun Activity.showPage(layout: Int, title: String) {
+    setContentView(layout)
+    findViewById<RoadSceneView>(R.id.page_scene).apply {
+        showsSun = false
+        running = false
+    }
+    showPageTitle(title)
+    findViewById<View>(R.id.page_close).setOnClickListener { finish() }
+    clearAutomotiveBack()
+}
+
+internal fun Activity.showPageTitle(title: String) {
+    setTitle(title)
+    findViewById<TextView>(R.id.page_title).text = title
 }
 
 internal fun Context.axisNumber(value: Double): String = decimals(0, 2).format(value)

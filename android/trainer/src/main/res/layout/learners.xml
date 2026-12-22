@@ -1,25 +1,17 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
-    <LinearLayout android:id="@+id/page_content"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="10dp">
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp" android:gravity="center_vertical">
-            <ImageButton android:id="@+id/learner_back"
-                android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-12dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_back" android:contentDescription="@string/back" />
-            <TextView style="@style/ScreenTitle"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="8dp"
-                android:accessibilityHeading="true" android:text="@string/learners" android:textSize="28sp" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/learner_rows"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-        <TextView style="@style/BodyText"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/page_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+        <LinearLayout android:id="@+id/page_content"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:text="@string/learners_hint" />
-    </LinearLayout>
-</ScrollView>
+            android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="12dp">
+            <include layout="@layout/page_header" />
+            <GridLayout android:id="@+id/learner_rows" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:columnCount="@integer/learner_columns" />
+            <TextView style="@style/RoadText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:background="@drawable/tile" android:gravity="start" android:paddingHorizontal="20dp"
+                android:paddingVertical="10dp" android:text="@string/learners_hint" android:textSize="17sp" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

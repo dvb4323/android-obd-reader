@@ -1,10 +1,16 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
-    <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="@dimen/page_margin">
-        <Button android:id="@+id/back" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:drawableStart="@drawable/ic_back" android:drawablePadding="6dp" android:textAllCaps="false" android:textColor="@color/accent" android:text="@string/back"/>
-        <TextView android:id="@+id/info_title" style="@style/ScreenTitle" android:layout_marginTop="24dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-        <TextView android:id="@+id/info_heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp"
-            android:textColor="@color/ink" android:textSize="22sp" android:fontFamily="sans-serif-medium"/>
-        <TextView android:id="@+id/info_body" style="@style/BodyText" android:layout_width="wrap_content" android:maxWidth="560dp" android:layout_height="wrap_content" android:layout_marginTop="8dp"/>
-    </LinearLayout>
-</ScrollView>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/page_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+        <LinearLayout android:id="@+id/page_content"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="12dp">
+            <include layout="@layout/page_header" />
+            <TextView android:id="@+id/info_body" style="@style/RoadText" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:background="@drawable/tile" android:gravity="start"
+                android:lineSpacingMultiplier="1.25" android:maxWidth="860dp" android:padding="24dp"
+                android:textSize="@dimen/road_detail_size" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

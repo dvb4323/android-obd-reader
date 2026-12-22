@@ -8,7 +8,6 @@
     <string name="app_name" translatable="false">Nhịp lái</string>
     <string name="choose">Chọn bài</string>
     <string name="learner_change">Người tập: %1$s. Chạm để đổi.</string>
-    <string name="back">Quay lại danh sách bài tập</string>
 
     <!-- Exercises: names, one-line summaries, full instructions and goals -->
     <string name="brake_hold">Giữ phanh</string>
@@ -80,7 +79,6 @@
     <!-- Preparation -->
     <string name="instructions">Cách tập</string>
     <string name="prep_change">Đổi bài</string>
-    <string name="prep_back">Quay lại phần chuẩn bị</string>
     <string name="practice_start">Bắt đầu</string>
     <string name="prep_ready">Sẵn sàng</string>
     <string name="prep_waiting">Chưa sẵn sàng</string>
@@ -205,7 +203,6 @@
     <string name="coach_steady_foot">Lần sau giữ chân yên hơn.</string>
     <string name="accel_goal">%1$d–%2$d%%, ít nhất %3$d%% của %4$s giây</string>
     <string name="accel_in_band">Giữ đúng mức</string>
-    <string name="accel_band_share">Đúng mức %1$d%% thời gian</string>
     <string name="accel_error">Lệch so với mục tiêu</string>
     <string name="accel_spread">Độ đều chân ga</string>
     <string name="accel_average">Ga trung bình %1$s%%</string>
@@ -221,8 +218,16 @@
 
     <!-- History -->
     <string name="history">Lịch sử</string>
-    <string name="history_learner">Lịch sử · %1$s</string>
-    <string name="history_all">Tất cả</string>
+    <string name="history_learner">Hành trình của %1$s</string>
+    <string name="road_better">Tốt hơn lượt trước</string>
+    <string name="road_worse">Chưa bằng lượt trước</string>
+    <string name="road_same">Bằng lượt trước</string>
+    <string name="road_none_finished">Chưa có lượt nào xong</string>
+    <string name="road_latest">Gần nhất: %1$s</string>
+    <string name="road_clean">không nhả sớm</string>
+    <string name="road_releases">nhả sớm %1$d lần</string>
+    <string name="road_band">đúng mức %1$d%%</string>
+    <string name="road_missed">chưa đạt</string>
     <string name="history_loading">Đang tải lịch sử…</string>
     <string name="history_empty">Chưa có lượt tập</string>
     <string name="history_help">Kết quả của các lượt đã kết thúc sẽ xuất hiện ở đây.</string>
@@ -230,13 +235,11 @@
     <string name="history_error">Không đọc được lịch sử</string>
     <string name="history_retry">Thử lại</string>
     <string name="history_missing">Không tìm thấy lượt tập</string>
-    <string name="history_unknown_exercise">Bài tập không xác định</string>
     <string name="history_unknown_outcome">Chưa rõ kết quả</string>
     <string name="history_ended">Dừng giữa chừng</string>
     <string name="history_interrupted">Gián đoạn</string>
     <string name="history_detail">Chi tiết lượt tập</string>
     <string name="history_back">Quay lại</string>
-    <string name="history_measurement">Kết quả</string>
     <string name="history_saved_goal">Mục tiêu</string>
     <string name="history_missing_goal">Không có mục tiêu</string>
     <string name="history_attempt_limit">Thời gian tối đa · %1$s giây</string>
@@ -249,7 +252,7 @@
     <string name="progress_session">Lượt %1$d</string>
     <string name="progress_picked">Lượt %1$d (%2$s) · %3$s · %4$s</string>
     <string name="progress_goal">Mục tiêu %1$d%%</string>
-    <string name="progress_missing">%1$d lượt không có kết quả</string>
+    <string name="progress_missing">%1$d lượt chưa có số liệu này</string>
     <string name="progress_description">%1$s. Đầu tiên: %2$s. Gần nhất: %3$s.</string>
 
     <!-- Date formats: d day, M month, y year, H hour, m minute -->

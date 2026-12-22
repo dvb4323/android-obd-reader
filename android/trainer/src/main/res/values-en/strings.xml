@@ -7,7 +7,6 @@
     <!-- App and first screen -->
     <string name="choose">Exercises</string>
     <string name="learner_change">Profile: %1$s. Tap to switch.</string>
-    <string name="back">Back to exercises</string>
 
     <!-- Exercises: names, one-line summaries, full instructions and goals -->
     <string name="brake_hold">Brake hold</string>
@@ -77,7 +76,6 @@
     <!-- Preparation -->
     <string name="instructions">How to practice</string>
     <string name="prep_change">Change</string>
-    <string name="prep_back">Back to preparation</string>
     <string name="practice_start">Start</string>
     <string name="prep_ready">Ready</string>
     <string name="prep_waiting">Not ready yet</string>
@@ -202,7 +200,6 @@
     <string name="coach_steady_foot">Keep your foot steadier next time.</string>
     <string name="accel_goal">%1$d–%2$d%%, at least %3$d%% of %4$s s</string>
     <string name="accel_in_band">On target</string>
-    <string name="accel_band_share">On target %1$d%% of the time</string>
     <string name="accel_error">Distance from target</string>
     <string name="accel_spread">Pedal steadiness</string>
     <string name="accel_average">Average accelerator %1$s%%</string>
@@ -218,8 +215,16 @@
 
     <!-- History -->
     <string name="history">History</string>
-    <string name="history_learner">History · %1$s</string>
-    <string name="history_all">All</string>
+    <string name="history_learner">%1$s\'s journey</string>
+    <string name="road_better">Better than last time</string>
+    <string name="road_worse">Not as good as last time</string>
+    <string name="road_same">Same as last time</string>
+    <string name="road_none_finished">No finished attempts yet</string>
+    <string name="road_latest">Latest: %1$s</string>
+    <string name="road_clean">no early release</string>
+    <string name="road_releases">let go early %1$d×</string>
+    <string name="road_band">on target %1$d%%</string>
+    <string name="road_missed">not passed</string>
     <string name="history_loading">Loading history…</string>
     <string name="history_empty">No attempts yet</string>
     <string name="history_help">Finished attempts will show up here.</string>
@@ -227,13 +232,11 @@
     <string name="history_error">Can\'t read the history</string>
     <string name="history_retry">Try again</string>
     <string name="history_missing">Attempt not found</string>
-    <string name="history_unknown_exercise">Unknown exercise</string>
     <string name="history_unknown_outcome">Unknown result</string>
     <string name="history_ended">Ended early</string>
     <string name="history_interrupted">Interrupted</string>
     <string name="history_detail">Attempt details</string>
     <string name="history_back">Back</string>
-    <string name="history_measurement">Result</string>
     <string name="history_saved_goal">Goal</string>
     <string name="history_missing_goal">No goal</string>
     <string name="history_attempt_limit">Time limit · %1$s s</string>
@@ -246,7 +249,7 @@
     <string name="progress_session">Attempt %1$d</string>
     <string name="progress_picked">Attempt %1$d (%2$s) · %3$s · %4$s</string>
     <string name="progress_goal">Goal %1$d%%</string>
-    <string name="progress_missing">Attempts without a result: %1$d</string>
+    <string name="progress_missing">Attempts without this figure: %1$d</string>
     <string name="progress_description">%1$s. First: %2$s. Latest: %3$s.</string>
 
     <!-- Date formats: d day, M month, y year, H hour, m minute -->

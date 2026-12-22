@@ -4,4 +4,7 @@
     <item type="dimen" name="prep_buttons_over_road">@dimen/buttons_over_road</item>
     <bool name="prep_shows_hint">false</bool>
     <dimen name="heading_top">12dp</dimen>
+    <integer name="panes">0</integer>
+    <dimen name="pane_gap">12dp</dimen>
+    <integer name="learner_columns">2</integer>
 </resources>

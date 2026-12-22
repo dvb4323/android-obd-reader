@@ -52,7 +52,7 @@ internal val frameRight = carX(ACCEL_TARGET_MAX.toDouble()) + CAR_HALF + FRAME_E
  * someone cross in front of it, and the reaction exercise has nothing on the road that could announce the cue.
  * Without an exercise the road is empty and the car simply does what the pedals say.
  */
-class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs) {
+class RoadSceneView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     /** One strip of scenery, [parallax] times as fast as the road. Drawn once per size, then only moved. */
     private class Layer(val drawable: Int, var top: Float, val heightUnits: Int, val parallax: Float) {
         var bitmap: Bitmap? = null

@@ -17,10 +17,10 @@ import kotlin.math.abs
 class ProgressView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val unit = resources.displayMetrics.density
     private val passedColor = context.getColor(R.color.accent)
-    private val missedColor = context.getColor(R.color.warm)
-    private val surface = context.getColor(R.color.panel)
+    private val missedColor = context.getColor(R.color.scene_stop)
+    private val surface = context.getColor(R.color.scene_panel)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val ring = stroke(R.color.warm, 2.5f)
+    private val ring = stroke(R.color.scene_stop, 2.5f)
     private val grid = stroke(R.color.rule, 1f)
     private val trend = stroke(R.color.muted, 2f)
     private val picked = stroke(R.color.ink, 2f)
@@ -29,6 +29,7 @@ class ProgressView(context: Context, attrs: AttributeSet) : View(context, attrs)
     }
     private val labels = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = context.getColor(R.color.muted)
+        typeface = resources.getFont(R.font.be_vietnam_pro_semibold)
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15f, resources.displayMetrics)
     }
 

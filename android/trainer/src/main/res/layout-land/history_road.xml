@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:layout_marginBottom="8dp" android:background="@drawable/tile" android:baselineAligned="false"
+    android:clickable="true" android:focusable="true" android:foreground="@drawable/card_press"
+    android:gravity="center_vertical" android:minHeight="90dp" android:paddingHorizontal="20dp" android:paddingVertical="6dp">
+    <ImageView android:id="@+id/road_icon" android:layout_width="44dp" android:layout_height="44dp"
+        android:importantForAccessibility="no" />
+    <TextView android:id="@+id/road_exercise" style="@style/ScreenTitle"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="2.6"
+        android:layout_marginHorizontal="12dp" android:textSize="@dimen/chooser_exercise_size" />
+    <com.obdpi.trainer.JourneyView android:id="@+id/road_journey"
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="4.6" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="2.6"
+        android:layout_marginStart="20dp" android:orientation="vertical">
+        <TextView android:id="@+id/road_trend" style="@style/ScreenTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="@dimen/road_trend_size" />
+        <TextView android:id="@+id/road_latest" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:fontFeatureSettings="tnum" android:textSize="@dimen/road_latest_size" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,4 +1,0 @@
-<resources>
-    <dimen name="history_start_inset">40dp</dimen>
-    <integer name="history_panes">0</integer>
-</resources>

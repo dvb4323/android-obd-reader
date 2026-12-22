@@ -8,18 +8,24 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorBackgroundFloating">@color/panel</item>
         <item name="android:fontFamily">sans</item>
+        <item name="android:alertDialogTheme">@style/TrainerDialog</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
     </style>
+    <style name="TrainerDialog" parent="@android:style/ThemeOverlay.Material.Dialog.Alert">
+        <item name="android:fontFamily">@font/be_vietnam_pro_semibold</item>
+    </style>
     <style name="DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/be_vietnam_pro_semibold</item>
         <item name="android:textSize">18sp</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">88dp</item>
     </style>
     <style name="ScreenTitle">
         <item name="android:textSize">36sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/be_vietnam_pro_extrabold</item>
+        <item name="android:includeFontPadding">false</item>
         <item name="android:textColor">@color/ink</item>
     </style>
     <style name="PrimaryButton" parent="@android:style/Widget.Material.Button">
@@ -95,18 +101,47 @@
     </style>
     <style name="ChoiceButton" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_height">52dp</item>
         <item name="android:layout_marginEnd">8dp</item>
         <item name="android:paddingStart">18dp</item>
         <item name="android:paddingEnd">18dp</item>
         <item name="android:background">@drawable/choice_button</item>
         <item name="android:button">@null</item>
         <item name="android:gravity">center</item>
+        <item name="android:fontFamily">@font/be_vietnam_pro_semibold</item>
         <item name="android:textColor">@color/choice_button_text</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+    <!-- A theme under a picture of it. -->
+    <style name="ThemeButton" parent="ChoiceButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">0dp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">10dp</item>
     </style>
     <style name="BodyText">
         <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">@font/be_vietnam_pro_semibold</item>
         <item name="android:textColor">@color/muted</item>
+    </style>
+    <!-- One of two tiles that stand side by side, or on top of each other on upright screens. -->
+    <style name="Pane">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">@dimen/pane_gap</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:background">@drawable/tile</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
     </style>
 </resources>

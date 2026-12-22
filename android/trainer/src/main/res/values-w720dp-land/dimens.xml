@@ -15,4 +15,5 @@
     <dimen name="result_timeline_width">560dp</dimen>
     <dimen name="result_retry_width">200dp</dimen>
     <dimen name="heading_top">12dp</dimen>
+    <dimen name="road_trend_size">20sp</dimen>
 </resources>

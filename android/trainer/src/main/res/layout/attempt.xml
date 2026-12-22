@@ -1,0 +1,39 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/page_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+        <LinearLayout android:id="@+id/page_content"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="12dp">
+            <include layout="@layout/page_header" />
+            <include layout="@layout/history_state" />
+            <LinearLayout android:id="@+id/history_attempt" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:baselineAligned="false"
+                android:orientation="@integer/panes" android:visibility="gone">
+                <LinearLayout style="@style/Pane" android:gravity="center_horizontal">
+                    <TextView android:id="@+id/history_outcome" style="@style/ScreenTitle"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:gravity="center" android:textSize="@dimen/result_outcome_size" />
+                    <com.obdpi.trainer.MilestonesView android:id="@+id/result_marks"
+                        android:layout_width="wrap_content" android:layout_height="@dimen/result_marks_height"
+                        android:layout_marginTop="14dp" />
+                    <com.obdpi.trainer.BandTimelineView android:id="@+id/result_timeline"
+                        android:layout_width="match_parent" android:layout_height="48dp"
+                        android:layout_marginTop="14dp" android:importantForAccessibility="no" />
+                    <TextView android:id="@+id/history_reason" style="@style/BodyText"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp" android:gravity="center" android:textColor="@color/ink"
+                        android:textSize="@dimen/chooser_summary_size" />
+                </LinearLayout>
+                <LinearLayout style="@style/Pane">
+                    <LinearLayout android:id="@+id/history_figures" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:orientation="vertical" />
+                    <TextView android:id="@+id/history_notes" style="@style/BodyText"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:fontFeatureSettings="tnum" android:lineSpacingExtra="4dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

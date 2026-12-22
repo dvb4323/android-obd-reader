@@ -17,4 +17,7 @@
     <dimen name="result_timeline_width">720dp</dimen>
     <bool name="prep_shows_hint">true</bool>
     <dimen name="heading_top">44dp</dimen>
+    <dimen name="road_trend_size">28sp</dimen>
+    <dimen name="road_latest_size">20sp</dimen>
+    <dimen name="theme_picture_height">160dp</dimen>
 </resources>

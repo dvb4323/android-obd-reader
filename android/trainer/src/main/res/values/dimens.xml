@@ -1,10 +1,8 @@
 <resources>
     <dimen name="page_margin">20dp</dimen>
-    <item type="dimen" name="history_start_inset">@dimen/page_margin</item>
     <dimen name="automotive_back_width">58dp</dimen>
     <dimen name="chooser_heading_size">36sp</dimen>
     <integer name="learner_name_max">30</integer>
-    <integer name="history_panes">1</integer>
     <integer name="chooser_header_orientation">1</integer>
     <dimen name="learner_max_width">110dp</dimen>
     <dimen name="automotive_back_clearance">92dp</dimen>
@@ -30,4 +28,11 @@
     <dimen name="prep_buttons_over_road">0dp</dimen>
     <bool name="prep_shows_hint">true</bool>
     <dimen name="heading_top">84dp</dimen>
+    <integer name="panes">1</integer>
+    <dimen name="pane_gap">0dp</dimen>
+    <integer name="learner_columns">1</integer>
+    <dimen name="road_trend_size">18sp</dimen>
+    <dimen name="road_latest_size">16sp</dimen>
+    <dimen name="theme_picture_height">64dp</dimen>
+    <dimen name="theme_picture_corner">8dp</dimen>
 </resources>
