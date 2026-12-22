@@ -125,10 +125,15 @@
     <string name="practice_await">Chuẩn bị…</string>
     <string name="practice_cue_hold">Đạp và giữ phanh</string>
     <string name="practice_cue_brake">Đạp phanh ngay</string>
-    <string name="practice_cue_accel">Đạp ga đến mức yêu cầu</string>
     <string name="practice_keep">Giữ nguyên</string>
     <string name="practice_more_accel">Đạp thêm ga</string>
     <string name="practice_less_accel">Nhả bớt ga</string>
+    <string name="practice_reach_frame">Đưa xe vào khung</string>
+    <string name="pedal_brake">Phanh</string>
+    <string name="pedal_accel">Ga</string>
+    <string name="pedal_pressed">Đang đạp</string>
+    <string name="pedal_released">Đã nhả</string>
+    <string name="pedal_no_data">Chưa có dữ liệu</string>
     <string name="practice_remaining">Còn %1$s giây</string>
     <string name="practice_try_hold_again">Bạn nhả sớm. Đạp và giữ lại từ đầu.</string>
     <string name="practice_in_time">Đạp kịp</string>

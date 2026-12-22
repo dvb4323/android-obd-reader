@@ -42,7 +42,7 @@ class HistoryActivity : TrainerActivity() {
         state = findViewById(R.id.history_state)
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
             // The floating system Back control overlaps the start edge without a window inset.
-            val clearance = resources.getDimensionPixelSize(R.dimen.history_automotive_start_inset) -
+            val clearance = resources.getDimensionPixelSize(R.dimen.automotive_back_width) -
                 resources.getDimensionPixelSize(R.dimen.history_start_inset)
             for (content in listOf(list, findViewById<View>(R.id.history_attempt))) {
                 content.layoutParams = (content.layoutParams as FrameLayout.LayoutParams).apply {

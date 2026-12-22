@@ -122,10 +122,15 @@
     <string name="practice_await">Get ready…</string>
     <string name="practice_cue_hold">Press and hold the brake</string>
     <string name="practice_cue_brake">Brake now</string>
-    <string name="practice_cue_accel">Press to the target level</string>
     <string name="practice_keep">Hold it there</string>
     <string name="practice_more_accel">Press a little more</string>
     <string name="practice_less_accel">Ease off a little</string>
+    <string name="practice_reach_frame">Bring the car into the frame</string>
+    <string name="pedal_brake">Brake</string>
+    <string name="pedal_accel">Accelerator</string>
+    <string name="pedal_pressed">Pressed</string>
+    <string name="pedal_released">Released</string>
+    <string name="pedal_no_data">No data</string>
     <string name="practice_remaining">%1$s s left</string>
     <string name="practice_try_hold_again">You let go early. Press and hold again.</string>
     <string name="practice_in_time">In time</string>

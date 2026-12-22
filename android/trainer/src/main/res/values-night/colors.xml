@@ -11,4 +11,45 @@
     <color name="cue_track">#4D111B21</color>
     <color name="ripple">#385C696C</color>
     <color name="ripple_on_accent">#40111B21</color>
+
+    <!-- The road scene: day in the light theme, night in the dark one. -->
+    <color name="scene_sky_top">#0D1A28</color>
+    <color name="scene_sky_bottom">#2A4B5A</color>
+    <color name="scene_sun">#F2ECD2</color>
+    <color name="scene_cloud">#1B3140</color>
+    <color name="scene_hill_far">#1F3D47</color>
+    <color name="scene_hill_near">#18323A</color>
+    <color name="scene_tree">#1D4A41</color>
+    <color name="scene_trunk">#2A2F30</color>
+    <color name="scene_house_1">#4A4A4C</color>
+    <color name="scene_house_2">#54424A</color>
+    <color name="scene_house_3">#3F4D57</color>
+    <color name="scene_house_4">#2F4654</color>
+    <color name="scene_roof">#5D3A3A</color>
+    <color name="scene_window">#F6CF7A</color>
+    <color name="scene_kerb">#4D5B61</color>
+    <color name="scene_road">#25323A</color>
+    <color name="scene_road_edge">#1E2A31</color>
+    <color name="scene_marking">#C9D3D2</color>
+    <color name="scene_grass">#1C4038</color>
+    <color name="scene_grass_dark">#17352F</color>
+    <color name="scene_wire">#0B151C</color>
+    <color name="scene_car">#FFC531</color>
+    <color name="scene_car_shade">#D18F12</color>
+    <color name="scene_glass">#13242D</color>
+    <color name="scene_tyre">#0A1014</color>
+    <color name="scene_hub">#AEBBBC</color>
+    <color name="scene_beam">#FFE9A8</color>
+    <color name="scene_truck">#2B6C9B</color>
+    <color name="scene_truck_shade">#1F5177</color>
+    <color name="scene_tarp">#3A6549</color>
+    <color name="scene_tarp_shade">#2D5039</color>
+    <color name="scene_target">#4FC9B0</color>
+    <color name="scene_metal">#75868D</color>
+    <color name="scene_rubber">#4D626C</color>
+    <color name="scene_panel">#203844</color>
+    <color name="scene_gauge">#33515E</color>
+    <color name="scene_gauge_line">#5A7682</color>
+    <color name="scene_stop">#FF8570</color>
+    <color name="scene_star">#B3FFFFFF</color>
 </resources>

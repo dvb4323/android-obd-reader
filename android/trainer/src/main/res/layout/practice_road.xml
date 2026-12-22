@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/practice_root" android:keepScreenOn="true"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/ground" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <com.obdpi.trainer.RoadSceneView android:id="@+id/practice_scene"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <include layout="@layout/practice_road_header" />
+            <include layout="@layout/practice_road_text" />
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="280dp"
+        android:gravity="center" android:padding="12dp">
+        <com.obdpi.trainer.BrakePedalView android:id="@+id/practice_brake"
+            android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginEnd="24dp" />
+        <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/practice_accel"
+            android:layout_width="wrap_content" android:layout_height="match_parent" />
+    </LinearLayout>
+</LinearLayout>

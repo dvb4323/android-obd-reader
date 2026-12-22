@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="46dp" android:height="46dp" android:viewportWidth="46" android:viewportHeight="46">
+    <path android:fillColor="@color/scene_tyre"
+        android:pathData="M0,23a23,23,0,1,1,46,0a23,23,0,1,1,-46,0Z" />
+    <path android:fillColor="@color/scene_hub"
+        android:pathData="M10,23a13,13,0,1,1,26,0a13,13,0,1,1,-26,0Z" />
+    <path android:fillColor="@color/scene_metal"
+        android:pathData="M20.5,11h5v24h-5zM11,20.5h24v5h-24z" />
+    <path android:fillColor="@color/scene_tyre"
+        android:pathData="M19,23a4,4,0,1,1,8,0a4,4,0,1,1,-8,0Z" />
+</vector>

@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="304dp" android:height="174dp" android:viewportWidth="304" android:viewportHeight="174">
+    <path android:fillColor="@color/scene_rubber"
+        android:pathData="M5,130H295V146H5Z" />
+    <path android:fillColor="@color/scene_tarp"
+        android:pathData="M5,132V24Q55,2,105,24T205,24V132Z" />
+    <path android:fillColor="@color/scene_truck"
+        android:pathData="M5,78H205V132H5Z" />
+    <path android:fillColor="@color/scene_truck_shade"
+        android:pathData="M5,102H205V108H5ZM53,78h5v54h-5zM103,78h5v54h-5zM153,78h5v54h-5z" />
+    <path android:fillColor="@color/scene_tarp_shade"
+        android:pathData="M5,24V78H19V17Z" />
+    <path android:fillColor="@color/scene_truck"
+        android:pathData="M213,146V44Q213,34,223,34H263Q275,34,281,48L297,90Q303,94,303,104V146Z" />
+    <path android:fillColor="@color/scene_glass"
+        android:pathData="M237,48H261Q267,48,271,56L283,88H237Z" />
+    <path android:fillColor="#C23A28"
+        android:pathData="M4,110H7A3,3,0,0,1,10,113V125A3,3,0,0,1,7,128H4A3,3,0,0,1,1,125V113A3,3,0,0,1,4,110Z" />
+    <path android:fillColor="@color/scene_tyre"
+        android:pathData="M33,149a24,24,0,1,1,48,0a24,24,0,1,1,-48,0Z" />
+    <path android:fillColor="@color/scene_hub"
+        android:pathData="M46,149a11,11,0,1,1,22,0a11,11,0,1,1,-22,0Z" />
+    <path android:fillColor="@color/scene_tyre"
+        android:pathData="M77,149a24,24,0,1,1,48,0a24,24,0,1,1,-48,0Z" />
+    <path android:fillColor="@color/scene_hub"
+        android:pathData="M90,149a11,11,0,1,1,22,0a11,11,0,1,1,-22,0Z" />
+    <path android:fillColor="@color/scene_tyre"
+        android:pathData="M233,149a24,24,0,1,1,48,0a24,24,0,1,1,-48,0Z" />
+    <path android:fillColor="@color/scene_hub"
+        android:pathData="M246,149a11,11,0,1,1,22,0a11,11,0,1,1,-22,0Z" />
+</vector>

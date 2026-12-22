@@ -13,7 +13,9 @@
     <dimen name="practice_cue_size">64sp</dimen>
     <dimen name="practice_value_size">88sp</dimen>
     <dimen name="practice_pause_size">30sp</dimen>
-    <dimen name="practice_band_height">96dp</dimen>
+    <dimen name="road_text_top">104dp</dimen>
+    <dimen name="road_cue_size">72sp</dimen>
+    <dimen name="road_detail_size">30sp</dimen>
     <dimen name="prep_title_size">48sp</dimen>
     <dimen name="prep_check_height">44dp</dimen>
     <dimen name="result_value_size">44sp</dimen>

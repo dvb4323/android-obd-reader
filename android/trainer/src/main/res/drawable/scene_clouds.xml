@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="1600dp" android:height="170dp" android:viewportWidth="1600" android:viewportHeight="170">
+    <path android:fillColor="@color/scene_cloud" android:fillAlpha=".85"
+        android:pathData="M120,156h170a24,24,0,0,0,0,-48a30,30,0,0,0,-34,-18a46,46,0,0,0,-84,8a30,30,0,0,0,-52,58zM820,70h130a18,18,0,0,0,0,-36a26,26,0,0,0,-28,-14a36,36,0,0,0,-64,6a23,23,0,0,0,-38,44z" />
+</vector>

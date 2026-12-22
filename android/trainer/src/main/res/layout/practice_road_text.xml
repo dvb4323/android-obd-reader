@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_horizontal" android:orientation="vertical">
+    <TextView android:id="@+id/practice_cue" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite" android:fontFamily="@font/be_vietnam_pro_extrabold"
+        android:letterSpacing="-0.02" android:textSize="@dimen/road_cue_size" />
+    <TextView android:id="@+id/practice_value" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:visibility="gone" />
+    <TextView android:id="@+id/practice_detail" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:fontFeatureSettings="tnum" android:textSize="@dimen/road_detail_size" />
+    <com.obdpi.trainer.BandTimelineView android:id="@+id/practice_timeline"
+        android:layout_width="380dp" android:layout_height="24dp"
+        android:layout_marginTop="8dp" android:importantForAccessibility="no" />
+    <Button android:id="@+id/practice_resume" style="@style/PrimaryButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="16dp" android:fontFamily="@font/be_vietnam_pro_extrabold"
+        android:minWidth="240dp" android:minHeight="76dp"
+        android:text="@string/practice_resume" android:textSize="26sp" android:visibility="gone" />
+    <TextView android:id="@+id/practice_pause_elapsed" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:textSize="19sp" android:visibility="gone" />
+</LinearLayout>

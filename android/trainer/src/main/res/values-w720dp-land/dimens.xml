@@ -10,5 +10,7 @@
     <dimen name="chooser_exercise_size">26sp</dimen>
     <dimen name="chooser_summary_size">17sp</dimen>
     <dimen name="chooser_signal_size">19sp</dimen>
+    <dimen name="road_cue_size">44sp</dimen>
+    <dimen name="road_detail_size">22sp</dimen>
     <integer name="chooser_header_orientation">0</integer>
 </resources>

@@ -40,16 +40,10 @@
             android:layout_marginTop="4dp" android:gravity="center" android:includeFontPadding="false"
             android:textColor="@color/ink" android:textSize="22sp" />
 
-        <LinearLayout android:id="@+id/practice_tracks" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginHorizontal="72dp"
-            android:layout_marginTop="16dp" android:orientation="vertical">
-            <com.obdpi.trainer.AcceleratorBandView android:id="@+id/practice_band"
-                android:layout_width="match_parent" android:layout_height="@dimen/practice_band_height"
-                android:layout_marginBottom="12dp" android:importantForAccessibility="no" />
-            <ProgressBar android:id="@+id/practice_progress" style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent" android:layout_height="22dp"
-                android:importantForAccessibility="no" android:progressDrawable="@drawable/practice_progress" />
-        </LinearLayout>
+        <ProgressBar android:id="@+id/practice_progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="22dp" android:layout_marginHorizontal="72dp"
+            android:layout_marginTop="16dp" android:importantForAccessibility="no"
+            android:progressDrawable="@drawable/practice_progress" />
 
         <Button android:id="@+id/practice_resume" style="@style/PrimaryButton"
             android:layout_width="wrap_content" android:layout_height="wrap_content"

@@ -1,7 +1,7 @@
 <resources>
     <dimen name="page_margin">20dp</dimen>
     <item type="dimen" name="history_start_inset">@dimen/page_margin</item>
-    <dimen name="history_automotive_start_inset">58dp</dimen>
+    <dimen name="automotive_back_width">58dp</dimen>
     <dimen name="row_padding">14dp</dimen>
     <dimen name="symbol_width">44dp</dimen>
     <dimen name="chooser_heading_size">36sp</dimen>
@@ -15,7 +15,9 @@
     <dimen name="automotive_back_clearance">92dp</dimen>
     <dimen name="practice_cue_size">32sp</dimen>
     <dimen name="practice_value_size">34sp</dimen>
-    <dimen name="practice_band_height">70dp</dimen>
+    <dimen name="road_text_top">12dp</dimen>
+    <dimen name="road_cue_size">34sp</dimen>
+    <dimen name="road_detail_size">20sp</dimen>
     <dimen name="prep_title_size">36sp</dimen>
     <dimen name="prep_check_height">29dp</dimen>
     <dimen name="result_value_size">34sp</dimen>
