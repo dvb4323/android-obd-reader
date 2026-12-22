@@ -48,6 +48,9 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_language">Language</string>
+    <string name="settings_sound">Sound</string>
+    <string name="settings_sound_on">On</string>
+    <string name="settings_sound_off">Off</string>
     <string name="settings_learners_empty">No profiles yet.</string>
 
     <!-- Profiles -->
@@ -119,7 +122,8 @@
     <!-- During practice -->
     <string name="practice_end">End</string>
     <string name="practice_connecting">Connecting…</string>
-    <string name="practice_await">Get ready…</string>
+    <string name="practice_await">Wait for the signal</string>
+    <string name="practice_foot_ready">Keep your foot next to the brake.</string>
     <string name="practice_cue_hold">Press and hold the brake</string>
     <string name="practice_cue_brake">Brake now</string>
     <string name="practice_keep">Hold it there</string>
@@ -132,8 +136,10 @@
     <string name="pedal_released">Released</string>
     <string name="pedal_no_data">No data</string>
     <string name="practice_remaining">%1$s s left</string>
-    <string name="practice_try_hold_again">You let go early. Press and hold again.</string>
-    <string name="practice_in_time">In time</string>
+    <string name="practice_finish_in">%1$s s left to finish</string>
+    <string name="practice_let_cross">Let the person cross the road.</string>
+    <string name="practice_released_early">You let go early. The person has to go back.</string>
+    <string name="practice_done">Done</string>
     <string name="practice_too_slow">Too slow</string>
     <string name="practice_too_early">Too early</string>
     <string name="practice_watch_screen">Brake as soon as the screen changes color.</string>
@@ -147,7 +153,6 @@
     <string name="practice_paused">Paused</string>
     <string name="practice_resume">Continue</string>
     <string name="practice_resume_ready">Tap Continue to carry on.</string>
-    <string name="practice_pause_elapsed">Practiced for %1$s s</string>
     <string name="practice_check_source">Check the connection in the OBD Gateway app.</string>
     <string name="practice_background">You left the practice screen.</string>
     <string name="practice_sample_gap">Lost data from the car for a moment.</string>

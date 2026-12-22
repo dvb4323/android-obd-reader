@@ -36,6 +36,16 @@
             </RadioGroup>
         </LinearLayout>
 
+        <LinearLayout style="@style/SettingRow">
+            <TextView style="@style/SettingLabel" android:text="@string/settings_sound" />
+            <RadioGroup android:id="@+id/settings_sound" style="@style/SettingChoices">
+                <RadioButton android:id="@+id/settings_sound_on" style="@style/ChoiceButton"
+                    android:saveEnabled="false" android:text="@string/settings_sound_on" />
+                <RadioButton android:id="@+id/settings_sound_off" style="@style/ChoiceButton"
+                    android:layout_marginEnd="0dp" android:saveEnabled="false" android:text="@string/settings_sound_off" />
+            </RadioGroup>
+        </LinearLayout>
+
         <LinearLayout style="@style/SettingRow" android:layout_marginTop="8dp">
             <TextView style="@style/SettingLabel" android:accessibilityHeading="true" android:text="@string/learners" />
             <Button android:id="@+id/learner_add" style="@style/PrimaryButton"

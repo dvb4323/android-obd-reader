@@ -65,8 +65,6 @@ internal class PracticeSession(
     private var holdStarted: Long? = null
     private var previousSeq = 0L
 
-    val pausedActiveMs get() = activeMs
-
     private val reaction get() = exercise == Exercise.BRAKE_REACTION
     val targetMs get() = when (exercise) {
         Exercise.BRAKE_HOLD -> BRAKE_HOLD_MS

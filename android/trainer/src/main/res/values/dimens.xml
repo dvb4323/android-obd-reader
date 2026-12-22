@@ -14,10 +14,11 @@
     <bool name="chooser_shallow_landscape">false</bool>
     <dimen name="automotive_back_clearance">92dp</dimen>
     <dimen name="practice_cue_size">32sp</dimen>
-    <dimen name="practice_value_size">34sp</dimen>
     <dimen name="road_text_top">12dp</dimen>
     <dimen name="road_cue_size">34sp</dimen>
     <dimen name="road_detail_size">20sp</dimen>
+    <dimen name="road_marks_height">52dp</dimen>
+    <dimen name="pause_icon_size">64dp</dimen>
     <dimen name="prep_title_size">36sp</dimen>
     <dimen name="prep_check_height">29dp</dimen>
     <dimen name="result_value_size">34sp</dimen>

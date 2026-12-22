@@ -2,7 +2,6 @@ package com.obdpi.trainer
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
-import android.widget.ProgressBar
+import android.widget.ImageView
 import android.widget.TextView
 import com.obdpi.client.VehicleClient
 import com.obdpi.client.VehicleSnapshot
@@ -34,16 +33,15 @@ class PracticeActivity : TrainerActivity() {
     private lateinit var cue: TextView
     private lateinit var value: TextView
     private lateinit var detail: TextView
-    private lateinit var elapsed: TextView
+    private lateinit var pauseIcon: ImageView
     private lateinit var resume: Button
-
-    // The brake exercises count down on a bar, holding the accelerator plays on the road.
-    private var goal: TextView? = null
-    private var progress: ProgressBar? = null
-    private var scene: RoadSceneView? = null
-    private var brakePedal: BrakePedalView? = null
-    private var accelPedal: AcceleratorPedalView? = null
-    private var timeline: BandTimelineView? = null
+    private lateinit var scene: RoadSceneView
+    private lateinit var brakePedal: BrakePedalView
+    private lateinit var accelPedal: AcceleratorPedalView
+    private lateinit var timeline: BandTimelineView
+    private lateinit var marks: ReactionMarksView
+    private var sounds: HoldSounds? = null
+    private var releasedEarly = false
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
     private var samples: Job? = null
@@ -53,8 +51,7 @@ class PracticeActivity : TrainerActivity() {
     private var cueGeneration = 0
     private var cueLit = false
 
-    private val numbers by lazy { decimals(0, 2) }
-    private val tenths by lazy { decimals(1, 1) }
+    private val leave = Runnable { showResult() }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -89,26 +86,27 @@ class PracticeActivity : TrainerActivity() {
             )
         }
 
-        setContentView(if (exercise == Exercise.ACCEL_HOLD) R.layout.practice_road else R.layout.practice)
+        setContentView(R.layout.practice_road)
         root = findViewById(R.id.practice_root)
         title = findViewById(R.id.practice_title)
         title.setText(exercise.title)
-        goal = findViewById(R.id.practice_goal)
-        goal?.setText(exercise.simulatorGoal)
         cue = findViewById(R.id.practice_cue)
         value = findViewById(R.id.practice_value)
         detail = findViewById(R.id.practice_detail)
-        elapsed = findViewById(R.id.practice_pause_elapsed)
-        progress = findViewById(R.id.practice_progress)
+        pauseIcon = findViewById(R.id.practice_pause_icon)
         scene = findViewById(R.id.practice_scene)
+        scene.exercise = exercise
         brakePedal = findViewById(R.id.practice_brake)
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
             // The system floats its Back control over the left edge.
-            (brakePedal?.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart =
+            (brakePedal.layoutParams as ViewGroup.MarginLayoutParams).marginStart =
                 resources.getDimensionPixelSize(R.dimen.automotive_back_width)
         }
         accelPedal = findViewById(R.id.practice_accel)
+        accelPedal.showsBand = exercise == Exercise.ACCEL_HOLD
         timeline = findViewById(R.id.practice_timeline)
+        marks = findViewById(R.id.practice_marks)
+        if (exercise == Exercise.BRAKE_HOLD && displaySettings.sound) sounds = HoldSounds(this)
         resume = findViewById(R.id.practice_resume)
         end = findViewById(R.id.practice_end)
         end.setOnClickListener { endAttempt() }
@@ -146,11 +144,17 @@ class PracticeActivity : TrainerActivity() {
         cueGeneration++
         cuePending = false
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(leave)
         samples?.cancel()
         samples = null
         client?.close()
         client = null
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        sounds?.close()
+        super.onDestroy()
     }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
@@ -238,9 +242,18 @@ class PracticeActivity : TrainerActivity() {
             else -> Unit
         }
         if (session.phase == PracticePhase.FINISHED) {
-            showResult()
+            if (session.outcome != PracticeOutcome.PASSED && session.series.triesMs.size < REACTION_TRIES) {
+                showResult()
+                return
+            }
+            // Leaves the last stripe, second or time on screen for a moment before the result replaces it.
+            render(now, sample, status)
+            sounds?.heldLongEnough()
+            handler.postDelayed(leave, DONE_MS)
             return
         }
+        if (session.resetHold && !releasedEarly) sounds?.releasedEarly()
+        releasedEarly = session.resetHold
         val showCue = session.phase == PracticePhase.AWAIT_CUE && blocker == null && now >= nextCueAt
         render(now, sample, status, showCue)
         if (showCue && !cuePending) confirmCueAfterDraw()
@@ -281,6 +294,7 @@ class PracticeActivity : TrainerActivity() {
     ) {
         val active = session.phase == PracticePhase.RUNNING
         val paused = session.phase == PracticePhase.PAUSED
+        val finished = session.phase == PracticePhase.FINISHED
         val awaiting = session.phase == PracticePhase.AWAIT_CUE && !showCue
         val resumeReady = paused && status.blocker == null
         val waitingForData = status.blocker == R.string.prep_reconnecting || status.blocker == R.string.source_stale
@@ -300,54 +314,50 @@ class PracticeActivity : TrainerActivity() {
             Exercise.ACCEL_HOLD ->
                 if (accel == null || accel < ACCEL_TARGET_MIN) R.string.practice_more_accel else R.string.practice_less_accel
         }
+        val reactionMs = session.series.triesMs.lastOrNull().takeIf { between && feedback == ReactionFeedback.IN_TIME }
         val headline = when {
+            finished -> R.string.practice_done
             paused -> R.string.practice_paused
             inPosition -> R.string.practice_keep
             active || showCue -> liveCue
             session.phase == PracticePhase.CONNECTING -> R.string.practice_connecting
-            between && feedback == ReactionFeedback.IN_TIME -> R.string.practice_in_time
             between && feedback == ReactionFeedback.MISSED -> R.string.practice_too_slow
             between -> R.string.practice_too_early
             else -> R.string.practice_await
         }
-        // The reaction cue lights the whole screen so it registers even when the learner isn't reading the text.
+        // The reaction cue floods the whole screen so it registers even when the learner isn't reading the text.
         lightCue(reaction && (active || showCue))
         val color = when {
-            cueLit -> R.color.ground
-            accelerator && (showCue || active && !inPosition) -> if (session.scoring) R.color.scene_stop else R.color.ink
-            active || showCue || between && feedback == ReactionFeedback.IN_TIME -> R.color.accent
+            cueLit -> R.color.cue_ink
+            showCue || active && !inPosition -> if (session.scoring || session.resetHold) R.color.scene_stop else R.color.ink
+            active || reactionMs != null || session.outcome == PracticeOutcome.PASSED -> R.color.accent
             paused || between -> R.color.warm
             else -> R.color.ink
         }
-        cue.showText(getString(headline))
+        cue.showText(reactionMs?.let { measuredSeconds(session.exercise, it) } ?: getString(headline))
         val cueColor = getColor(color)
         if (cue.currentTextColor != cueColor) cue.setTextColor(cueColor)
 
-        val metric = when {
-            active && session.exercise == Exercise.BRAKE_HOLD -> getString(R.string.result_seconds, tenthsHeld())
-            between && feedback == ReactionFeedback.IN_TIME ->
-                session.series.triesMs.lastOrNull()?.let { measuredSeconds(session.exercise, it) }
+        val reason = when {
             resumeReady -> getString(R.string.prep_ready)
             paused -> {
                 val original = session.pauseReason
-                val reason = if (waitingForData && original in recoveryPauseReasons) original else status.blocker
-                getString(reason ?: R.string.practice_sample_gap)
+                val shown = if (waitingForData && original in recoveryPauseReasons) original else status.blocker
+                getString(shown ?: R.string.practice_sample_gap)
             }
             else -> null
         }
-        val valueColor = getColor(if (resumeReady) R.color.accent else R.color.ink)
-        if (value.currentTextColor != valueColor) value.setTextColor(valueColor)
-        value.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(
-            if (paused) R.dimen.practice_pause_size else R.dimen.practice_value_size,
-        ))
-        value.accessibilityLiveRegion = if (paused) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
-        value.showText(metric)
+        val readyColor = getColor(if (resumeReady) R.color.accent else R.color.ink)
+        if (value.currentTextColor != readyColor) value.setTextColor(readyColor)
+        value.showText(reason)
         val guidance = when {
             active && accelerator && !session.scoring ->
                 getString(R.string.practice_reach_frame) + getString(R.string.separator) + secondsLeft(session.remainingMs(now))
-            active && accelerator -> secondsLeft(session.targetMs - session.heldMs)
-            active && session.resetHold -> getString(R.string.practice_try_hold_again)
-            active && !reaction -> getString(status.pedal)
+            active && (accelerator || inPosition) -> secondsLeft(session.targetMs - session.heldMs)
+            active && !reaction && session.remainingMs(now) <= HURRY_MS ->
+                getString(R.string.practice_finish_in, wholeSeconds(session.remainingMs(now)))
+            active && session.resetHold -> getString(R.string.practice_released_early)
+            active && !reaction -> getString(R.string.practice_let_cross)
             resumeReady -> getString(R.string.practice_resume_ready)
             paused && status.blocker == R.string.prep_reconnecting -> getString(R.string.source_reconnecting)
             paused && status.blocker == R.string.prep_link_down -> getString(R.string.practice_check_source)
@@ -357,17 +367,15 @@ class PracticeActivity : TrainerActivity() {
                 getString(R.string.practice_early_limit, REACTION_FALSE_STARTS)
             between && feedback == ReactionFeedback.MISSED -> getString(R.string.practice_watch_screen)
             between -> getString(R.string.practice_next_cue)
-            awaiting -> status.blocker?.let(::getString)
+            awaiting && reaction -> getString(R.string.practice_foot_ready)
             else -> null
         }
         detail.showText(guidance)
-        if (reaction) goal?.showText(seriesProgress(session.series))
-        // A reaction session counts cues, so its seconds of open cues would mean nothing to the learner.
-        elapsed.showText(if (paused && !reaction) getString(R.string.practice_pause_elapsed, seconds(session.pausedActiveMs)) else null)
-        progress?.let {
-            it.visibility = if (active) View.VISIBLE else View.GONE
-            it.max = session.targetMs.toInt()
-            it.progress = if (reaction) session.remainingMs(now).toInt() else session.heldMs.toInt()
+        val picture = if (resumeReady) R.drawable.ic_need_ready else status.blocker?.let(::blockerIcon)
+        pauseIcon.visibility = if (!paused) View.GONE else if (picture == null) View.INVISIBLE else View.VISIBLE
+        if (paused && picture != null) {
+            pauseIcon.setImageResource(picture)
+            pauseIcon.setColorFilter(getColor(if (resumeReady) R.color.accent else R.color.warm))
         }
         renderRoad(sample, paused)
         resume.visibility = if (paused) View.VISIBLE else View.GONE
@@ -378,49 +386,47 @@ class PracticeActivity : TrainerActivity() {
         // Without a reading everything stays where it last was, and the pedals say so.
         val accel = sample?.accelPct
         val braking = sample?.brakeOn
-        scene?.let {
-            it.running = !paused
-            it.alpha = if (paused) 0.3f else 1f
-            if (accel != null) it.accel = accel
-            if (braking != null) it.braking = braking
+        scene.running = !paused
+        scene.alpha = if (paused) 0.3f else 1f
+        scene.held = (session.heldMs / session.targetMs.toFloat()).coerceAtMost(1f)
+        if (accel != null) scene.accel = accel
+        if (braking != null) scene.braking = braking
+
+        brakePedal.alpha = if (braking == null) 0.5f else 1f
+        if (braking != null) brakePedal.isDown = braking
+        brakePedal.state = getString(
+            when (braking) {
+                null -> R.string.pedal_no_data
+                true -> R.string.pedal_pressed
+                false -> R.string.pedal_released
+            },
+        )
+        accelPedal.alpha = if (accel == null) 0.5f else 1f
+        if (accel != null) accelPedal.position = accel
+        accelPedal.state = if (accel == null) getString(R.string.pedal_no_data) else getString(R.string.practice_accel_value, shownPercent(accel))
+
+        timeline.visibility = if (paused || session.exercise != Exercise.ACCEL_HOLD) View.GONE else View.VISIBLE
+        timeline.update(session.heldMs, session.measuredMs)
+        marks.visibility = when {
+            paused || session.exercise != Exercise.BRAKE_REACTION -> View.GONE
+            cueLit -> View.INVISIBLE
+            else -> View.VISIBLE
         }
-        brakePedal?.let {
-            it.alpha = if (braking == null) 0.5f else 1f
-            if (braking != null) it.isDown = braking
-            it.state = getString(
-                when (braking) {
-                    null -> R.string.pedal_no_data
-                    true -> R.string.pedal_pressed
-                    false -> R.string.pedal_released
-                },
-            )
-        }
-        accelPedal?.let {
-            it.alpha = if (accel == null) 0.5f else 1f
-            if (accel != null) it.position = accel
-            it.state = if (accel == null) getString(R.string.pedal_no_data) else getString(R.string.practice_accel_value, shownPercent(accel))
-        }
-        timeline?.let {
-            it.visibility = if (paused) View.GONE else View.VISIBLE
-            it.update(session.heldMs, session.measuredMs)
-        }
+        marks.series = session.series
     }
 
     private fun lightCue(on: Boolean) {
         if (cueLit == on) return
         cueLit = on
-        root.setBackgroundColor(getColor(if (on) R.color.accent else R.color.ground))
-        for (view in listOfNotNull(title, goal, end)) {
-            if (view.tag == null) view.tag = view.textColors
-            view.setTextColor(if (on) ColorStateList.valueOf(getColor(R.color.ground)) else view.tag as ColorStateList)
-        }
-        progress?.progressTintList = if (on) ColorStateList.valueOf(getColor(R.color.ground)) else null
-        progress?.progressBackgroundTintList = if (on) ColorStateList.valueOf(getColor(R.color.cue_track)) else null
+        root.setBackgroundColor(getColor(if (on) R.color.cue else R.color.ground))
+        scene.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        title.setTextColor(getColor(if (on) R.color.cue_ink else R.color.ink))
+        cue.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.road_cue_size) * if (on) 1.4f else 1f)
     }
 
-    private fun secondsLeft(ms: Long): String = getString(R.string.practice_remaining, ((ms + 999) / 1000).toString())
+    private fun secondsLeft(ms: Long): String = getString(R.string.practice_remaining, wholeSeconds(ms))
 
-    private fun tenthsHeld(): String = tenths.format(session.heldMs / 100 / 10.0)
+    private fun wholeSeconds(ms: Long) = ((ms + 999) / 1000).toString()
 
     /** Whole percents that never round a pedal outside the band onto its limit. */
     private fun shownPercent(accel: Double): Int = when {
@@ -428,8 +434,6 @@ class PracticeActivity : TrainerActivity() {
         accel > ACCEL_TARGET_MAX -> ceil(accel).toInt()
         else -> accel.roundToInt()
     }
-
-    private fun seconds(ms: Long) = numbers.format(ms / 1000.0)
 
     private fun TextView.showText(text: String?) {
         visibility = if (text == null) View.GONE else View.VISIBLE
@@ -466,6 +470,9 @@ class PracticeActivity : TrainerActivity() {
         private const val ACTIVE_TIME = "practiceActiveTime"
         private const val PAUSE_COUNT = "practicePauseCount"
         private const val SCORE = "practiceScore"
+        private const val DONE_MS = 900L
+        /** The attempt is about to run out, which matters more than the story on the road. */
+        private const val HURRY_MS = 5_000L
         private val otherSources = setOf(R.string.source_replay, R.string.source_elm, R.string.source_can)
         private val recoveryPauseReasons = setOf(R.string.practice_background, R.string.practice_sample_gap)
     }

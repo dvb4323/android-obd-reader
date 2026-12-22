@@ -8,7 +8,8 @@
     <color name="muted">#B4C4C8</color>
     <color name="accent">#92DFCE</color>
     <color name="warm">#EEC687</color>
-    <color name="cue_track">#4D111B21</color>
+    <color name="cue">#C23A28</color>
+    <color name="cue_ink">#FFFFFF</color>
     <color name="ripple">#385C696C</color>
     <color name="ripple_on_accent">#40111B21</color>
 

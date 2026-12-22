@@ -79,6 +79,18 @@ internal fun preparationStatus(
     )
 }
 
+/** A picture of what has to be done before practice can go on. Null when there is only waiting to do. */
+internal fun blockerIcon(blocker: Int): Int? = when (blocker) {
+    R.string.prep_settling -> null
+    R.string.prep_release_brake -> R.drawable.ic_need_brake
+    R.string.prep_release_accel, R.string.prep_high_rpm -> R.drawable.ic_need_accel
+    R.string.prep_gear_neutral, R.string.prep_gear_unknown -> R.drawable.ic_need_neutral
+    R.string.prep_stop_vehicle, R.string.prep_speed_unknown -> R.drawable.ic_need_still
+    R.string.prep_engine_off, R.string.prep_rpm_unknown -> R.drawable.ic_need_engine
+    R.string.prep_park_off, R.string.prep_park_unknown -> R.drawable.ic_need_park
+    else -> R.drawable.ic_need_signal
+}
+
 private val unavailableSources = setOf(
     R.string.source_incompatible, R.string.source_unknown,
 )

@@ -21,8 +21,9 @@ internal enum class Language(val tag: String) {
 internal data class DisplaySettings(
     val theme: ScreenTheme = ScreenTheme.entries.first(),
     val language: Language = Language.entries.first(),
+    val sound: Boolean = true,
 ) {
-    /** Only the two choices. Everything else, such as the screen size, keeps coming from the device. */
+    /** Only the theme and language. Everything else, such as the screen size, keeps coming from the device. */
     fun configuration() = Configuration().apply {
         fontScale = 0f // Android 8 presets 1, which would undo the device's text size.
         uiMode = theme.nightMode
@@ -36,10 +37,12 @@ internal var Context.displaySettings: DisplaySettings
         DisplaySettings(
             ScreenTheme.entries.find { it.name == saved.getString("theme", null) } ?: default.theme,
             Language.entries.find { it.name == saved.getString("language", null) } ?: default.language,
+            saved.getBoolean("sound", default.sound),
         )
     }
     set(value) = getSharedPreferences("display", Context.MODE_PRIVATE).edit()
-        .putString("theme", value.theme.name).putString("language", value.language.name).apply()
+        .putString("theme", value.theme.name).putString("language", value.language.name)
+        .putBoolean("sound", value.sound).apply()
 
 /** For text shown from outside a screen. */
 internal fun Context.withDisplaySettings(): Context = createConfigurationContext(displaySettings.configuration())

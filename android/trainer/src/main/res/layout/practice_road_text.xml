@@ -7,19 +7,23 @@
         android:letterSpacing="-0.02" android:textSize="@dimen/road_cue_size" />
     <TextView android:id="@+id/practice_value" style="@style/RoadText"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" android:visibility="gone" />
+        android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite"
+        android:textSize="@dimen/practice_pause_size" android:visibility="gone" />
     <TextView android:id="@+id/practice_detail" style="@style/RoadText"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginTop="2dp" android:fontFeatureSettings="tnum" android:textSize="@dimen/road_detail_size" />
     <com.obdpi.trainer.BandTimelineView android:id="@+id/practice_timeline"
         android:layout_width="380dp" android:layout_height="24dp"
         android:layout_marginTop="8dp" android:importantForAccessibility="no" />
+    <com.obdpi.trainer.ReactionMarksView android:id="@+id/practice_marks"
+        android:layout_width="wrap_content" android:layout_height="@dimen/road_marks_height"
+        android:layout_marginTop="8dp" />
+    <ImageView android:id="@+id/practice_pause_icon"
+        android:layout_width="@dimen/pause_icon_size" android:layout_height="@dimen/pause_icon_size"
+        android:layout_marginTop="8dp" android:importantForAccessibility="no" android:visibility="gone" />
     <Button android:id="@+id/practice_resume" style="@style/PrimaryButton"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginTop="16dp" android:fontFamily="@font/be_vietnam_pro_extrabold"
+        android:layout_marginTop="12dp" android:fontFamily="@font/be_vietnam_pro_extrabold"
         android:minWidth="240dp" android:minHeight="76dp"
         android:text="@string/practice_resume" android:textSize="26sp" android:visibility="gone" />
-    <TextView android:id="@+id/practice_pause_elapsed" style="@style/RoadText"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" android:textSize="19sp" android:visibility="gone" />
 </LinearLayout>

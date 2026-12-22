@@ -11,11 +11,12 @@
     <dimen name="chooser_summary_size">20sp</dimen>
     <dimen name="chooser_signal_size">22sp</dimen>
     <dimen name="practice_cue_size">64sp</dimen>
-    <dimen name="practice_value_size">88sp</dimen>
     <dimen name="practice_pause_size">30sp</dimen>
     <dimen name="road_text_top">104dp</dimen>
     <dimen name="road_cue_size">72sp</dimen>
     <dimen name="road_detail_size">30sp</dimen>
+    <dimen name="road_marks_height">72dp</dimen>
+    <dimen name="pause_icon_size">112dp</dimen>
     <dimen name="prep_title_size">48sp</dimen>
     <dimen name="prep_check_height">44dp</dimen>
     <dimen name="result_value_size">44sp</dimen>

@@ -10,9 +10,6 @@ import kotlin.math.min
 private const val PANEL_WIDTH = 196f
 private const val PANEL_HEIGHT = 404f
 
-/** The gauge ends here, so the 15–25% band is large enough to aim for. */
-private const val GAUGE_MAX = 40.0
-
 /** A pedal that moves with the learner's foot, with its name and state below. Drawn on a 196 x 404 panel. */
 abstract class PedalView(context: Context, attrs: AttributeSet, name: Int) : View(context, attrs) {
     private val name = context.getString(name)
@@ -89,8 +86,13 @@ class AcceleratorPedalView(context: Context, attrs: AttributeSet) : PedalView(co
     var position = 0.0
         set(value) { if (field != value) { field = value; invalidate() } }
 
+    /** Marks the 15–25% band and ends the gauge at 40%, so the band is large enough to aim for. */
+    var showsBand = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
     override fun drawPedal(canvas: Canvas) {
-        val pressed = (position / GAUGE_MAX).coerceIn(0.0, 1.0).toFloat()
+        val gaugeMax = if (showsBand) 40.0 else 100.0
+        val pressed = (position / gaugeMax).coerceIn(0.0, 1.0).toFloat()
         box(canvas, R.color.scene_metal, 70f, 0f, 92f, 110f, 0f)
         canvas.save()
         canvas.translate(0f, pressed * 62)
@@ -102,9 +104,9 @@ class AcceleratorPedalView(context: Context, attrs: AttributeSet) : PedalView(co
 
         box(canvas, R.color.scene_gauge_line, 144f, 38f, 166f, 254f, 11f)
         box(canvas, R.color.scene_gauge, 146f, 40f, 164f, 252f, 9f)
-        fun level(percent: Double) = 252 - (212 * percent / GAUGE_MAX).toFloat()
-        if (pressed > 0) box(canvas, R.color.accent, 146f, level(pressed * GAUGE_MAX), 164f, 252f, 9f)
-        for (limit in listOf(ACCEL_TARGET_MIN, ACCEL_TARGET_MAX)) {
+        fun level(percent: Double) = 252 - (212 * percent / gaugeMax).toFloat()
+        if (pressed > 0) box(canvas, R.color.accent, 146f, level(pressed * gaugeMax), 164f, 252f, 9f)
+        if (showsBand) for (limit in listOf(ACCEL_TARGET_MIN, ACCEL_TARGET_MAX)) {
             val at = level(limit.toDouble())
             box(canvas, R.color.ink, 138f, at - 2.5f, 172f, at + 2.5f, 2.5f)
         }

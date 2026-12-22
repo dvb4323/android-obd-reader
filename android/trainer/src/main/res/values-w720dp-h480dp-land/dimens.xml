@@ -1,5 +1,4 @@
 <resources>
     <dimen name="practice_cue_size">46sp</dimen>
-    <dimen name="practice_value_size">56sp</dimen>
     <dimen name="practice_pause_size">26sp</dimen>
 </resources>

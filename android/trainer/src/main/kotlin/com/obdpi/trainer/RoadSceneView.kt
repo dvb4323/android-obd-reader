@@ -12,10 +12,12 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 // The scene is drawn in units of a 1280 x 800 frame, scaled to the view.
 private const val CENTER = 640f
@@ -25,6 +27,13 @@ private const val PER_PERCENT = 16f
 private const val CAR_HALF = 130f
 private const val FRAME_EDGE = 6f
 
+/** Speed of the road when no pedal decides it. */
+private const val CRUISE = 420f
+
+/** Where the crossing first shows, and where the car stops in front of it. */
+private const val CROSSING_AHEAD = 1060f
+private const val CROSSING_NEAR = 900f
+
 /** Where the middle of the car is for a pedal position. */
 internal fun carX(percent: Double): Float =
     (CENTER + (percent - (ACCEL_TARGET_MIN + ACCEL_TARGET_MAX) / 2.0).toFloat() * PER_PERCENT).coerceIn(390f, 900f)
@@ -33,7 +42,10 @@ internal fun carX(percent: Double): Float =
 internal val frameLeft = carX(ACCEL_TARGET_MIN.toDouble()) - CAR_HALF - FRAME_EDGE
 internal val frameRight = carX(ACCEL_TARGET_MAX.toDouble()) + CAR_HALF + FRAME_EDGE
 
-/** The learner's car behind a truck. The pedals drive both the speed of the road and the gap to the truck. */
+/**
+ * The road the learner's car drives on. Holding the accelerator keeps it behind a truck, holding the brake lets
+ * someone cross in front of it, and the reaction exercise has nothing on the road that could announce the cue.
+ */
 class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     /** One strip of scenery, [parallax] times as fast as the road. Drawn once per size, then only moved. */
     private class Layer(val drawable: Int, var top: Float, val heightUnits: Int, val parallax: Float) {
@@ -50,6 +62,7 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
     private val car = context.getDrawable(R.drawable.scene_car)!!.apply { setBounds(0, 0, 262, 106) }
     private val wheel = context.getDrawable(R.drawable.scene_wheel)!!.apply { setBounds(-23, -23, 23, 23) }
     private val truck = context.getDrawable(R.drawable.scene_truck)!!.apply { setBounds(-5, -48, 299, 126) }
+    private val walker = context.getDrawable(R.drawable.scene_walker)!!.apply { setBounds(-27, -105, 39, 1) }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val picture = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -88,12 +101,26 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
     private var distance = 0f
     private var speed = 0f
     private var lean = 0f
-    private var x = carX(0.0)
+    private var x = CENTER
+    private var crossingX = CROSSING_AHEAD
+    private var walked = 0f
+
+    internal var exercise = Exercise.ACCEL_HOLD
+        set(value) {
+            field = value
+            x = if (value == Exercise.ACCEL_HOLD) carX(0.0) else CENTER
+            speed = if (value == Exercise.ACCEL_HOLD) 0f else CRUISE
+            invalidate()
+        }
 
     /** Pedal position in percent. */
     var accel = 0.0
         set(value) { if (field != value) { field = value; invalidate() } }
     var braking = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** How much of the brake hold is done, from 0 to 1. The walker is that far across. */
+    var held = 0f
         set(value) { if (field != value) { field = value; invalidate() } }
 
     /** A paused scene stands still where it was. */
@@ -146,16 +173,16 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
             canvas.drawRoundRect(dash, 666f, dash + 86, 675f, 2f, 2f, fill)
             dash += 160
         }
-        fill.color = withAlpha(colors.getValue(R.color.scene_target), 0.5f)
-        canvas.drawRoundRect(frameLeft, 614f, frameRight, 736f, 14f, 14f, fill)
-        canvas.drawPath(corners, outline)
+        if (exercise == Exercise.ACCEL_HOLD) {
+            fill.color = withAlpha(colors.getValue(R.color.scene_target), 0.5f)
+            canvas.drawRoundRect(frameLeft, 614f, frameRight, 736f, 14f, 14f, fill)
+            canvas.drawPath(corners, outline)
+        }
+        if (exercise == Exercise.BRAKE_HOLD) drawCrossing(canvas)
         draw(canvas, roadside, left, right)
 
-        val truckX = max(carX(ACCEL_TARGET_MAX.toDouble()) + CAR_HALF + 26, x + CAR_HALF + 20)
-        shadow(canvas, truckX - 10, 700f, truckX + 310)
-        canvas.translate(truckX, 572f)
-        truck.draw(canvas)
-        canvas.translate(-truckX, -572f)
+        if (exercise == Exercise.ACCEL_HOLD) drawTruck(canvas)
+        if (exercise == Exercise.BRAKE_HOLD) drawWalker(canvas)
         drawCar(canvas)
 
         band(canvas, R.color.scene_grass, left, 744f, right, BOTTOM)
@@ -169,19 +196,70 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
         if (!running) return
         if (!moves) {
             // Animations are off in the system settings: the position still informs, the rest stands still.
-            x = carX(accel)
+            if (exercise == Exercise.ACCEL_HOLD) x = carX(accel)
+            crossingX = CROSSING_NEAR
+            walked = held
             return
         }
-        val wanted = if (braking) 0f else min(accel, 45.0).toFloat() * 22
+        val wanted = when {
+            braking -> 0f
+            exercise == Exercise.ACCEL_HOLD -> min(accel, 45.0).toFloat() * 22
+            // The car rolls up to the crossing and waits there, so nobody is ever driven into.
+            exercise == Exercise.BRAKE_HOLD -> if (crossingX > CROSSING_NEAR) min(CRUISE, (crossingX - CROSSING_NEAR) * 1.6f + 14) else 0f
+            else -> CRUISE
+        }
         val change = wanted - speed
         speed = follow(speed, wanted, if (braking) 7f else 3f, seconds)
-        x = follow(x, carX(accel), 14f, seconds)
+        if (exercise == Exercise.ACCEL_HOLD) x = follow(x, carX(accel), 14f, seconds)
+        if (exercise == Exercise.BRAKE_HOLD) {
+            if (crossingX <= CROSSING_NEAR) speed = 0f
+            crossingX = max(CROSSING_NEAR, crossingX - speed * seconds)
+            walked = follow(walked, held, 12f, seconds)
+        }
         lean = follow(lean, (-change / 90).coerceIn(-2f, 2.6f), 8f, seconds)
         distance = (distance + speed * seconds) % (TILE * 100)
     }
 
     /** Closes the gap to [target] at the same pace whatever the frame rate. */
     private fun follow(from: Float, target: Float, rate: Float, seconds: Float) = target + (from - target) * exp(-rate * seconds)
+
+    private fun drawTruck(canvas: Canvas) {
+        val truckX = max(carX(ACCEL_TARGET_MAX.toDouble()) + CAR_HALF + 26, x + CAR_HALF + 20)
+        shadow(canvas, truckX - 10, 700f, truckX + 310)
+        canvas.translate(truckX, 572f)
+        truck.draw(canvas)
+        canvas.translate(-truckX, -572f)
+    }
+
+    /** Three stripes for three seconds. Each fills while the brake is held. */
+    private fun drawCrossing(canvas: Canvas) {
+        val from = crossingX - 62
+        fill.color = colors.getValue(R.color.scene_marking)
+        canvas.drawRect(crossingX - 96, 610f, crossingX - 84, 742f, fill)
+        for (stripe in 0..2) {
+            val top = 618f + stripe * 42
+            fill.color = colors.getValue(R.color.scene_marking)
+            canvas.drawRoundRect(from, top, from + 124, top + 28, 3f, 3f, fill)
+            val part = (walked * 3 - stripe).coerceIn(0f, 1f)
+            fill.color = colors.getValue(R.color.scene_target)
+            if (part > 0) canvas.drawRoundRect(from, top, from + 124 * part, top + 28, 3f, 3f, fill)
+        }
+    }
+
+    private fun drawWalker(canvas: Canvas) {
+        val step = if (moves && walked > 0.01f && walked < 0.99f) sin(walked * 56) else 0f
+        canvas.save()
+        canvas.translate(crossingX, 600 + walked * 146)
+        canvas.scale(0.92f + walked * 0.3f, 0.92f + walked * 0.3f)
+        fill.color = 0x40000000
+        canvas.drawOval(-20f, -5f, 20f, 5f, fill)
+        canvas.translate(0f, -abs(step) * 4)
+        fill.color = 0xFF22333B.toInt()
+        canvas.drawRect(-9f, -36f, -1f, -2 - max(0f, step) * 9, fill)
+        canvas.drawRect(1f, -36f, 9f, -2 - max(0f, -step) * 9, fill)
+        walker.draw(canvas)
+        canvas.restore()
+    }
 
     private fun drawCar(canvas: Canvas) {
         canvas.save()

@@ -51,6 +51,9 @@
     <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_language_vi" translatable="false">Tiếng Việt</string>
     <string name="settings_language_en" translatable="false">English</string>
+    <string name="settings_sound">Âm thanh</string>
+    <string name="settings_sound_on">Bật</string>
+    <string name="settings_sound_off">Tắt</string>
     <string name="settings_learners_empty">Chưa có người tập nào.</string>
 
     <!-- Profiles -->
@@ -122,7 +125,8 @@
     <!-- During practice -->
     <string name="practice_end">Kết thúc</string>
     <string name="practice_connecting">Đang kết nối…</string>
-    <string name="practice_await">Chuẩn bị…</string>
+    <string name="practice_await">Chờ hiệu lệnh</string>
+    <string name="practice_foot_ready">Để sẵn chân cạnh phanh.</string>
     <string name="practice_cue_hold">Đạp và giữ phanh</string>
     <string name="practice_cue_brake">Đạp phanh ngay</string>
     <string name="practice_keep">Giữ nguyên</string>
@@ -135,8 +139,10 @@
     <string name="pedal_released">Đã nhả</string>
     <string name="pedal_no_data">Chưa có dữ liệu</string>
     <string name="practice_remaining">Còn %1$s giây</string>
-    <string name="practice_try_hold_again">Bạn nhả sớm. Đạp và giữ lại từ đầu.</string>
-    <string name="practice_in_time">Đạp kịp</string>
+    <string name="practice_finish_in">Còn %1$s giây để hoàn thành</string>
+    <string name="practice_let_cross">Nhường người đi bộ sang đường.</string>
+    <string name="practice_released_early">Bạn nhả sớm. Người đi bộ phải quay lại.</string>
+    <string name="practice_done">Xong</string>
     <string name="practice_too_slow">Quá chậm</string>
     <string name="practice_too_early">Đạp quá sớm</string>
     <string name="practice_watch_screen">Đạp phanh ngay khi màn hình đổi màu.</string>
@@ -150,7 +156,6 @@
     <string name="practice_paused">Tạm dừng</string>
     <string name="practice_resume">Tiếp tục</string>
     <string name="practice_resume_ready">Bấm Tiếp tục để tập tiếp.</string>
-    <string name="practice_pause_elapsed">Đã tập %1$s giây</string>
     <string name="practice_check_source">Kiểm tra kết nối trong ứng dụng OBD Gateway.</string>
     <string name="practice_background">Bạn đã rời màn hình tập.</string>
     <string name="practice_sample_gap">Mất dữ liệu từ xe trong giây lát.</string>

@@ -19,7 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Theme, language, and the list of people who practise. */
+/** Theme, language, sound, and the list of people who practise. */
 class SettingsActivity : TrainerActivity() {
     private val scope = MainScope()
     private lateinit var rows: LinearLayout
@@ -40,6 +40,9 @@ class SettingsActivity : TrainerActivity() {
         choice(R.id.settings_language, current.language, mapOf(
             R.id.settings_language_vi to Language.VIETNAMESE, R.id.settings_language_en to Language.ENGLISH,
         )) { copy(language = it) }
+        choice(R.id.settings_sound, current.sound, mapOf(
+            R.id.settings_sound_on to true, R.id.settings_sound_off to false,
+        )) { copy(sound = it) }
         clearAutomotiveBack()
         change {}
     }
