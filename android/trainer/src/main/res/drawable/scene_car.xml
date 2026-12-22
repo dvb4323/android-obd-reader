@@ -18,7 +18,7 @@
     <path android:strokeColor="@color/scene_car_shade" android:strokeWidth="2.5"
         android:pathData="M131,54V88M62,60Q72,56,131,56H206" />
     <path android:fillColor="@color/scene_glass"
-        android:pathData="M110,63H122A2,2,0,0,1,124,65V65.5A2,2,0,0,1,122,67.5H110A2,2,0,0,1,108,65.5V65A2,2,0,0,1,110,63Z" />
+        android:pathData="M110,63H122A2,2,0,0,1,124,65V65.5A2,2,0,0,1,122,67.5H110A2,2,0,0,1,108,65.5V65A2,2,0,0,1,110,63ZM140,63H152A2,2,0,0,1,154,65V65.5A2,2,0,0,1,152,67.5H140A2,2,0,0,1,138,65.5V65A2,2,0,0,1,140,63Z" />
     <path android:fillColor="@color/scene_car_shade"
         android:pathData="M196,45l12,-1v9l-10,1z" />
     <path android:fillColor="@color/scene_tyre"
