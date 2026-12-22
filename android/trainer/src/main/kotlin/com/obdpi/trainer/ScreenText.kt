@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import java.text.NumberFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,6 +71,28 @@ internal fun Context.scoreText(score: PracticeScore): ScoreText {
     }
 }
 
+/** What the attempt means for the next one, in a line. Null when the outcome says it all. */
+internal fun Context.coaching(result: PracticeResult): String? {
+    val score = result.score
+    val passed = result.outcome == PracticeOutcome.PASSED
+    val judged = passed || result.outcome == PracticeOutcome.TIMED_OUT
+    val margin = marginMs(result.exercise, result.outcome, result.measuredMs)
+    return when {
+        judged && score is AccelScore && score.scoredMs >= ACCEL_SCORED_MS ->
+            getString(R.string.coach_accel, score.bandPercent, getString(accelAdvice(score)))
+        // For reactions the measurement is the average of the cues answered in time.
+        passed && score is ReactionSeries && result.measuredMs != null -> getString(
+            R.string.coach_reaction, measuredSeconds(result.exercise, result.measuredMs),
+            travelMetres(shownMs(result.exercise, result.measuredMs)),
+        )
+        passed && score is BrakeHoldScore ->
+            if (score.releases == 0) getString(R.string.coach_hold_clean) else getString(R.string.coach_hold_released, score.releases)
+        result.outcome != PracticeOutcome.INTERRUPTED && margin != null && result.measuredMs != null ->
+            getString(R.string.coach_hold_short, measuredSeconds(result.exercise, result.measuredMs), fixedSeconds(margin))
+        else -> result.reason?.let { reasonText(it) }
+    }
+}
+
 /** The one figure that stands for an attempt in a list. */
 internal fun Context.headlineMeasurement(exercise: Exercise, measuredMs: Long?, score: PracticeScore?): String? =
     if (score is AccelScore) getString(R.string.accel_band_share, score.bandPercent)
@@ -124,4 +147,11 @@ internal fun Activity.clearAutomotiveBack() {
     val page = findViewById<View>(R.id.page_content) ?: return
     val clearance = resources.getDimensionPixelSize(R.dimen.automotive_back_clearance)
     page.setPaddingRelative(maxOf(page.paddingStart, clearance), page.paddingTop, page.paddingEnd, page.paddingBottom)
+}
+
+/** The same for the brake pedal, which otherwise stands right at that edge. */
+internal fun Activity.clearAutomotiveBack(pedal: BrakePedalView) {
+    if (!packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) return
+    (pedal.layoutParams as ViewGroup.MarginLayoutParams).marginStart =
+        resources.getDimensionPixelSize(R.dimen.automotive_back_width)
 }

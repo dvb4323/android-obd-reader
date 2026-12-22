@@ -1,5 +1,7 @@
 package com.obdpi.trainer
 
+import kotlin.math.roundToInt
+
 /**
  * A measurement at the two decimals shown to the learner. Samples arrive about every 33 ms, so more digits would
  * suggest precision the signal doesn't have. Rounds away from the target: 2,996 s held must not read as 3,00 s.
@@ -11,6 +13,17 @@ internal fun shownMs(exercise: Exercise, ms: Long): Long =
 internal fun marginMs(exercise: Exercise, outcome: PracticeOutcome, measuredMs: Long?): Long? {
     if (exercise != Exercise.BRAKE_HOLD || outcome == PracticeOutcome.PASSED || measuredMs == null) return null
     return (BRAKE_HOLD_MS - shownMs(exercise, measuredMs)).takeIf { it > 0 }
+}
+
+/** How far a car goes at 50 km/h in this time. */
+internal fun travelMetres(ms: Long): Int = (ms * 50 / 3600.0).roundToInt()
+
+/** Only names a direction when the average position was outside the band. Otherwise the foot was right but unsteady. */
+internal fun accelAdvice(score: AccelScore): Int = when {
+    score.meanPercent > ACCEL_TARGET_MAX -> R.string.coach_less_accel
+    score.meanPercent < ACCEL_TARGET_MIN -> R.string.coach_more_accel
+    score.exits == 0 -> R.string.accel_no_exits
+    else -> R.string.coach_steady_foot
 }
 
 /**

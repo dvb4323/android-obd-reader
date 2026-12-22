@@ -26,6 +26,7 @@ private const val TILE = 1600
 private const val PER_PERCENT = 16f
 private const val CAR_HALF = 130f
 private const val FRAME_EDGE = 6f
+private const val WHEELS_BOTTOM = 706f
 
 /** Speed of the road when no pedal decides it. */
 private const val CRUISE = 420f
@@ -33,6 +34,10 @@ private const val CRUISE = 420f
 /** Where the crossing first shows, and where the car stops in front of it. */
 private const val CROSSING_AHEAD = 1060f
 private const val CROSSING_NEAR = 900f
+
+/** What a small picture has to show, the car and what is ahead of it. */
+private const val CLOSE_UP_WIDTH = 480f
+private const val CLOSE_UP_HEIGHT = 280f
 
 /** Where the middle of the car is for a pedal position. */
 internal fun carX(percent: Double): Float =
@@ -45,6 +50,7 @@ internal val frameRight = carX(ACCEL_TARGET_MAX.toDouble()) + CAR_HALF + FRAME_E
 /**
  * The road the learner's car drives on. Holding the accelerator keeps it behind a truck, holding the brake lets
  * someone cross in front of it, and the reaction exercise has nothing on the road that could announce the cue.
+ * Without an exercise the road is empty and the car simply does what the pedals say.
  */
 class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     /** One strip of scenery, [parallax] times as fast as the road. Drawn once per size, then only moved. */
@@ -105,13 +111,32 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
     private var crossingX = CROSSING_AHEAD
     private var walked = 0f
 
-    internal var exercise = Exercise.ACCEL_HOLD
+    /** Setting it starts the scene from the beginning. */
+    internal var exercise: Exercise? = null
         set(value) {
             field = value
             x = if (value == Exercise.ACCEL_HOLD) carX(0.0) else CENTER
-            speed = if (value == Exercise.ACCEL_HOLD) 0f else CRUISE
+            speed = if (value == Exercise.ACCEL_HOLD || value == null) 0f else CRUISE
+            crossingX = CROSSING_AHEAD
+            walked = 0f
             invalidate()
         }
+
+    /** Fills a small view with the car and what is ahead of it, instead of the whole street. */
+    var closeUp = false
+
+    /** Off where text would run across it. */
+    var showsSun = true
+
+    /** Height in pixels to keep free below the car, for buttons that stand on the grass. */
+    var reservedBottom = 0
+    private var verge = 0f
+    private val bottom get() = BOTTOM + verge
+    private val middle get() = when {
+        !closeUp || exercise == Exercise.BRAKE_REACTION -> CENTER
+        exercise == Exercise.BRAKE_HOLD -> 735f
+        else -> 730f
+    }
 
     /** Pedal position in percent. */
     var accel = 0.0
@@ -127,15 +152,29 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
     var running = true
         set(value) { if (field != value) { field = value; lastFrame = 0L; invalidate() } }
 
+    /** Puts everything where the pedals say at once, for a picture that doesn't move. */
+    fun settle() {
+        place()
+        invalidate()
+    }
+
+    private fun place() {
+        if (exercise == Exercise.ACCEL_HOLD) x = carX(accel)
+        crossingX = CROSSING_NEAR
+        walked = held
+    }
+
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         if (width == 0 || height == 0) return
         // Upright screens have the pedals below the road, so it needs less room to the sides.
-        scale = min(width / if (width > height) 1280f else 860f, height / 600f)
+        scale = if (closeUp) min(width / CLOSE_UP_WIDTH, height / CLOSE_UP_HEIGHT)
+        else min(width / if (width > height) 1280f else 860f, height / 600f)
+        verge = max(0f, reservedBottom / scale - (BOTTOM - WHEELS_BOTTOM))
         sky.shader = LinearGradient(
-            0f, BOTTOM - height / scale, 0f, 600f,
+            0f, bottom - height / scale, 0f, 600f,
             context.getColor(R.color.scene_sky_top), context.getColor(R.color.scene_sky_bottom), Shader.TileMode.CLAMP,
         )
-        clouds.top = max(80f, BOTTOM - height / scale)
+        clouds.top = max(80f, bottom - height / scale)
         for (layer in listOf(clouds, hillsFar, hillsNear, city, roadside, grass)) {
             val bitmap = Bitmap.createBitmap(
                 ceil(TILE * scale).toInt(), ceil(layer.heightUnits * scale).toInt(), Bitmap.Config.ARGB_8888,
@@ -149,10 +188,10 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
         advance()
         canvas.translate(width / 2f, height.toFloat())
         canvas.scale(scale, scale)
-        canvas.translate(-CENTER, -BOTTOM)
-        val left = CENTER - width / 2f / scale
-        val right = CENTER + width / 2f / scale
-        val top = BOTTOM - height / scale
+        canvas.translate(-middle, -bottom)
+        val left = middle - width / 2f / scale
+        val right = middle + width / 2f / scale
+        val top = bottom - height / scale
 
         canvas.drawRect(left, top, right, 602f, sky)
         fill.color = colors.getValue(R.color.scene_star)
@@ -161,7 +200,7 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
             canvas.drawCircle(left + across, top + star * star * 0.37f % 1 * 300, 1f + star % 3 * 0.7f, fill)
         }
         fill.color = colors.getValue(R.color.scene_sun)
-        canvas.drawCircle(min(right - 190, CENTER + 440), top + 110, 42f, fill)
+        if (showsSun) canvas.drawCircle(min(right - 190, CENTER + 440), top + 110, 42f, fill)
         for (layer in listOf(clouds, hillsFar, hillsNear, city)) draw(canvas, layer, left, right)
 
         band(canvas, R.color.scene_kerb, left, 598f, right, 608f)
@@ -185,7 +224,7 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
         if (exercise == Exercise.BRAKE_HOLD) drawWalker(canvas)
         drawCar(canvas)
 
-        band(canvas, R.color.scene_grass, left, 744f, right, BOTTOM)
+        band(canvas, R.color.scene_grass, left, 744f, right, bottom)
         draw(canvas, grass, left, right)
         if (running && moves) postInvalidateOnAnimation()
     }
@@ -196,14 +235,12 @@ class RoadSceneView(context: Context, attrs: AttributeSet) : View(context, attrs
         if (!running) return
         if (!moves) {
             // Animations are off in the system settings: the position still informs, the rest stands still.
-            if (exercise == Exercise.ACCEL_HOLD) x = carX(accel)
-            crossingX = CROSSING_NEAR
-            walked = held
+            place()
             return
         }
         val wanted = when {
             braking -> 0f
-            exercise == Exercise.ACCEL_HOLD -> min(accel, 45.0).toFloat() * 22
+            exercise == Exercise.ACCEL_HOLD || exercise == null -> min(accel, 45.0).toFloat() * 22
             // The car rolls up to the crossing and waits there, so nobody is ever driven into.
             exercise == Exercise.BRAKE_HOLD -> if (crossingX > CROSSING_NEAR) min(CRUISE, (crossingX - CROSSING_NEAR) * 1.6f + 14) else 0f
             else -> CRUISE

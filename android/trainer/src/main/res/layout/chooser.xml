@@ -1,34 +1,35 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
-    <LinearLayout android:id="@+id/page_content"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin"
-        android:paddingVertical="@dimen/chooser_vertical_padding">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical" android:orientation="@integer/chooser_header_orientation">
-            <TextView style="@style/ScreenTitle" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/choose"
-                android:textSize="@dimen/chooser_heading_size" android:textStyle="bold"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end">
-                <Button android:id="@+id/learner" style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
-                    android:maxWidth="@dimen/learner_max_width" android:maxLines="1" android:ellipsize="end"
-                    android:drawableStart="@drawable/ic_person" android:drawablePadding="8dp"
-                    android:textColor="@color/accent" android:textAllCaps="false" android:textSize="17sp" android:text="@string/learner_guest"/>
-                <Button android:id="@+id/history" style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
-                    android:drawableStart="@drawable/ic_history" android:drawablePadding="8dp"
-                    android:textColor="@color/accent" android:textAllCaps="false" android:textSize="17sp" android:text="@string/history"/>
-                <Button android:id="@+id/settings" style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
-                    android:drawableStart="@drawable/ic_settings" android:drawablePadding="8dp"
-                    android:textColor="@color/accent" android:textAllCaps="false" android:textSize="17sp" android:text="@string/settings"/>
-            </LinearLayout>
-        </LinearLayout>
-        <TextView android:id="@+id/source" style="@style/BodyText"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/chooser_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+        <LinearLayout android:id="@+id/page_content"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:layout_marginBottom="@dimen/chooser_list_gap"/>
-        <LinearLayout android:id="@+id/exercises" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical"/>
-    </LinearLayout>
-</ScrollView>
+            android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="12dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/chooser_card_gap" android:gravity="center_vertical" android:orientation="@integer/chooser_header_orientation">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/RoadText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:accessibilityHeading="true" android:fontFamily="@font/be_vietnam_pro_extrabold"
+                        android:text="@string/choose" android:textSize="@dimen/chooser_heading_size" />
+                    <TextView android:id="@+id/source" style="@style/RoadText"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:gravity="start" android:textSize="16sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end">
+                    <Button android:id="@+id/learner" style="@style/ChooserButton"
+                        android:drawableStart="@drawable/ic_person" android:ellipsize="end" android:maxLines="1"
+                        android:maxWidth="@dimen/learner_max_width" android:text="@string/learner_guest" />
+                    <Button android:id="@+id/history" style="@style/ChooserButton"
+                        android:drawableStart="@drawable/ic_history" android:text="@string/history" />
+                    <ImageButton android:id="@+id/settings" style="@style/ChooserButton"
+                        android:layout_width="76dp" android:contentDescription="@string/settings"
+                        android:src="@drawable/ic_settings" android:tint="@color/ink" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/exercises" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="16dp"
+                android:baselineAligned="false" android:orientation="@integer/chooser_cards_orientation" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

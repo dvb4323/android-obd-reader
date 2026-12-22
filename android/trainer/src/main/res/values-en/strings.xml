@@ -11,17 +11,17 @@
 
     <!-- Exercises: names, one-line summaries, full instructions and goals -->
     <string name="brake_hold">Brake hold</string>
-    <string name="brake_hold_summary">Press the brake and keep it down.</string>
+    <string name="brake_hold_summary">Keep the car still for 3 seconds</string>
     <string name="brake_hold_help">Release the brake to get ready. When the screen tells you, press the brake and hold it. If you let go early, you start the hold again.</string>
     <string name="prep_goal_brake_hold">Goal · Hold for 3 seconds without letting go</string>
     <string name="brake_reaction">Brake reaction</string>
-    <string name="brake_reaction_summary">Brake as soon as the screen changes color.</string>
+    <string name="brake_reaction_summary">Brake as soon as you get the signal</string>
     <string name="brake_reaction_help">When the screen changes color, brake right away, then release and wait for the next one. It changes color 5 times without warning. If you brake too early more than 2 times, the exercise stops.</string>
-    <string name="prep_goal_brake_reaction">Goal · Brake within 1.5 seconds, at least 4 out of 5 times</string>
+    <string name="prep_goal_brake_reaction">Goal · Brake within 1.5 seconds, at least 4 of 5 times</string>
     <string name="accel_hold">Accelerator hold</string>
-    <string name="accel_hold_summary">Keep the accelerator steady at the target level.</string>
+    <string name="accel_hold_summary">Follow the truck at a steady pace</string>
     <string name="accel_hold_help">Press the accelerator to the target level within 5 seconds, then hold it steady for 10 seconds. If you drift off, correct it right away. You need at least 8 seconds at the target level.</string>
-    <string name="prep_goal_accel_hold" formatted="false">Goal · Hold the accelerator at 15–25% for at least 8 of 10 seconds</string>
+    <string name="prep_goal_accel_hold" formatted="false">Goal · Hold 15–25% for at least 8 of 10 seconds</string>
 
     <!-- Connection to the car -->
     <string name="source_description">Connection · %1$s</string>
@@ -76,23 +76,19 @@
 
     <!-- Preparation -->
     <string name="instructions">How to practice</string>
-    <string name="prep_title">Get ready</string>
-    <string name="prep_title_learner">Get ready · %1$s</string>
+    <string name="prep_change">Change</string>
     <string name="prep_back">Back to preparation</string>
     <string name="practice_start">Start</string>
     <string name="prep_ready">Ready</string>
-    <string name="prep_ready_detail">Tap Start to begin.</string>
     <string name="prep_waiting">Not ready yet</string>
+    <string name="prep_warm_up">Try both pedals. The car will follow.</string>
+    <string name="prep_left">Things left before you can start: %1$d</string>
     <string name="prep_connect_gateway">Open the OBD Gateway app to connect to the car.</string>
     <string name="prep_reconnecting">Lost connection to OBD Gateway.</string>
     <string name="prep_link_down">Lost connection to the car.</string>
     <string name="prep_profile_unconfirmed">Practice currently works in simulation only.</string>
     <string name="prep_interlock_blocked">It isn\'t safe to practice yet.</string>
     <string name="prep_settling">One moment…</string>
-    <string name="prep_pedal_wait">Pedal · No data yet</string>
-    <string name="prep_brake_pressed">Brake · Pressed</string>
-    <string name="prep_brake_released">Brake · Released</string>
-    <string name="prep_accel_position">Accelerator · %1$s%%</string>
     <string name="prep_brake_wait">Waiting for brake data from the car.</string>
     <string name="prep_accel_wait">Waiting for accelerator and engine speed data.</string>
     <string name="prep_release_brake">Release the brake to get ready.</string>
@@ -108,13 +104,12 @@
     <string name="prep_park_off">Pull the parking brake.</string>
 
     <!-- Preparation checklist -->
-    <string name="check_source">Receiving data from the car</string>
-    <string name="check_engine">Engine is running</string>
-    <string name="check_still">Car is standing still</string>
-    <string name="check_gear">Gear is in N</string>
-    <string name="check_park">Parking brake is on</string>
-    <string name="check_brake">Brake is released</string>
-    <string name="check_accel" formatted="false">Accelerator is below 15%</string>
+    <string name="check_engine">Engine on</string>
+    <string name="check_still">Stand still</string>
+    <string name="check_gear">Gear N</string>
+    <string name="check_park">Parking brake</string>
+    <string name="check_brake">Release the brake</string>
+    <string name="check_accel">Release the accelerator</string>
     <string name="check_met">%1$s, done</string>
     <string name="check_not_met">%1$s, not done</string>
     <string name="check_unknown">%1$s, no data yet</string>
@@ -158,7 +153,6 @@
     <string name="practice_sample_gap">Lost data from the car for a moment.</string>
 
     <!-- Result -->
-    <string name="result_title">Result · %1$s</string>
     <string name="practice_passed">Passed</string>
     <string name="practice_failed">Not passed</string>
     <string name="practice_ended">You ended the exercise</string>
@@ -166,12 +160,10 @@
     <string name="practice_interrupted_detail">Go back to preparation to try again.</string>
     <string name="practice_timed_out">Time ran out.</string>
     <string name="result_source_changed">The connected device changed.</string>
-    <string name="result_source">Simulation mode</string>
     <string name="result_retry">Try again</string>
-    <string name="result_goal">Goal</string>
+    <string name="result_details">Details</string>
     <string name="result_seconds">%1$s s</string>
     <string name="result_no_measurement">No result</string>
-    <string name="result_short">%1$s s short</string>
     <string name="result_saving">Saving…</string>
     <string name="result_save_failed">Not saved</string>
     <string name="result_save_retry">Save again</string>
@@ -181,11 +173,15 @@
     <string name="result_min_hold">At least %1$s s</string>
     <string name="hold_releases">Let go early</string>
     <string name="times">%1$d×</string>
+    <string name="coach_hold_clean">You held for 3 seconds without letting go.</string>
+    <string name="coach_hold_released">You held for 3 seconds, but let go early %1$d×.</string>
+    <string name="coach_hold_short">Longest hold %1$s, %2$s s short.</string>
     <string name="record_clean_holds">Holds without letting go: %1$d</string>
 
     <!-- Result: brake reaction -->
     <string name="result_reaction_time">Reaction time</string>
     <string name="result_reaction_limit">Within %1$s s</string>
+    <string name="coach_reaction">Average %1$s. At 50 km/h, that is %2$d m further.</string>
     <string name="series_goal">Brake within %3$s s, at least %1$d of %2$d times</string>
     <string name="series_in_time">In time %1$d/%2$d</string>
     <string name="series_times">Each time (seconds): %1$s</string>
@@ -195,15 +191,18 @@
     <string name="series_spread">Difference between tries</string>
     <string name="series_spread_value">±%1$s s</string>
     <string name="result_too_few">You need to brake in time at least %1$d of %2$d times.</string>
-    <string name="result_false_starts">You braked too early more than %1$d times.</string>
+    <string name="result_false_starts">You braked too early more than %1$d times. Wait for the screen to change color.</string>
     <string name="record_best_average">Best average reaction %1$s</string>
 
     <!-- Result: accelerator hold -->
     <string name="result_accel_goal">%1$d–%2$d%% for %3$s s</string>
+    <string name="coach_accel">On target %1$d%% of the time. %2$s</string>
+    <string name="coach_less_accel">Press a little less next time.</string>
+    <string name="coach_more_accel">Press a little more next time.</string>
+    <string name="coach_steady_foot">Keep your foot steadier next time.</string>
     <string name="accel_goal">%1$d–%2$d%%, at least %3$d%% of %4$s s</string>
     <string name="accel_in_band">On target</string>
     <string name="accel_band_share">On target %1$d%% of the time</string>
-    <string name="accel_min_band">At least %1$d%% of the time</string>
     <string name="accel_error">Distance from target</string>
     <string name="accel_spread">Pedal steadiness</string>
     <string name="accel_average">Average accelerator %1$s%%</string>
@@ -233,7 +232,7 @@
     <string name="history_ended">Ended early</string>
     <string name="history_interrupted">Interrupted</string>
     <string name="history_detail">Attempt details</string>
-    <string name="history_back">Back to history</string>
+    <string name="history_back">Back</string>
     <string name="history_measurement">Result</string>
     <string name="history_saved_goal">Goal</string>
     <string name="history_missing_goal">No goal</string>

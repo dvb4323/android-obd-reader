@@ -1,16 +1,18 @@
 <resources>
-    <bool name="chooser_shallow_landscape">true</bool>
     <dimen name="chooser_heading_size">32sp</dimen>
-    <dimen name="chooser_vertical_padding">12dp</dimen>
-    <dimen name="chooser_list_gap">10dp</dimen>
-    <dimen name="chooser_row_gap">8dp</dimen>
-    <dimen name="chooser_row_min_height">76dp</dimen>
-    <dimen name="chooser_row_vertical_padding">8dp</dimen>
-    <dimen name="chooser_pedal_size">44dp</dimen>
     <dimen name="chooser_exercise_size">26sp</dimen>
-    <dimen name="chooser_summary_size">17sp</dimen>
-    <dimen name="chooser_signal_size">19sp</dimen>
+    <dimen name="chooser_summary_size">18sp</dimen>
     <dimen name="road_cue_size">44sp</dimen>
     <dimen name="road_detail_size">22sp</dimen>
     <integer name="chooser_header_orientation">0</integer>
+    <dimen name="chooser_card_gap">8dp</dimen>
+    <dimen name="prep_tile_width">112dp</dimen>
+    <dimen name="prep_tile_icon">40dp</dimen>
+    <dimen name="prep_tile_text">15sp</dimen>
+    <dimen name="result_outcome_size">56sp</dimen>
+    <dimen name="result_advice_size">26sp</dimen>
+    <dimen name="result_marks_height">80dp</dimen>
+    <dimen name="result_timeline_width">560dp</dimen>
+    <dimen name="result_retry_width">200dp</dimen>
+    <dimen name="heading_top">12dp</dimen>
 </resources>

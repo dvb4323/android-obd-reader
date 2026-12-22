@@ -1,0 +1,7 @@
+<resources>
+    <integer name="chooser_cards_orientation">0</integer>
+    <dimen name="chooser_card_gap">4dp</dimen>
+    <item type="dimen" name="prep_buttons_over_road">@dimen/buttons_over_road</item>
+    <bool name="prep_shows_hint">false</bool>
+    <dimen name="heading_top">12dp</dimen>
+</resources>

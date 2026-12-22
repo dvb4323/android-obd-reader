@@ -5,7 +5,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val PANEL_WIDTH = 196f
 private const val PANEL_HEIGHT = 404f
@@ -69,6 +72,19 @@ class BrakePedalView(context: Context, attrs: AttributeSet) : PedalView(context,
     var isDown = false
         set(value) { if (field != value) { field = value; invalidate() } }
 
+    /** The latest reading. Without one the pedal stays where it last was, and says so. */
+    fun show(braking: Boolean?) {
+        alpha = if (braking == null) 0.5f else 1f
+        if (braking != null) isDown = braking
+        state = context.getString(
+            when (braking) {
+                null -> R.string.pedal_no_data
+                true -> R.string.pedal_pressed
+                false -> R.string.pedal_released
+            },
+        )
+    }
+
     override fun drawPedal(canvas: Canvas) {
         box(canvas, R.color.scene_metal, 84f, 0f, 112f, 170f, 0f)
         canvas.save()
@@ -89,6 +105,21 @@ class AcceleratorPedalView(context: Context, attrs: AttributeSet) : PedalView(co
     /** Marks the 15–25% band and ends the gauge at 40%, so the band is large enough to aim for. */
     var showsBand = false
         set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** The latest reading. Without one the pedal stays where it last was, and says so. */
+    fun show(percent: Double?) {
+        alpha = if (percent == null) 0.5f else 1f
+        if (percent != null) position = percent
+        state = if (percent == null) context.getString(R.string.pedal_no_data)
+        else context.getString(R.string.practice_accel_value, shownPercent(percent))
+    }
+
+    /** Whole percents that never round a pedal outside the band onto its limit. */
+    private fun shownPercent(accel: Double): Int = when {
+        accel < ACCEL_TARGET_MIN -> floor(accel).toInt()
+        accel > ACCEL_TARGET_MAX -> ceil(accel).toInt()
+        else -> accel.roundToInt()
+    }
 
     override fun drawPedal(canvas: Canvas) {
         val gaugeMax = if (showsBand) 40.0 else 100.0

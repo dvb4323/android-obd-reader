@@ -17,6 +17,7 @@ class ResultActivity : TrainerActivity() {
     private lateinit var result: PracticeResult
     private lateinit var retry: View
     private lateinit var choose: View
+    private lateinit var details: View
     private lateinit var saveRetry: View
     private lateinit var saveMessage: TextView
     private var saving = false
@@ -33,11 +34,15 @@ class ResultActivity : TrainerActivity() {
         setContentView(R.layout.result)
         retry = findViewById(R.id.result_retry)
         choose = findViewById(R.id.result_choose)
+        details = findViewById(R.id.result_details)
         saveRetry = findViewById(R.id.result_save_retry)
         saveMessage = findViewById(R.id.result_save_message)
 
-        val title = findViewById<TextView>(R.id.result_title)
-        title.text = getString(R.string.result_title, getString(attempt.exercise.title))
+        findViewById<TextView>(R.id.result_title).setText(attempt.exercise.title)
+        scope.launch {
+            findViewById<TextView>(R.id.result_meta).text =
+                currentLearnerName() + getString(R.string.separator) + getString(R.string.source_sim)
+        }
         val outcome = findViewById<TextView>(R.id.result_outcome)
         outcome.setText(when (attempt.outcome) {
             PracticeOutcome.PASSED -> R.string.practice_passed
@@ -48,35 +53,16 @@ class ResultActivity : TrainerActivity() {
         outcome.setTextColor(getColor(when (attempt.outcome) {
             PracticeOutcome.PASSED -> R.color.accent
             PracticeOutcome.ENDED -> R.color.ink
-            else -> R.color.warm
+            PracticeOutcome.INTERRUPTED -> R.color.warm
+            else -> R.color.scene_stop
         }))
 
-        val measurement = attempt.measuredMs
-        findViewById<TextView>(R.id.result_measurement).text = if (measurement == null) {
-            getString(R.string.result_no_measurement)
-        } else measuredSeconds(attempt.exercise, measurement)
-        findViewById<TextView>(R.id.result_measurement_label).setText(when (attempt.exercise) {
-            Exercise.BRAKE_HOLD -> R.string.result_longest_hold
-            Exercise.BRAKE_REACTION -> R.string.series_average
-            Exercise.ACCEL_HOLD -> R.string.accel_in_band
-        })
-        findViewById<TextView>(R.id.result_goal).text = when (attempt.exercise) {
-            Exercise.BRAKE_HOLD -> getString(R.string.result_min_hold, plainSeconds(BRAKE_HOLD_MS))
-            Exercise.BRAKE_REACTION -> getString(R.string.result_reaction_limit, plainSeconds(BRAKE_REACTION_MS))
-            Exercise.ACCEL_HOLD -> getString(R.string.accel_min_band, ACCEL_PASS_PERCENT)
+        val advice = coaching(attempt)
+        findViewById<TextView>(R.id.result_advice).apply {
+            text = advice
+            visibility = if (advice == null) View.GONE else View.VISIBLE
         }
-
-        marginMs(attempt.exercise, attempt.outcome, measurement)?.let { margin ->
-            findViewById<TextView>(R.id.result_margin).apply {
-                text = getString(R.string.result_short, fixedSeconds(margin))
-                visibility = View.VISIBLE
-            }
-        }
-        attempt.score?.let(::showScore)
-
-        val reason = findViewById<TextView>(R.id.result_reason)
-        reason.visibility = if (attempt.reason == null) View.GONE else View.VISIBLE
-        reason.text = attempt.reason?.let { reasonText(it) }.orEmpty()
+        showPicture(attempt)
 
         retry.setOnClickListener {
             startActivity(Intent(this, PreparationActivity::class.java)
@@ -89,32 +75,38 @@ class ResultActivity : TrainerActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         }
+        // Reads the saved attempt, so it opens only once there is one.
+        details.setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java).putExtra(HistoryActivity.ATTEMPT_ID, attempt.attemptId))
+        }
         saveRetry.setOnClickListener { saveAttempt() }
         saved = savedInstanceState?.getBoolean(SAVED) == true
-        if (saved) showRecord() else saveAttempt()
+        if (saved) details.isEnabled = true else saveAttempt()
     }
 
-    private fun showScore(score: PracticeScore) {
-        val text = scoreText(score)
-        val columns = listOf(
-            R.id.result_measurement_label to R.id.result_measurement,
-            R.id.result_goal_label to R.id.result_goal,
-            R.id.result_third_label to R.id.result_third,
-        )
-        text.columns.zip(columns).forEach { (column, views) ->
-            if (column == null) return@forEach
-            findViewById<TextView>(views.first).setText(column.first)
-            findViewById<TextView>(views.second).text = column.second
+    /** One picture of the attempt. The figures behind it are in the details. */
+    private fun showPicture(attempt: PracticeResult) {
+        val scene = findViewById<RoadSceneView>(R.id.result_scene)
+        scene.showsSun = false
+        scene.reservedBottom = resources.getDimensionPixelSize(R.dimen.buttons_over_road)
+        // The car drives on after a pass and waits otherwise.
+        scene.accel = if (attempt.outcome == PracticeOutcome.PASSED) 18.0 else 0.0
+
+        val stones = when (attempt.exercise) {
+            Exercise.BRAKE_HOLD -> milestones(attempt.measuredMs ?: 0)
+            Exercise.BRAKE_REACTION -> milestones(attempt.score as? ReactionSeries ?: ReactionSeries())
+            Exercise.ACCEL_HOLD -> emptyList()
         }
-        findViewById<View>(R.id.result_third_divider).visibility = View.VISIBLE
-        findViewById<View>(R.id.result_third_column).visibility = View.VISIBLE
-        text.summary?.let { findViewById<TextView>(R.id.result_margin).show(it) }
-        text.detail?.let { findViewById<TextView>(R.id.result_detail).show(it) }
-    }
-
-    private fun TextView.show(value: String) {
-        text = value
-        visibility = View.VISIBLE
+        findViewById<MilestonesView>(R.id.result_marks).apply {
+            this.stones = stones
+            contentDescription = (attempt.score as? ReactionSeries)?.let { seriesProgress(it) }
+            visibility = if (stones.isEmpty()) View.GONE else View.VISIBLE
+        }
+        val pattern = (attempt.score as? AccelScore)?.pattern.orEmpty()
+        findViewById<BandTimelineView>(R.id.result_timeline).apply {
+            this.pattern = pattern
+            visibility = if (pattern.isEmpty()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun saveAttempt() {
@@ -141,24 +133,7 @@ class ResultActivity : TrainerActivity() {
             saveMessage.visibility = if (saved) View.GONE else View.VISIBLE
             saveMessage.setText(R.string.result_save_failed)
             saveRetry.visibility = if (saved) View.GONE else View.VISIBLE
-            if (saved) showRecord()
-        }
-    }
-
-    private fun showRecord() {
-        scope.launch {
-            val record = withContext(Dispatchers.IO) {
-                try {
-                    AttemptStore(applicationContext).use { practiceRecord(result.exercise, it.list(result.learnerId)) }
-                } catch (error: SQLiteException) {
-                    Log.w("TrainerResult", "Could not read earlier attempts", error)
-                    null
-                }
-            } ?: return@launch
-            findViewById<TextView>(R.id.result_record).apply {
-                text = recordText(result.exercise, record)
-                visibility = View.VISIBLE
-            }
+            details.isEnabled = saved
         }
     }
 

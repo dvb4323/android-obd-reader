@@ -6,10 +6,8 @@ import com.obdpi.client.VehicleSnapshot
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreparationStatusTest {
@@ -34,10 +32,10 @@ class PreparationStatusTest {
         val exercise = Exercise.BRAKE_REACTION
         val ready = preparationStatus(exercise, CONNECTED, null, snapshot())
         assertNull(ready.blocker)
-        assertEquals(R.string.prep_brake_released, ready.pedal)
+        assertEquals(false, ready.brake)
 
         val pressed = preparationStatus(exercise, CONNECTED, null, snapshot(brake = true))
-        assertEquals(R.string.prep_brake_pressed, pressed.pedal)
+        assertEquals(true, pressed.brake)
         assertEquals(R.string.prep_release_brake, pressed.blocker)
         assertEquals(R.string.prep_gear_neutral,
             preparationStatus(exercise, CONNECTED, null, snapshot(passInterlock = false)).blocker)
@@ -55,49 +53,31 @@ class PreparationStatusTest {
         assertEquals(R.string.prep_high_rpm,
             preparationStatus(exercise, CONNECTED, null, snapshot(rpm = 2501)).blocker)
         assertNull(preparationStatus(exercise, CONNECTED, null, snapshot(accel = 14.0, rpm = 2500)).blocker)
-        val belowLimit = preparationStatus(exercise, CONNECTED, null, snapshot(accel = 14.99))
-        assertNull(belowLimit.blocker)
-        assertEquals(14.9, belowLimit.pedalPercent!!, 0.001)
+        assertNull(preparationStatus(exercise, CONNECTED, null, snapshot(accel = 14.99)).blocker)
         assertEquals(R.string.prep_profile_unconfirmed,
             preparationStatus(exercise, CONNECTED, null, snapshot(source = "elm")).blocker)
     }
 
-    @Test fun simulatorGoalSurvivesConnectionGapsAndClearsWhenSourceChanges() {
+    @Test fun pedalsHaveNoReadingWithoutTrustedData() {
         val exercise = Exercise.ACCEL_HOLD
-        assertFalse(preparationStatus(exercise, DISCONNECTED, null, null).showSimulatorGoal)
-
-        val simulator = preparationStatus(exercise, CONNECTED, null, snapshot(accel = 8.0))
-        assertTrue(simulator.showSimulatorGoal)
-        assertNull(simulator.blocker)
-
-        val disconnected = preparationStatus(
-            exercise, DISCONNECTED, null, null,
-            hasReceivedData = true, previousSimulatorGoal = simulator.showSimulatorGoal,
-        )
-        val awaitingSample = preparationStatus(
-            exercise, CONNECTED, null, null,
-            hasReceivedData = true, previousSimulatorGoal = disconnected.showSimulatorGoal,
-        )
-        for (status in listOf(disconnected, awaitingSample)) {
-            assertTrue(status.showSimulatorGoal)
+        val live = preparationStatus(exercise, CONNECTED, null, snapshot(accel = 8.0, brake = true))
+        assertEquals(8.0, live.accel!!, 0.001)
+        assertEquals(true, live.brake)
+        for (status in listOf(
+            preparationStatus(exercise, DISCONNECTED, null, null, hasReceivedData = true),
+            preparationStatus(exercise, CONNECTED, null, null, hasReceivedData = true),
+        )) {
             assertNotNull(status.blocker)
-            assertEquals(R.string.prep_pedal_wait, status.pedal)
-            assertNull(status.pedalPercent)
+            assertNull(status.accel)
+            assertNull(status.brake)
         }
+    }
 
-        val recovered = preparationStatus(
-            exercise, CONNECTED, null, snapshot(accel = 4.0),
-            hasReceivedData = true, previousSimulatorGoal = awaitingSample.showSimulatorGoal,
-        )
-        assertTrue(recovered.showSimulatorGoal)
-        assertNull(recovered.blocker)
-        assertEquals(4.0, recovered.pedalPercent!!, 0.001)
-
-        val adapter = preparationStatus(
-            exercise, CONNECTED, null, snapshot(source = "elm"),
-            hasReceivedData = true, previousSimulatorGoal = awaitingSample.showSimulatorGoal,
-        )
-        assertFalse(adapter.showSimulatorGoal)
-        assertEquals(R.string.prep_profile_unconfirmed, adapter.blocker)
+    @Test fun headlineNamesAnActionOnlyWhenTheLearnerCanTakeOne() {
+        assertEquals(R.string.check_brake, blockerAction(R.string.prep_release_brake))
+        assertEquals(R.string.check_accel, blockerAction(R.string.prep_high_rpm))
+        assertEquals(R.string.prep_park_off, blockerAction(R.string.prep_park_off))
+        assertNull(blockerAction(R.string.prep_reconnecting))
+        assertNull(blockerAction(R.string.prep_gear_unknown))
     }
 }

@@ -329,10 +329,10 @@ class HistoryActivity : TrainerActivity() {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val ATTEMPT_ID = "attemptId"
-        const val LIST_POSITION = "historyListPosition"
-        const val LIST_OFFSET = "historyListOffset"
-        const val FILTER = "historyFilter"
+        private const val LIST_POSITION = "historyListPosition"
+        private const val LIST_OFFSET = "historyListOffset"
+        private const val FILTER = "historyFilter"
     }
 }

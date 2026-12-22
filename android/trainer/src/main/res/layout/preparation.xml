@@ -1,39 +1,21 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:keepScreenOn="true">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/page_margin">
-
-        <include layout="@layout/preparation_header" />
-
-        <include
-            layout="@layout/preparation_exercise"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" />
-
-        <include
-            layout="@layout/preparation_help"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp" />
-
-        <include
-            layout="@layout/preparation_readiness"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
-
-        <include
-            layout="@layout/practice_start"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/ground" android:gravity="center_horizontal" android:keepScreenOn="true" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <com.obdpi.trainer.RoadSceneView android:id="@+id/prep_scene"
+            android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <include layout="@layout/preparation_header" />
+            <include layout="@layout/preparation_text" />
+        </LinearLayout>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="220dp"
+        android:gravity="center" android:padding="12dp">
+        <com.obdpi.trainer.BrakePedalView android:id="@+id/prep_brake"
+            android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginEnd="24dp" />
+        <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/prep_accel"
+            android:layout_width="wrap_content" android:layout_height="match_parent" />
     </LinearLayout>
-</ScrollView>
+    <include layout="@layout/preparation_buttons"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />
+</LinearLayout>

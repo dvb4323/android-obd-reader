@@ -1,0 +1,21 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:keepScreenOn="true">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/prep_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <com.obdpi.trainer.BrakePedalView android:id="@+id/prep_brake"
+        android:layout_width="wrap_content" android:layout_height="match_parent"
+        android:layout_gravity="bottom|start" android:layout_marginStart="16dp"
+        android:layout_marginTop="100dp" android:layout_marginBottom="12dp" />
+    <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/prep_accel"
+        android:layout_width="wrap_content" android:layout_height="match_parent"
+        android:layout_gravity="bottom|end" android:layout_marginEnd="16dp"
+        android:layout_marginTop="100dp" android:layout_marginBottom="12dp" />
+    <include layout="@layout/preparation_header" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="170dp" android:layout_marginTop="@dimen/heading_top">
+        <include layout="@layout/preparation_text" />
+    </FrameLayout>
+    <include layout="@layout/preparation_buttons"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="8dp" />
+</FrameLayout>

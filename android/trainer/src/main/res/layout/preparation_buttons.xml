@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content">
+    <Button android:id="@+id/prep_instructions" style="@style/RoadButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp" android:text="@string/instructions" />
+    <Button android:id="@+id/prep_start" style="@style/RoadMainButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:enabled="false" android:minWidth="200dp" android:text="@string/practice_start" />
+</LinearLayout>

@@ -15,7 +15,7 @@
     <com.obdpi.trainer.BandTimelineView android:id="@+id/practice_timeline"
         android:layout_width="380dp" android:layout_height="24dp"
         android:layout_marginTop="8dp" android:importantForAccessibility="no" />
-    <com.obdpi.trainer.ReactionMarksView android:id="@+id/practice_marks"
+    <com.obdpi.trainer.MilestonesView android:id="@+id/practice_marks"
         android:layout_width="wrap_content" android:layout_height="@dimen/road_marks_height"
         android:layout_marginTop="8dp" />
     <ImageView android:id="@+id/practice_pause_icon"

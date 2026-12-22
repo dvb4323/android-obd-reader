@@ -5,45 +5,43 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/** Names the next thing to do before practice can start. Until then both pedals drive the car as a warm-up. */
 class PreparationActivity : TrainerActivity() {
     private val scope = MainScope()
     private lateinit var exercise: Exercise
-    private lateinit var source: TextView
-    private lateinit var goal: TextView
-    private lateinit var pedal: TextView
-    private lateinit var readiness: TextView
-    private lateinit var reason: TextView
+    private lateinit var meta: TextView
+    private lateinit var cue: TextView
+    private lateinit var detail: TextView
     private lateinit var startPractice: View
-    private var checkList: LinearLayout? = null
+    private lateinit var checkList: LinearLayout
+    private lateinit var scene: RoadSceneView
+    private lateinit var brakePedal: BrakePedalView
+    private lateinit var accelPedal: AcceleratorPedalView
 
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
+    private var samples: Job? = null
+    private var learnerName = ""
     private var displayed: PreparationStatus? = null
     private var displayedChecks: List<PreparationCheck>? = null
     private var hasReceivedData = false
-    private val pedalFormat by lazy { decimals(0, 1) }
 
     // Recheck even when the stream falls silent so a stale sample can't leave the screen ready.
     private val refresh = object : Runnable {
         override fun run() {
-            val gateway = client ?: return
-            val sample = gateway.latest()
-            if (sample != null) hasReceivedData = true
-            val status = preparationStatus(
-                exercise, gateway.connection.value, gateway.hello.value, sample,
-                hasReceivedData = hasReceivedData,
-                previousSimulatorGoal = displayed?.showSimulatorGoal == true,
-            )
-            if (status != displayed) render(status)
-            renderChecks(preparationChecks(exercise, status, sample))
+            update()
             handler.postDelayed(this, 200)
         }
     }
@@ -57,12 +55,17 @@ class PreparationActivity : TrainerActivity() {
         }
         exercise = selected
         setContentView(R.layout.preparation)
-        source = findViewById(R.id.prep_source)
-        goal = findViewById(R.id.prep_goal)
-        goal.setText(exercise.simulatorGoal)
-        pedal = findViewById(R.id.prep_pedal)
-        readiness = findViewById(R.id.prep_readiness)
-        reason = findViewById(R.id.prep_reason)
+        meta = findViewById(R.id.prep_meta)
+        cue = findViewById(R.id.prep_cue)
+        detail = findViewById(R.id.prep_detail)
+        checkList = findViewById(R.id.prep_checks)
+        scene = findViewById(R.id.prep_scene)
+        scene.showsSun = false
+        scene.reservedBottom = resources.getDimensionPixelSize(R.dimen.prep_buttons_over_road)
+        brakePedal = findViewById(R.id.prep_brake)
+        clearAutomotiveBack(brakePedal)
+        accelPedal = findViewById(R.id.prep_accel)
+        accelPedal.showsBand = exercise == Exercise.ACCEL_HOLD
         startPractice = findViewById(R.id.prep_start)
         startPractice.setOnClickListener {
             val gateway = client ?: return@setOnClickListener
@@ -74,44 +77,42 @@ class PreparationActivity : TrainerActivity() {
             }
         }
         findViewById<TextView>(R.id.prep_title).setText(exercise.title)
-        findViewById<TextView>(R.id.prep_summary)?.setText(exercise.summary)
         findViewById<View>(R.id.prep_back).setOnClickListener { finish() }
-        scope.launch {
-            findViewById<TextView>(R.id.prep_heading).text = getString(R.string.prep_title_learner, currentLearnerName())
-        }
-        // Tall landscape screens show the instructions and every condition in place.
-        checkList = findViewById(R.id.prep_checks)
-        findViewById<TextView>(R.id.prep_help)?.setText(exercise.instructions)
-        clearAutomotiveBack()
-        findViewById<View>(R.id.prep_instructions)?.setOnClickListener {
+        findViewById<View>(R.id.prep_instructions).setOnClickListener {
             startActivity(Intent(this, ExerciseInfoActivity::class.java)
                 .putExtra(ExerciseInfoActivity.EXTRA_EXERCISE, exercise.name))
         }
+        scope.launch {
+            learnerName = currentLearnerName()
+            displayed?.let(::renderSource)
+        }
         hasReceivedData = savedInstanceState?.getBoolean(HAS_RECEIVED_DATA) == true
         val initial = preparationStatus(
-            exercise, ConnectionState.DISCONNECTED, null, null,
-            hasReceivedData = hasReceivedData,
-            previousSimulatorGoal = savedInstanceState?.getBoolean(SHOW_SIMULATOR_GOAL) == true,
+            exercise, ConnectionState.DISCONNECTED, null, null, hasReceivedData = hasReceivedData,
         )
-        render(initial)
-        renderChecks(preparationChecks(exercise, initial, null))
+        render(initial, preparationChecks(exercise, initial, null))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(HAS_RECEIVED_DATA, hasReceivedData)
-        outState.putBoolean(SHOW_SIMULATOR_GOAL, displayed?.showSimulatorGoal == true)
     }
 
     override fun onStart() {
         super.onStart()
         if (!::exercise.isInitialized) return
-        client = GatewayEndpoint.connect()
+        displayed = null
+        val gateway = GatewayEndpoint.connect()
+        client = gateway
+        // The pedals follow every reading, not just the regular check.
+        samples = CoroutineScope(Dispatchers.Main.immediate).launch { gateway.statePackets.collect { update() } }
         refresh.run()
     }
 
     override fun onStop() {
         handler.removeCallbacks(refresh)
+        samples?.cancel()
+        samples = null
         client?.close()
         client = null
         super.onStop()
@@ -122,49 +123,84 @@ class PreparationActivity : TrainerActivity() {
         super.onDestroy()
     }
 
-    private fun render(status: PreparationStatus) {
+    private fun update() {
+        val gateway = client ?: return
+        val sample = gateway.latest()
+        if (sample != null) hasReceivedData = true
+        val status = preparationStatus(
+            exercise, gateway.connection.value, gateway.hello.value, sample, hasReceivedData = hasReceivedData,
+        )
+        render(status, preparationChecks(exercise, status, sample))
+    }
+
+    private fun render(status: PreparationStatus, checks: List<PreparationCheck>) {
         val previous = displayed
         displayed = status
-        if (previous?.source != status.source || previous.linkDown != status.linkDown) {
-            val sourceName = getString(status.source)
-            val detail = if (status.linkDown) getString(R.string.source_down, sourceName) else sourceName
-            source.text = getString(R.string.source_description, detail)
+        if (previous?.source != status.source || previous.linkDown != status.linkDown) renderSource(status)
+        if (previous == null || previous.blocker != status.blocker || checks != displayedChecks) {
+            renderNextStep(status, checks.count { it.state == CheckState.NOT_MET })
         }
-        if (previous?.showSimulatorGoal != status.showSimulatorGoal) {
-            goal.visibility = if (status.showSimulatorGoal) View.VISIBLE else View.GONE
-        }
-        if (previous?.pedal != status.pedal || previous.pedalPercent != status.pedalPercent) {
-            val percent = status.pedalPercent
-            pedal.text = if (percent != null) {
-                getString(status.pedal, pedalFormat.format(percent))
-            } else getString(status.pedal)
-        }
-        if (previous == null || previous.blocker != status.blocker) {
-            val ready = status.blocker == null
-            readiness.setText(if (ready) R.string.prep_ready else R.string.prep_waiting)
-            readiness.setTextColor(getColor(if (ready) R.color.accent else R.color.warm))
-            reason.setText(status.blocker ?: R.string.prep_ready_detail)
-        }
+        if (checks != displayedChecks) renderChecks(checks)
         startPractice.isEnabled = status.blocker == null
+
+        brakePedal.show(status.brake)
+        accelPedal.show(status.accel)
+        scene.running = status.brake != null || status.accel != null
+        status.brake?.let { scene.braking = it }
+        status.accel?.let { scene.accel = it }
+    }
+
+    private fun renderSource(status: PreparationStatus) {
+        val source = getString(status.source)
+        meta.text = listOf(learnerName, if (status.linkDown) getString(R.string.source_down, source) else source)
+            .filter { it.isNotEmpty() }.joinToString(getString(R.string.separator))
+    }
+
+    private fun renderNextStep(status: PreparationStatus, left: Int) {
+        val blocker = status.blocker
+        val action = blocker?.let(::blockerAction)
+        // Pressing a pedal here is trying it out, not a mistake.
+        val warmUp = blocker == null || action == R.string.check_brake || action == R.string.check_accel
+        cue.text = getString(when {
+            blocker == null -> R.string.prep_ready
+            blocker == R.string.prep_settling -> blocker
+            else -> action ?: R.string.prep_waiting
+        }).removeSuffix(".")
+        cue.setTextColor(getColor(if (blocker == null) R.color.accent else if (warmUp) R.color.ink else R.color.warm))
+        detail.text = when {
+            warmUp -> {
+                // The goal's limits belong to the simulator. Short screens have room for one line only.
+                val goal = if (status.source == R.string.source_sim) getString(exercise.simulatorGoal) else null
+                val hint = if (goal == null || resources.getBoolean(R.bool.prep_shows_hint)) getString(R.string.prep_warm_up) else null
+                listOfNotNull(goal, hint).joinToString("\n")
+            }
+            action != null -> getString(R.string.prep_left, left)
+            blocker == R.string.prep_settling -> null
+            else -> getString(blocker!!)
+        }
     }
 
     private fun renderChecks(checks: List<PreparationCheck>) {
-        val list = checkList ?: return
-        if (checks == displayedChecks) return
         displayedChecks = checks
-        while (list.childCount > checks.size) list.removeViewAt(list.childCount - 1)
-        while (list.childCount < checks.size) layoutInflater.inflate(R.layout.preparation_check, list)
+        while (checkList.childCount > checks.size) checkList.removeViewAt(checkList.childCount - 1)
+        while (checkList.childCount < checks.size) layoutInflater.inflate(R.layout.preparation_tile, checkList)
         checks.forEachIndexed { index, check ->
-            val (icon, color, description) = when (check.state) {
+            val (mark, color, description) = when (check.state) {
                 CheckState.MET -> Triple(R.drawable.ic_check_met, R.color.ink, R.string.check_met)
                 CheckState.NOT_MET -> Triple(R.drawable.ic_check_not_met, R.color.warm, R.string.check_not_met)
                 CheckState.UNKNOWN -> Triple(R.drawable.ic_check_unknown, R.color.muted, R.string.check_unknown)
             }
-            (list.getChildAt(index) as TextView).apply {
+            val tile = checkList.getChildAt(index)
+            tile.contentDescription = getString(description, getString(check.label))
+            tile.setBackgroundResource(if (check.state == CheckState.NOT_MET) R.drawable.tile_to_do else R.drawable.tile)
+            tile.findViewById<ImageView>(R.id.tile_mark).setImageResource(mark)
+            tile.findViewById<ImageView>(R.id.tile_icon).apply {
+                setImageResource(check.icon)
+                setColorFilter(getColor(color))
+            }
+            tile.findViewById<TextView>(R.id.tile_label).apply {
                 setText(check.label)
                 setTextColor(getColor(color))
-                setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
-                contentDescription = getString(description, getString(check.label))
             }
         }
     }
@@ -173,6 +209,5 @@ class PreparationActivity : TrainerActivity() {
         internal const val EXTRA_EXERCISE = "exercise"
         internal const val EXTRA_LEARNER = "learner"
         private const val HAS_RECEIVED_DATA = "hasReceivedData"
-        private const val SHOW_SIMULATOR_GOAL = "showSimulatorGoal"
     }
 }

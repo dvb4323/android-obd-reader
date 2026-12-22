@@ -1,14 +1,12 @@
 package com.obdpi.trainer
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.ImageView
@@ -16,9 +14,6 @@ import android.widget.TextView
 import com.obdpi.client.VehicleClient
 import com.obdpi.client.VehicleSnapshot
 import java.util.UUID
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,9 +34,10 @@ class PracticeActivity : TrainerActivity() {
     private lateinit var brakePedal: BrakePedalView
     private lateinit var accelPedal: AcceleratorPedalView
     private lateinit var timeline: BandTimelineView
-    private lateinit var marks: ReactionMarksView
+    private lateinit var marks: MilestonesView
     private var sounds: HoldSounds? = null
     private var releasedEarly = false
+    private var shownSeries: ReactionSeries? = null
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
     private var samples: Job? = null
@@ -97,11 +93,7 @@ class PracticeActivity : TrainerActivity() {
         scene = findViewById(R.id.practice_scene)
         scene.exercise = exercise
         brakePedal = findViewById(R.id.practice_brake)
-        if (packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) {
-            // The system floats its Back control over the left edge.
-            (brakePedal.layoutParams as ViewGroup.MarginLayoutParams).marginStart =
-                resources.getDimensionPixelSize(R.dimen.automotive_back_width)
-        }
+        clearAutomotiveBack(brakePedal)
         accelPedal = findViewById(R.id.practice_accel)
         accelPedal.showsBand = exercise == Exercise.ACCEL_HOLD
         timeline = findViewById(R.id.practice_timeline)
@@ -392,27 +384,23 @@ class PracticeActivity : TrainerActivity() {
         if (accel != null) scene.accel = accel
         if (braking != null) scene.braking = braking
 
-        brakePedal.alpha = if (braking == null) 0.5f else 1f
-        if (braking != null) brakePedal.isDown = braking
-        brakePedal.state = getString(
-            when (braking) {
-                null -> R.string.pedal_no_data
-                true -> R.string.pedal_pressed
-                false -> R.string.pedal_released
-            },
-        )
-        accelPedal.alpha = if (accel == null) 0.5f else 1f
-        if (accel != null) accelPedal.position = accel
-        accelPedal.state = if (accel == null) getString(R.string.pedal_no_data) else getString(R.string.practice_accel_value, shownPercent(accel))
+        brakePedal.show(braking)
+        accelPedal.show(accel)
 
         timeline.visibility = if (paused || session.exercise != Exercise.ACCEL_HOLD) View.GONE else View.VISIBLE
-        timeline.update(session.heldMs, session.measuredMs)
+        timeline.pattern = (session.score as? AccelScore)?.pattern.orEmpty()
         marks.visibility = when {
             paused || session.exercise != Exercise.BRAKE_REACTION -> View.GONE
             cueLit -> View.INVISIBLE
             else -> View.VISIBLE
         }
-        marks.series = session.series
+        if (session.series != shownSeries) showSeries()
+    }
+
+    private fun showSeries() {
+        shownSeries = session.series
+        marks.stones = milestones(session.series)
+        marks.contentDescription = seriesProgress(session.series)
     }
 
     private fun lightCue(on: Boolean) {
@@ -427,13 +415,6 @@ class PracticeActivity : TrainerActivity() {
     private fun secondsLeft(ms: Long): String = getString(R.string.practice_remaining, wholeSeconds(ms))
 
     private fun wholeSeconds(ms: Long) = ((ms + 999) / 1000).toString()
-
-    /** Whole percents that never round a pedal outside the band onto its limit. */
-    private fun shownPercent(accel: Double): Int = when {
-        accel < ACCEL_TARGET_MIN -> floor(accel).toInt()
-        accel > ACCEL_TARGET_MAX -> ceil(accel).toInt()
-        else -> accel.roundToInt()
-    }
 
     private fun TextView.showText(text: String?) {
         visibility = if (text == null) View.GONE else View.VISIBLE

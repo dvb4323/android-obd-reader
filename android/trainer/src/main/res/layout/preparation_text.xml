@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_horizontal" android:orientation="vertical">
+    <TextView android:id="@+id/prep_cue" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite" android:fontFamily="@font/be_vietnam_pro_extrabold"
+        android:letterSpacing="-0.02" android:textSize="@dimen/road_cue_size" />
+    <TextView android:id="@+id/prep_detail" style="@style/RoadText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:background="@drawable/tile"
+        android:paddingHorizontal="16dp" android:paddingVertical="5dp" android:textSize="@dimen/road_detail_size" />
+    <LinearLayout android:id="@+id/prep_checks"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
+</LinearLayout>

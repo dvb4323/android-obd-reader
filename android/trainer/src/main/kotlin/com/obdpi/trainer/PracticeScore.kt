@@ -43,6 +43,8 @@ internal data class AccelScore(
     /** Standard deviation of the position: how much the pedal wandered, wherever it was held. */
     val spreadPercent: Double,
     val exits: Int,
+    /** When it was in the band, as a [BandSlots.pattern]. Empty for attempts saved before this was kept. */
+    val pattern: String = "",
 ) : PracticeScore {
     /** Rounded down, so 79,9 % never reads as the 80 % needed to pass. */
     val bandPercent get() = if (scoredMs == 0L) 0 else (inBandMs * 100 / scoredMs).toInt()
@@ -58,6 +60,7 @@ internal data class AccelScore(
         put("mean_pct", meanPercent)
         put("spread_pct", spreadPercent)
         put("exits", exits)
+        put("pattern", pattern)
     }.toString()
 }
 
@@ -70,6 +73,7 @@ internal class AccelTracker(private val reachMs: Long, startedAt: Long, private 
     private var sum = 0.0
     private var squares = 0.0
     private var exits = 0
+    private val slots = BandSlots()
 
     val done get() = lastAt >= endsAt
 
@@ -81,6 +85,7 @@ internal class AccelTracker(private val reachMs: Long, startedAt: Long, private 
             inBandMs += ms
             if (!inAccelBand(percent) && at < endsAt) exits++
         }
+        slots.update(scoredMs, inBandMs)
         // Relative to the target keeps the squares small and the subtraction below accurate.
         val offset = position - ACCEL_TARGET
         sum += offset * ms
@@ -93,7 +98,7 @@ internal class AccelTracker(private val reachMs: Long, startedAt: Long, private 
         if (scoredMs == 0L) return null
         val mean = sum / scoredMs
         val spread = sqrt((squares / scoredMs - mean * mean).coerceAtLeast(0.0))
-        return AccelScore(reachMs, scoredMs, inBandMs, ACCEL_TARGET + mean, spread, exits)
+        return AccelScore(reachMs, scoredMs, inBandMs, ACCEL_TARGET + mean, spread, exits, slots.pattern)
     }
 }
 
@@ -108,6 +113,7 @@ internal fun decodeScore(exercise: Exercise?, text: String?): PracticeScore? {
             Exercise.ACCEL_HOLD -> AccelScore(
                 json.value("reach_ms").long, json.value("scored_ms").long, json.value("in_band_ms").long,
                 json.value("mean_pct").double, json.value("spread_pct").double, json.value("exits").int,
+                json["pattern"]?.jsonPrimitive?.content.orEmpty(),
             )
         }
     } catch (_: IllegalArgumentException) {

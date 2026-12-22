@@ -9,53 +9,41 @@ import android.view.View
 private const val SLOT_MS = 250L
 private const val SECONDS = 10
 
-/** Splits the scored hold into quarter seconds and tells which were spent in the target band. */
+/** Splits the scored hold into quarter seconds, so the learner can see when it drifted out of the target band. */
 internal class BandSlots {
     private val scored = LongArray((ACCEL_SCORED_MS / SLOT_MS).toInt())
     private val inBand = LongArray(scored.size)
     private var scoredMs = 0L
     private var inBandMs = 0L
 
-    val count get() = scored.size
+    /** One character for every slot reached so far: 1 when at least half of it was in the band, otherwise 0. */
+    val pattern get() = scored.indices.takeWhile { scored[it] > 0 }
+        .joinToString("") { if (inBand[it] * 2 >= scored[it]) "1" else "0" }
 
-    /** Null until the slot has been reached. */
-    operator fun get(slot: Int): Boolean? = if (scored[slot] == 0L) null else inBand[slot] * 2 >= scored[slot]
-
-    /** Takes the running totals of the attempt. Returns whether anything changed. */
-    fun update(scoredMs: Long, inBandMs: Long): Boolean {
-        if (scoredMs == this.scoredMs) return false
-        if (scoredMs < this.scoredMs) {
-            scored.fill(0)
-            inBand.fill(0)
-            this.scoredMs = 0
-            this.inBandMs = 0
-        }
-        if (scoredMs > this.scoredMs) {
-            val slot = (this.scoredMs / SLOT_MS).toInt().coerceAtMost(count - 1)
-            scored[slot] += scoredMs - this.scoredMs
-            inBand[slot] += inBandMs - this.inBandMs
-        }
+    /** Takes the running totals of the attempt. */
+    fun update(scoredMs: Long, inBandMs: Long) {
+        val slot = (this.scoredMs / SLOT_MS).toInt().coerceAtMost(scored.size - 1)
+        scored[slot] += scoredMs - this.scoredMs
+        inBand[slot] += inBandMs - this.inBandMs
         this.scoredMs = scoredMs
         this.inBandMs = inBandMs
-        return true
     }
 }
 
 /** The ten scored seconds. Time in the band stands tall, time outside it is a low bar in another colour. */
 class BandTimelineView(context: Context, attrs: AttributeSet) : View(context, attrs) {
-    private val slots = BandSlots()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
 
-    fun update(scoredMs: Long, inBandMs: Long) {
-        if (slots.update(scoredMs, inBandMs)) invalidate()
-    }
+    /** A [BandSlots.pattern]. */
+    var pattern = ""
+        set(value) { if (field != value) { field = value; invalidate() } }
 
     override fun onDraw(canvas: Canvas) {
         val gap = 6 * density
         val line = 2 * density
         val second = (width - gap * (SECONDS - 1)) / SECONDS
-        val perSecond = slots.count / SECONDS
+        val perSecond = (1000 / SLOT_MS).toInt()
         repeat(SECONDS) { index ->
             val left = index * (second + gap)
             paint.color = context.getColor(R.color.ink)
@@ -64,7 +52,7 @@ class BandTimelineView(context: Context, attrs: AttributeSet) : View(context, at
             canvas.drawRoundRect(left + line, line, left + second - line, height - line, 2 * line, 2 * line, paint)
             val slotWidth = (second - 4 * line) / perSecond
             repeat(perSecond) { part ->
-                val held = slots[index * perSecond + part] ?: return@repeat
+                val held = (pattern.getOrNull(index * perSecond + part) ?: return@repeat) == '1'
                 val from = left + 2 * line + part * slotWidth
                 paint.color = context.getColor(if (held) R.color.accent else R.color.scene_stop)
                 val full = height - 4 * line

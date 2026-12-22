@@ -2,25 +2,32 @@
     <dimen name="page_margin">20dp</dimen>
     <item type="dimen" name="history_start_inset">@dimen/page_margin</item>
     <dimen name="automotive_back_width">58dp</dimen>
-    <dimen name="row_padding">14dp</dimen>
-    <dimen name="symbol_width">44dp</dimen>
     <dimen name="chooser_heading_size">36sp</dimen>
     <integer name="learner_name_max">30</integer>
     <integer name="history_panes">1</integer>
     <integer name="chooser_header_orientation">1</integer>
     <dimen name="learner_max_width">110dp</dimen>
-    <dimen name="chooser_list_gap">20dp</dimen>
-    <item type="dimen" name="chooser_vertical_padding">@dimen/page_margin</item>
-    <bool name="chooser_shallow_landscape">false</bool>
     <dimen name="automotive_back_clearance">92dp</dimen>
-    <dimen name="practice_cue_size">32sp</dimen>
     <dimen name="road_text_top">12dp</dimen>
     <dimen name="road_cue_size">34sp</dimen>
     <dimen name="road_detail_size">20sp</dimen>
     <dimen name="road_marks_height">52dp</dimen>
     <dimen name="pause_icon_size">64dp</dimen>
-    <dimen name="prep_title_size">36sp</dimen>
-    <dimen name="prep_check_height">29dp</dimen>
-    <dimen name="result_value_size">34sp</dimen>
     <dimen name="practice_pause_size">20sp</dimen>
+    <dimen name="chooser_exercise_size">22sp</dimen>
+    <dimen name="chooser_summary_size">16sp</dimen>
+    <dimen name="prep_tile_width">68dp</dimen>
+    <dimen name="prep_tile_icon">32dp</dimen>
+    <dimen name="prep_tile_text">13sp</dimen>
+    <dimen name="result_outcome_size">40sp</dimen>
+    <dimen name="result_advice_size">20sp</dimen>
+    <dimen name="result_marks_height">52dp</dimen>
+    <dimen name="result_timeline_width">340dp</dimen>
+    <dimen name="result_retry_width">110dp</dimen>
+    <dimen name="chooser_card_gap">0dp</dimen>
+    <integer name="chooser_cards_orientation">1</integer>
+    <dimen name="buttons_over_road">92dp</dimen>
+    <dimen name="prep_buttons_over_road">0dp</dimen>
+    <bool name="prep_shows_hint">true</bool>
+    <dimen name="heading_top">84dp</dimen>
 </resources>

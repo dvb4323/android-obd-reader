@@ -1,109 +1,52 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true">
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="4dp">
-
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/result_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <TextView android:id="@+id/result_title" style="@style/BodyText"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:accessibilityHeading="true" />
-            <Button android:id="@+id/result_save_retry" style="?android:attr/borderlessButtonStyle"
+            android:gravity="center_horizontal" android:orientation="vertical" android:paddingHorizontal="16dp"
+            android:paddingTop="@dimen/heading_top" android:paddingBottom="8dp">
+            <TextView android:id="@+id/result_outcome" style="@style/RoadText"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:text="@string/result_save_retry" android:textColor="@color/accent"
-                android:textAllCaps="false" android:visibility="gone" />
-            <Button android:id="@+id/result_choose" style="?android:attr/borderlessButtonStyle"
+                android:accessibilityHeading="true" android:fontFamily="@font/be_vietnam_pro_extrabold"
+                android:letterSpacing="-0.02" android:textSize="@dimen/result_outcome_size" />
+            <TextView android:id="@+id/result_advice" style="@style/RoadText"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:text="@string/choose"
-                android:textColor="@color/accent" android:textAllCaps="false" />
-            <Button android:id="@+id/result_retry" style="@style/PrimaryButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="8dp" android:text="@string/result_retry" />
-        </LinearLayout>
-
-        <TextView android:id="@+id/result_outcome" style="@style/ScreenTitle"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:gravity="center"
-            android:accessibilityHeading="true" android:includeFontPadding="false"
-            android:textSize="31sp" android:textStyle="bold" />
-
-        <TextView android:id="@+id/result_margin" style="@style/BodyText"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="3dp" android:gravity="center" android:includeFontPadding="false"
-            android:textColor="@color/ink" android:visibility="gone" />
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:baselineAligned="false"
-            android:background="@drawable/preparation_panel" android:paddingVertical="4dp">
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
-                <TextView android:id="@+id/result_measurement_label" style="@style/BodyText"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:includeFontPadding="false"
-                    android:text="@string/result_reaction_time" android:textSize="15sp" />
-                <TextView android:id="@+id/result_measurement" style="@style/ScreenTitle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp" android:gravity="center"
-                    android:includeFontPadding="false" android:textSize="21sp" />
-            </LinearLayout>
-            <View android:layout_width="1dp" android:layout_height="match_parent"
-                android:background="@color/rule" android:importantForAccessibility="no" />
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:orientation="vertical" android:paddingHorizontal="12dp">
-                <TextView android:id="@+id/result_goal_label" style="@style/BodyText"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:includeFontPadding="false"
-                    android:text="@string/result_goal" android:textSize="15sp" />
-                <TextView android:id="@+id/result_goal" style="@style/ScreenTitle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp" android:gravity="center"
-                    android:includeFontPadding="false" android:textSize="21sp" />
-            </LinearLayout>
-            <View android:id="@+id/result_third_divider" android:layout_width="1dp" android:layout_height="match_parent"
-                android:background="@color/rule" android:importantForAccessibility="no" android:visibility="gone" />
-            <LinearLayout android:id="@+id/result_third_column" android:layout_width="0dp"
-                android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical"
-                android:paddingHorizontal="12dp" android:visibility="gone">
-                <TextView android:id="@+id/result_third_label" style="@style/BodyText"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:gravity="center" android:includeFontPadding="false"
-                    android:text="@string/series_spread" android:textSize="15sp" />
-                <TextView android:id="@+id/result_third" style="@style/ScreenTitle"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp" android:gravity="center"
-                    android:includeFontPadding="false" android:textSize="21sp" />
+                android:layout_marginTop="10dp" android:background="@drawable/tile"
+                android:fontFeatureSettings="tnum" android:lineSpacingMultiplier="1.1" android:maxWidth="860dp"
+                android:paddingHorizontal="20dp" android:paddingVertical="10dp" android:textSize="@dimen/result_advice_size" />
+            <com.obdpi.trainer.MilestonesView android:id="@+id/result_marks"
+                android:layout_width="wrap_content" android:layout_height="@dimen/result_marks_height" android:layout_marginTop="14dp" />
+            <com.obdpi.trainer.BandTimelineView android:id="@+id/result_timeline"
+                android:layout_width="@dimen/result_timeline_width" android:layout_height="48dp"
+                android:layout_marginTop="14dp" android:importantForAccessibility="no" />
+            <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp">
+                <Button android:id="@+id/result_choose" style="@style/ResultButton" android:text="@string/choose" />
+                <Button android:id="@+id/result_details" style="@style/ResultButton"
+                    android:enabled="false" android:text="@string/result_details" />
+                <Button android:id="@+id/result_retry" style="@style/RoadMainButton"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:minWidth="@dimen/result_retry_width" android:text="@string/result_retry" />
             </LinearLayout>
         </LinearLayout>
-        <TextView android:id="@+id/result_detail" style="@style/BodyText"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:gravity="center" android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false" android:textColor="@color/ink" android:textSize="15sp"
-            android:visibility="gone" />
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" android:gravity="center_vertical">
-            <TextView android:id="@+id/result_reason" style="@style/BodyText"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="2" android:gravity="center"
-                android:includeFontPadding="false" android:textColor="@color/ink"
-                android:visibility="gone" />
-            <TextView style="@style/BodyText"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center" android:includeFontPadding="false"
-                android:text="@string/result_source" android:textSize="14sp" />
-            <TextView android:id="@+id/result_save_message" style="@style/BodyText"
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="76dp"
+        android:layout_marginStart="24dp" android:layout_marginTop="12dp" android:layout_marginEnd="16dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:id="@+id/result_title" style="@style/RoadText"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:accessibilityLiveRegion="polite" android:includeFontPadding="false"
-                android:visibility="gone" />
+                android:accessibilityHeading="true" android:textSize="22sp" />
+            <TextView android:id="@+id/result_meta" style="@style/RoadText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:textSize="16sp" />
         </LinearLayout>
-
-        <TextView android:id="@+id/result_record" style="@style/BodyText"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:gravity="center" android:includeFontPadding="false"
-            android:textSize="15sp" android:visibility="gone" />
+        <TextView android:id="@+id/result_save_message" style="@style/RoadText"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite" android:textSize="18sp" android:visibility="gone" />
+        <Button android:id="@+id/result_save_retry" style="@style/RoadButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="12dp" android:text="@string/result_save_retry" android:visibility="gone" />
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

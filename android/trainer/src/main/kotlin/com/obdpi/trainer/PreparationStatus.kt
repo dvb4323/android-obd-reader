@@ -3,15 +3,14 @@ package com.obdpi.trainer
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.Hello
 import com.obdpi.client.VehicleSnapshot
-import kotlin.math.floor
 
 internal data class PreparationStatus(
     val source: Int,
     val linkDown: Boolean = false,
-    val pedal: Int = R.string.prep_pedal_wait,
-    val pedalPercent: Double? = null,
+    /** Pedal readings, null while there are none to trust. */
+    val brake: Boolean? = null,
+    val accel: Double? = null,
     val blocker: Int? = R.string.prep_connect_gateway,
-    val showSimulatorGoal: Boolean = source == R.string.source_sim,
 )
 
 internal fun preparationStatus(
@@ -20,21 +19,15 @@ internal fun preparationStatus(
     hello: Hello?,
     sample: VehicleSnapshot?,
     hasReceivedData: Boolean = false,
-    previousSimulatorGoal: Boolean = false,
 ): PreparationStatus {
     val gateway = chooserStatus(connection, hello, sample)
     val source = gateway.source
     if (source == R.string.source_wait) {
-        return if (hasReceivedData) {
-            PreparationStatus(
-                R.string.source_reconnecting,
-                blocker = R.string.prep_reconnecting,
-                showSimulatorGoal = previousSimulatorGoal,
-            )
-        } else PreparationStatus(source)
+        return if (hasReceivedData) PreparationStatus(R.string.source_reconnecting, blocker = R.string.prep_reconnecting)
+        else PreparationStatus(source)
     }
     if (source == R.string.source_stale) {
-        return PreparationStatus(source, blocker = source, showSimulatorGoal = previousSimulatorGoal)
+        return PreparationStatus(source, blocker = source)
     }
     if (sample == null || source in unavailableSources) return PreparationStatus(source, blocker = source)
     if (gateway.linkDown) {
@@ -46,12 +39,6 @@ internal fun preparationStatus(
     val accel = sample.accelPct?.takeIf { sample.isValid("accel_pct") && it in 0.0..100.0 }
     val rpm = sample.rpm?.takeIf { sample.isValid("rpm") && it.isFinite() && it >= 0 }
     val brake = sample.brakeOn?.takeIf { sample.isValid("brake_on") }
-    val pedal = when {
-        accelerator && accel != null -> R.string.prep_accel_position
-        !accelerator && brake == true -> R.string.prep_brake_pressed
-        !accelerator && brake == false -> R.string.prep_brake_released
-        else -> R.string.prep_pedal_wait
-    }
 
     val blocker = when {
         !sample.interlockOk -> interlockBlocker(sample.interlock.reasons.firstOrNull())
@@ -72,11 +59,18 @@ internal fun preparationStatus(
 
     return PreparationStatus(
         source = source,
-        pedal = pedal,
-        // Display tenths without rounding a value below the starting limit into the target band.
-        pedalPercent = if (accelerator) accel?.let { floor(it * 10) / 10 } else null,
+        brake = brake,
+        accel = accel,
         blocker = blocker,
     )
+}
+
+/** What the learner can do about it, short enough for a headline. Null when it takes a sentence to explain. */
+internal fun blockerAction(blocker: Int): Int? = when (blocker) {
+    R.string.prep_release_brake -> R.string.check_brake
+    R.string.prep_release_accel, R.string.prep_high_rpm -> R.string.check_accel
+    R.string.prep_gear_neutral, R.string.prep_stop_vehicle, R.string.prep_engine_off, R.string.prep_park_off -> blocker
+    else -> null
 }
 
 /** A picture of what has to be done before practice can go on. Null when there is only waiting to do. */
