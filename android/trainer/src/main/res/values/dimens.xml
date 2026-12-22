@@ -8,7 +8,7 @@
     <integer name="learner_name_max">30</integer>
     <integer name="history_panes">1</integer>
     <integer name="chooser_header_orientation">1</integer>
-    <dimen name="learner_max_width">160dp</dimen>
+    <dimen name="learner_max_width">110dp</dimen>
     <dimen name="chooser_list_gap">20dp</dimen>
     <item type="dimen" name="chooser_vertical_padding">@dimen/page_margin</item>
     <bool name="chooser_shallow_landscape">false</bool>

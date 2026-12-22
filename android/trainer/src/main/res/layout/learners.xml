@@ -12,14 +12,14 @@
                 android:src="@drawable/ic_back" android:contentDescription="@string/back" />
             <TextView style="@style/ScreenTitle"
                 android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="8dp" android:layout_marginEnd="12dp"
+                android:layout_weight="1" android:layout_marginStart="8dp"
                 android:accessibilityHeading="true" android:text="@string/learners" android:textSize="28sp" />
-            <Button android:id="@+id/learner_add" style="@style/PrimaryButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/learner_add" android:textSize="17sp" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/learner_rows"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <TextView style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="@string/learners_hint" />
     </LinearLayout>
 </ScrollView>

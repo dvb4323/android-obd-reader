@@ -1,0 +1,14 @@
+<!-- Light theme. The dark twin is values-night/colors.xml, with the same names. -->
+<resources>
+    <color name="ground">#EFF4F3</color>
+    <color name="panel">#FFFFFF</color>
+    <color name="panel_focused">#DCEBE8</color>
+    <color name="rule">#C5D1D0</color>
+    <color name="ink">#111B21</color>
+    <color name="muted">#465A61</color>
+    <color name="accent">#0A6B5C</color>
+    <color name="warm">#8A4B00</color>
+    <color name="cue_track">#4DEFF4F3</color>
+    <color name="ripple">#385C696C</color>
+    <color name="ripple_on_accent">#40EFF4F3</color>
+</resources>

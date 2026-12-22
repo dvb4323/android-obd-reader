@@ -49,6 +49,10 @@
                 android:textAllCaps="false"
                 android:textColor="@color/accent"
                 android:textSize="17sp"/>
+            <Button android:id="@+id/settings" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+                android:drawableStart="@drawable/ic_settings" android:drawablePadding="8dp"
+                android:textColor="@color/accent" android:textAllCaps="false" android:textSize="17sp" android:text="@string/settings"/>
         </LinearLayout>
 
         <LinearLayout

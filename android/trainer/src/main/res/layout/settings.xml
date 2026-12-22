@@ -1,0 +1,51 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:id="@+id/page_content"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="@dimen/page_margin" android:paddingVertical="10dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/settings_back"
+                android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-12dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_back" android:contentDescription="@string/back" />
+            <TextView style="@style/ScreenTitle"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="8dp"
+                android:accessibilityHeading="true" android:text="@string/settings" android:textSize="28sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/SettingRow">
+            <TextView style="@style/SettingLabel" android:text="@string/settings_theme" />
+            <RadioGroup android:id="@+id/settings_theme" style="@style/SettingChoices">
+                <RadioButton android:id="@+id/settings_theme_light" style="@style/ChoiceButton"
+                    android:saveEnabled="false" android:text="@string/settings_theme_light" />
+                <RadioButton android:id="@+id/settings_theme_dark" style="@style/ChoiceButton"
+                    android:layout_marginEnd="0dp" android:saveEnabled="false" android:text="@string/settings_theme_dark" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout style="@style/SettingRow">
+            <TextView style="@style/SettingLabel" android:text="@string/settings_language" />
+            <RadioGroup android:id="@+id/settings_language" style="@style/SettingChoices">
+                <RadioButton android:id="@+id/settings_language_vi" style="@style/ChoiceButton"
+                    android:saveEnabled="false" android:text="@string/settings_language_vi" />
+                <RadioButton android:id="@+id/settings_language_en" style="@style/ChoiceButton"
+                    android:layout_marginEnd="0dp" android:saveEnabled="false" android:text="@string/settings_language_en" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout style="@style/SettingRow" android:layout_marginTop="8dp">
+            <TextView style="@style/SettingLabel" android:accessibilityHeading="true" android:text="@string/learners" />
+            <Button android:id="@+id/learner_add" style="@style/PrimaryButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/learner_add" android:textSize="17sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/settings_learners_empty" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/settings_learners_empty" android:visibility="gone" />
+        <LinearLayout android:id="@+id/learner_rows"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

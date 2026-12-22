@@ -1,6 +1,5 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -15,8 +14,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import com.obdpi.client.VehicleClient
 import com.obdpi.client.VehicleSnapshot
-import java.text.NumberFormat
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -27,7 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class PracticeActivity : Activity() {
+class PracticeActivity : TrainerActivity() {
     private lateinit var session: PracticeSession
     private lateinit var root: View
     private lateinit var title: TextView
@@ -50,13 +47,8 @@ class PracticeActivity : Activity() {
     private var cueGeneration = 0
     private var cueLit = false
 
-    private val numbers = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
-        maximumFractionDigits = 2
-    }
-    private val tenths = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
-        minimumFractionDigits = 1
-        maximumFractionDigits = 1
-    }
+    private val numbers by lazy { decimals(0, 2) }
+    private val tenths by lazy { decimals(1, 1) }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -339,7 +331,7 @@ class PracticeActivity : Activity() {
         val guidance = when {
             active && accelerator && !inPosition && accel != null -> {
                 val move = getString(if (accel < ACCEL_TARGET_MIN) R.string.practice_more_accel else R.string.practice_less_accel)
-                if (session.scoring) "$move · ${secondsLeft()}" else move
+                if (session.scoring) move + getString(R.string.separator) + secondsLeft() else move
             }
             active && accelerator -> secondsLeft()
             active && session.resetHold -> getString(R.string.practice_try_hold_again)
@@ -409,19 +401,8 @@ class PracticeActivity : Activity() {
     private fun showResult() {
         if (isFinishing) return
         val outcome = session.outcome ?: return
-        val reason = session.outcomeReason?.let(::getString) ?: when (outcome) {
-            PracticeOutcome.TIMED_OUT -> when (session.exercise) {
-                Exercise.BRAKE_HOLD -> getString(R.string.practice_timed_out)
-                Exercise.BRAKE_REACTION -> getString(R.string.result_too_few, REACTION_PASS_TRIES, REACTION_TRIES)
-                Exercise.ACCEL_HOLD -> if (session.score == null) {
-                    getString(R.string.result_band_not_reached, plainSeconds(ACCEL_REACH_MS))
-                } else getString(R.string.result_band_too_short, ACCEL_PASS_PERCENT)
-            }
-            PracticeOutcome.FALSE_STARTS -> getString(R.string.result_false_starts, REACTION_FALSE_STARTS)
-            PracticeOutcome.HIGH_RPM -> getString(R.string.prep_high_rpm)
-            PracticeOutcome.INTERRUPTED -> getString(R.string.practice_interrupted_detail)
-            else -> null
-        }
+        val reason = session.outcomeReason?.let { reasonCode(it) ?: getString(it) }
+            ?: reasonCode(session.exercise, outcome, scored = session.score != null)
         val result = PracticeResult(
             session.attemptId, session.exercise, outcome, reason,
             session.measuredMs.takeIf { it > 0 }, session.activeDurationMs(SystemClock.elapsedRealtime()),

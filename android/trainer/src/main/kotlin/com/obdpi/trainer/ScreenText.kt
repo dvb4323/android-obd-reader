@@ -7,32 +7,28 @@ import android.database.sqlite.SQLiteException
 import android.util.Log
 import android.view.View
 import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private fun decimals(min: Int, max: Int) = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
+/** Numbers as the language on screen writes them, with between [min] and [max] decimals. */
+internal fun Context.decimals(min: Int, max: Int): NumberFormat = NumberFormat.getNumberInstance(locale).apply {
     minimumFractionDigits = min
     maximumFractionDigits = max
 }
-
-private val fixed = decimals(2, 2)
-private val short = decimals(0, 2)
-private val tenth = decimals(1, 1)
 
 /** Measured time, always two decimals. */
 internal fun Context.measuredSeconds(exercise: Exercise, ms: Long): String =
     getString(R.string.result_seconds, fixedSeconds(shownMs(exercise, ms)))
 
-internal fun fixedSeconds(ms: Long): String = fixed.format(ms / 1000.0)
+internal fun Context.fixedSeconds(ms: Long): String = decimals(2, 2).format(ms / 1000.0)
 
 /** Limits and targets, without trailing zeros. */
-internal fun plainSeconds(ms: Long): String = short.format(ms / 1000.0)
+internal fun Context.plainSeconds(ms: Long): String = decimals(0, 2).format(ms / 1000.0)
 
 internal fun Context.recordText(exercise: Exercise, record: PracticeRecord): String {
     val passes = getString(R.string.record_passed, record.passed, record.completed)
     val best = record.best ?: return passes
-    return "$passes · " + when (exercise) {
+    return passes + getString(R.string.separator) + when (exercise) {
         Exercise.BRAKE_HOLD -> getString(R.string.record_clean_holds, best)
         Exercise.BRAKE_REACTION -> getString(R.string.record_best_average, measuredSeconds(exercise, best))
         Exercise.ACCEL_HOLD -> getString(R.string.record_best_band, best)
@@ -47,6 +43,7 @@ internal class ScoreText(val columns: List<Pair<Int, String>?>, val summary: Str
 
 internal fun Context.scoreText(score: PracticeScore): ScoreText {
     val none = getString(R.string.score_none)
+    val tenth = decimals(1, 1)
     return when (score) {
         is BrakeHoldScore -> ScoreText(
             listOf(null, null, R.string.hold_releases to getString(R.string.times, score.releases)), null, null,
@@ -66,7 +63,7 @@ internal fun Context.scoreText(score: PracticeScore): ScoreText {
                 R.string.accel_error to getString(R.string.percent, tenth.format(score.errorPercent)),
                 R.string.accel_spread to getString(R.string.accel_spread_value, tenth.format(score.spreadPercent)),
             ),
-            getString(R.string.accel_average, tenth.format(score.meanPercent)) + " · " +
+            getString(R.string.accel_average, tenth.format(score.meanPercent)) + getString(R.string.separator) +
                 if (score.exits == 0) getString(R.string.accel_no_exits) else getString(R.string.accel_exits, score.exits),
             getString(R.string.accel_reached, measuredSeconds(Exercise.BRAKE_REACTION, score.reachMs)),
         )
@@ -89,22 +86,22 @@ private fun Context.seriesSummary(series: ReactionSeries): String? = withFalseSt
 
 private fun Context.withFalseStarts(text: String?, series: ReactionSeries): String = listOfNotNull(
     text, if (series.falseStarts == 0) null else getString(R.string.series_early, series.falseStarts),
-).joinToString(" · ")
+).joinToString(getString(R.string.separator))
 
 /** Every cue in order, so a slow start or a late lapse is visible behind the average. */
 private fun Context.seriesTimes(series: ReactionSeries): String? =
-    if (series.triesMs.isEmpty()) null else getString(R.string.series_times, series.triesMs.joinToString(" · ") {
+    if (series.triesMs.isEmpty()) null else getString(R.string.series_times, series.triesMs.joinToString(getString(R.string.separator)) {
         if (it == null) getString(R.string.series_missed) else fixedSeconds(shownMs(Exercise.BRAKE_REACTION, it))
     })
 
 /** A progress value as the learner reads it elsewhere: "0,54 giây", "84%" or "2 lần". */
 internal fun Context.progressValueText(exercise: Exercise, value: Double): String = when (exercise) {
     Exercise.BRAKE_HOLD -> getString(R.string.times, value.toInt())
-    Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, fixed.format(value))
+    Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, decimals(2, 2).format(value))
     Exercise.ACCEL_HOLD -> getString(R.string.practice_accel_value, value.toInt())
 }
 
-internal fun axisNumber(value: Double): String = short.format(value)
+internal fun Context.axisNumber(value: Double): String = decimals(0, 2).format(value)
 
 /** The name of whoever is practising. */
 internal suspend fun Context.currentLearnerName(): String {

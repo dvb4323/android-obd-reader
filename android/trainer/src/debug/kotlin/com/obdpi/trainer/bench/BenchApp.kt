@@ -16,6 +16,7 @@ import com.obdpi.trainer.GatewayEndpoint
 import com.obdpi.trainer.PracticeActivity
 import com.obdpi.trainer.PreparationActivity
 import com.obdpi.trainer.R
+import com.obdpi.trainer.withDisplaySettings
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -58,7 +59,10 @@ class BenchApp : Application(), Application.ActivityLifecycleCallbacks {
                 bench.start()
             } catch (error: Exception) {
                 Log.e("TrainerBench", "Could not start the test source", error)
-                main.post { Toast.makeText(this, getString(R.string.bench_failed, error.message), Toast.LENGTH_LONG).show() }
+                main.post {
+                    val text = withDisplaySettings().getString(R.string.bench_failed, error.message)
+                    Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

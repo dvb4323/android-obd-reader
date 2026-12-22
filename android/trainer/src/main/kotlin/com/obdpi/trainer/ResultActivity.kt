@@ -1,6 +1,5 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.os.Bundle
@@ -13,7 +12,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ResultActivity : Activity() {
+class ResultActivity : TrainerActivity() {
     private val scope = MainScope()
     private lateinit var result: PracticeResult
     private lateinit var retry: View
@@ -77,7 +76,7 @@ class ResultActivity : Activity() {
 
         val reason = findViewById<TextView>(R.id.result_reason)
         reason.visibility = if (attempt.reason == null) View.GONE else View.VISIBLE
-        reason.text = attempt.reason.orEmpty()
+        reason.text = attempt.reason?.let { reasonText(it) }.orEmpty()
 
         retry.setOnClickListener {
             startActivity(Intent(this, PreparationActivity::class.java)

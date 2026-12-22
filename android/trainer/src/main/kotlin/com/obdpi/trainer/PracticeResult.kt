@@ -6,6 +6,7 @@ internal data class PracticeResult(
     val attemptId: String,
     val exercise: Exercise,
     val outcome: PracticeOutcome,
+    /** A code from EndReason.kt. */
     val reason: String?,
     val measuredMs: Long?,
     val activeMs: Long,

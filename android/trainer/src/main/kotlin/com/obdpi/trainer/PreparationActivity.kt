@@ -1,6 +1,5 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -10,13 +9,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
-import java.text.NumberFormat
-import java.util.Locale
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-class PreparationActivity : Activity() {
+class PreparationActivity : TrainerActivity() {
     private val scope = MainScope()
     private lateinit var exercise: Exercise
     private lateinit var source: TextView
@@ -32,9 +29,7 @@ class PreparationActivity : Activity() {
     private var displayed: PreparationStatus? = null
     private var displayedChecks: List<PreparationCheck>? = null
     private var hasReceivedData = false
-    private val pedalFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
-        maximumFractionDigits = 1
-    }
+    private val pedalFormat by lazy { decimals(0, 1) }
 
     // Recheck even when the stream falls silent so a stale sample can't leave the screen ready.
     private val refresh = object : Runnable {

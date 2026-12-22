@@ -74,6 +74,21 @@ Bản debug có sẵn nguồn thử: bấm **Thử không cần gateway** ở g�
 
 Mã nằm trong [`trainer/src/debug`](trainer/src/debug/kotlin/com/obdpi/trainer/bench) nên bản release không có phần này. Chạy `gradlew :trainer:testDebugUnitTest` để kiểm tra cả luật chấm bài lẫn đường dữ liệu đầu-cuối.
 
+#### Sửa chữ, thêm ngôn ngữ, đổi màu của Trainer
+
+Người dùng đổi giao diện sáng/tối và ngôn ngữ trong màn **Cài đặt**. Chữ và màu đều nằm trong `trainer/src/main/res`, không nằm trong mã Kotlin:
+
+| Muốn sửa | Mở tệp |
+|---|---|
+| Chữ tiếng Việt | [`values/strings.xml`](trainer/src/main/res/values/strings.xml) |
+| Chữ tiếng Anh | [`values-en/strings.xml`](trainer/src/main/res/values-en/strings.xml) |
+| Màu giao diện sáng | [`values/colors.xml`](trainer/src/main/res/values/colors.xml) |
+| Màu giao diện tối | [`values-night/colors.xml`](trainer/src/main/res/values-night/colors.xml) |
+
+Hai tệp chữ xếp cùng thứ tự và chia nhóm theo từng màn, nên có thể mở cạnh nhau để sửa. Chỉ sửa phần chữ giữa hai thẻ, giữ nguyên `name` và các ký hiệu như `%1$s`. Trong Android Studio có thể sửa cả hai cùng lúc bằng **Translations Editor**. Test `TranslationsTest` báo lỗi khi một ngôn ngữ thiếu chữ, lệch ký hiệu, hoặc khi hai bảng màu khác nhau.
+
+Thêm ngôn ngữ mới: chép `values-en` thành `values-xx` rồi dịch, thêm một dòng vào `Language` trong [`DisplaySettings.kt`](trainer/src/main/kotlin/com/obdpi/trainer/DisplaySettings.kt) và một nút trong `settings.xml`.
+
 ```bat
 cd D:\obdpi\android
 gradlew :core:test :client:test          :: 51 test JVM, ~15 s, không cần thiết bị

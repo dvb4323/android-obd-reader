@@ -1,0 +1,12 @@
+<resources>
+    <string name="bench_enable">Try without the gateway</string>
+    <string name="bench_disable">Stop test source</string>
+    <string name="bench_brake">Hold to brake</string>
+    <string name="bench_accel">Accel %1$d%%</string>
+    <string name="bench_gear_n">Gear N</string>
+    <string name="bench_gear_d">Gear D</string>
+    <string name="bench_park_on">Parking brake on</string>
+    <string name="bench_park_off">Parking brake off</string>
+    <string name="bench_drop">Drop for 3 s</string>
+    <string name="bench_failed">Can\'t run the test source: %1$s</string>
+</resources>

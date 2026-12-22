@@ -1,23 +1,17 @@
+<!-- One person. The end icon says what a tap does: a tick when choosing, a pencil in settings. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp" android:gravity="center_vertical">
-    <LinearLayout android:id="@+id/learner_choose"
-        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-        android:minHeight="72dp" android:paddingHorizontal="16dp" android:paddingVertical="8dp"
-        android:background="@drawable/choice_surface" android:clickable="true" android:focusable="true"
-        android:gravity="center_vertical">
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/learner_name" style="@style/ScreenTitle"
-                android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="21sp" />
-            <TextView android:id="@+id/learner_meta" style="@style/BodyText"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
-        <ImageView android:id="@+id/learner_check" android:layout_width="28dp" android:layout_height="28dp"
-            android:layout_marginStart="12dp" android:src="@drawable/ic_check_met"
-            android:contentDescription="@string/learner_chosen" />
+    android:layout_marginBottom="8dp" android:minHeight="72dp"
+    android:paddingHorizontal="16dp" android:paddingVertical="8dp"
+    android:background="@drawable/choice_surface" android:clickable="true" android:focusable="true"
+    android:gravity="center_vertical">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/learner_name" style="@style/ScreenTitle"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="21sp" />
+        <TextView android:id="@+id/learner_meta" style="@style/BodyText"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
     </LinearLayout>
-    <ImageButton android:id="@+id/learner_edit"
-        android:layout_width="56dp" android:layout_height="56dp" android:layout_marginStart="8dp"
-        android:background="?android:attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_edit" />
+    <ImageView android:id="@+id/learner_icon" android:layout_width="28dp" android:layout_height="28dp"
+        android:layout_marginStart="12dp" />
 </LinearLayout>

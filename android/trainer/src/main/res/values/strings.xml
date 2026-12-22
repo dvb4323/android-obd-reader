@@ -1,56 +1,30 @@
+<!--
+    All Vietnamese text, grouped by screen. The English twin is values-en/strings.xml, in the same order.
+    Change only the words between the tags. Keep the name, and keep placeholders such as %1$s: the app fills them in.
+    %% shows a percent sign and \' an apostrophe. TranslationsTest fails when the two languages don't match.
+-->
 <resources>
-    <string name="app_name">Nhịp lái</string>
+    <!-- App and first screen -->
+    <string name="app_name" translatable="false">Nhịp lái</string>
     <string name="choose">Chọn bài</string>
-    <string name="learners">Người tập</string>
-    <string name="learner_guest">Khách</string>
-    <string name="learner_guest_help">Tập không ghi tên.</string>
     <string name="learner_change">Người tập: %1$s. Chạm để đổi.</string>
-    <string name="learner_chosen">Đang chọn</string>
-    <string name="learner_attempts">%1$d lượt · Gần nhất %2$s</string>
-    <string name="learner_add">Thêm người tập</string>
-    <string name="learner_edit">Sửa người tập</string>
-    <string name="learner_edit_named">Sửa %1$s</string>
-    <string name="learner_name_hint">Tên hoặc mã người tập</string>
-    <string name="learner_name_missing">Nhập tên hoặc mã.</string>
-    <string name="learner_name_taken">Tên này đã có.</string>
-    <string name="learner_save">Lưu</string>
-    <string name="learner_cancel">Hủy</string>
-    <string name="learner_delete">Xóa</string>
-    <string name="learner_delete_title">Xóa %1$s?</string>
-    <string name="learner_delete_empty">Người này chưa có lượt tập nào.</string>
-    <string name="learner_delete_attempts">%1$d lượt tập của người này cũng bị xóa và không khôi phục được.</string>
-    <string name="learner_error">Không mở được danh sách người tập.</string>
-    <string name="history">Lịch sử</string>
-    <string name="history_learner">Lịch sử · %1$s</string>
-    <string name="history_empty">Chưa có lượt tập</string>
-    <string name="history_help">Kết quả của các lượt đã kết thúc sẽ xuất hiện ở đây.</string>
-    <string name="history_loading">Đang tải lịch sử…</string>
-    <string name="history_error">Không đọc được lịch sử</string>
-    <string name="history_retry">Thử lại</string>
-    <string name="history_missing">Không tìm thấy lượt tập</string>
-    <string name="history_unknown_exercise">Bài tập không xác định</string>
-    <string name="history_unknown_outcome">Chưa rõ kết quả</string>
-    <string name="history_ended">Dừng giữa chừng</string>
-    <string name="history_interrupted">Gián đoạn</string>
-    <string name="history_date_source">%1$s · %2$s</string>
-    <string name="history_saved_goal">Mục tiêu</string>
-    <string name="history_missing_goal">Không có mục tiêu</string>
-    <string name="history_attempt_limit">Thời gian tối đa · %1$s giây</string>
-    <string name="history_rpm_limit">Vòng tua máy tối đa · %1$s vòng/phút</string>
-    <string name="history_measurement">Kết quả</string>
-    <string name="history_back">Quay lại lịch sử</string>
-    <string name="history_detail">Chi tiết lượt tập</string>
     <string name="back">Quay lại danh sách bài tập</string>
+
+    <!-- Exercises: names, one-line summaries, full instructions and goals -->
     <string name="brake_hold">Giữ phanh</string>
-    <string name="brake_reaction">Phản xạ phanh</string>
-    <string name="accel_hold">Giữ ga</string>
     <string name="brake_hold_summary">Đạp và giữ phanh liên tục.</string>
-    <string name="brake_reaction_summary">Đạp phanh ngay mỗi khi màn hình sáng lên.</string>
-    <string name="accel_hold_summary">Giữ đều chân ga ở mức yêu cầu.</string>
     <string name="brake_hold_help">Nhả phanh để chuẩn bị. Khi màn hình báo, đạp và giữ phanh. Nếu nhả sớm, bạn phải giữ lại từ đầu.</string>
-    <string name="brake_reaction_help">Khi màn hình sáng lên, đạp phanh ngay, rồi nhả để chờ lần sau. Màn hình sẽ sáng 5 lần, không báo trước. Nếu đạp sớm quá 2 lần, bài tập sẽ dừng.</string>
+    <string name="prep_goal_brake_hold">Mục tiêu · Giữ liên tục 3 giây</string>
+    <string name="brake_reaction">Phản xạ phanh</string>
+    <string name="brake_reaction_summary">Đạp phanh ngay mỗi khi màn hình đổi màu.</string>
+    <string name="brake_reaction_help">Khi màn hình đổi màu, đạp phanh ngay, rồi nhả để chờ lần sau. Màn hình sẽ đổi màu 5 lần, không báo trước. Nếu đạp sớm quá 2 lần, bài tập sẽ dừng.</string>
+    <string name="prep_goal_brake_reaction">Mục tiêu · Đạp phanh trong vòng 1,5 giây, ít nhất 4/5 lần</string>
+    <string name="accel_hold">Giữ ga</string>
+    <string name="accel_hold_summary">Giữ đều chân ga ở mức yêu cầu.</string>
     <string name="accel_hold_help">Đạp ga đến mức yêu cầu trong vòng 5 giây, rồi giữ đều trong 10 giây. Nếu bị lệch, chỉnh lại ngay. Cần giữ đúng mức ít nhất 8 giây.</string>
-    <string name="instructions">Cách tập</string>
+    <string name="prep_goal_accel_hold" formatted="false">Mục tiêu · Giữ ga ở mức 15–25%, ít nhất 8 trong 10 giây</string>
+
+    <!-- Connection to the car -->
     <string name="source_description">Kết nối · %1$s</string>
     <string name="source_wait">Đang chờ kết nối với xe</string>
     <string name="source_reconnecting">Đang kết nối lại</string>
@@ -68,14 +42,53 @@
     <string name="signal_rpm_missing">Không đọc được vòng tua máy</string>
     <string name="signal_ok">Có tín hiệu</string>
     <string name="signal_unavailable">Chưa dùng được</string>
+
+    <!-- Settings -->
+    <string name="settings">Cài đặt</string>
+    <string name="settings_theme">Giao diện</string>
+    <string name="settings_theme_light">Sáng</string>
+    <string name="settings_theme_dark">Tối</string>
+    <string name="settings_language">Ngôn ngữ</string>
+    <string name="settings_language_vi" translatable="false">Tiếng Việt</string>
+    <string name="settings_language_en" translatable="false">English</string>
+    <string name="settings_learners_empty">Chưa có người tập nào.</string>
+
+    <!-- Profiles -->
+    <string name="learners">Người tập</string>
+    <string name="learners_hint">Thêm, sửa hoặc xóa người tập trong phần Cài đặt.</string>
+    <string name="learner_guest">Khách</string>
+    <string name="learner_guest_help">Tập không ghi tên.</string>
+    <string name="learner_chosen">Đang chọn</string>
+    <string name="learner_attempts">%1$d lượt · Gần nhất %2$s</string>
+    <string name="learner_add">Thêm người tập</string>
+    <string name="learner_edit">Sửa người tập</string>
+    <string name="learner_edit_named">Sửa %1$s</string>
+    <string name="learner_name_hint">Tên hoặc mã người tập</string>
+    <string name="learner_name_missing">Nhập tên hoặc mã.</string>
+    <string name="learner_name_taken">Tên này đã có.</string>
+    <string name="learner_save">Lưu</string>
+    <string name="learner_cancel">Hủy</string>
+    <string name="learner_delete">Xóa</string>
+    <string name="learner_delete_title">Xóa %1$s?</string>
+    <string name="learner_delete_empty">Người này chưa có lượt tập nào.</string>
+    <string name="learner_delete_attempts">%1$d lượt tập của người này cũng bị xóa và không khôi phục được.</string>
+    <string name="learner_error">Không mở được danh sách người tập.</string>
+
+    <!-- Preparation -->
+    <string name="instructions">Cách tập</string>
     <string name="prep_title">Chuẩn bị</string>
     <string name="prep_title_learner">Chuẩn bị · %1$s</string>
     <string name="prep_back">Quay lại phần chuẩn bị</string>
+    <string name="practice_start">Bắt đầu</string>
     <string name="prep_ready">Sẵn sàng</string>
     <string name="prep_ready_detail">Bấm Bắt đầu để tập.</string>
     <string name="prep_waiting">Chưa sẵn sàng</string>
     <string name="prep_connect_gateway">Mở ứng dụng OBD Gateway để kết nối với xe.</string>
     <string name="prep_reconnecting">Mất kết nối với OBD Gateway.</string>
+    <string name="prep_link_down">Mất kết nối với xe.</string>
+    <string name="prep_profile_unconfirmed">Hiện chỉ tập được ở chế độ mô phỏng.</string>
+    <string name="prep_interlock_blocked">Chưa đủ điều kiện an toàn để tập.</string>
+    <string name="prep_settling">Chờ một chút…</string>
     <string name="prep_pedal_wait">Bàn đạp · Chưa có dữ liệu</string>
     <string name="prep_brake_pressed">Phanh · Đang đạp</string>
     <string name="prep_brake_released">Phanh · Đã nhả</string>
@@ -85,8 +98,6 @@
     <string name="prep_release_brake">Nhả phanh để chuẩn bị.</string>
     <string name="prep_release_accel" formatted="false">Nhả ga xuống dưới 15% để chuẩn bị.</string>
     <string name="prep_high_rpm">Vòng tua máy vượt quá 2.500 vòng/phút.</string>
-    <string name="prep_profile_unconfirmed">Hiện chỉ tập được ở chế độ mô phỏng.</string>
-    <string name="prep_link_down">Mất kết nối với xe.</string>
     <string name="prep_gear_unknown">Chưa đọc được cần số.</string>
     <string name="prep_gear_neutral">Chuyển cần số về N.</string>
     <string name="prep_speed_unknown">Chưa đọc được tốc độ.</string>
@@ -95,48 +106,8 @@
     <string name="prep_engine_off">Nổ máy xe.</string>
     <string name="prep_park_unknown">Chưa đọc được phanh tay.</string>
     <string name="prep_park_off">Kéo phanh tay.</string>
-    <string name="prep_settling">Chờ một chút…</string>
-    <string name="prep_interlock_blocked">Chưa đủ điều kiện an toàn để tập.</string>
-    <string name="prep_goal_brake_hold">Mục tiêu · Giữ liên tục 3 giây</string>
-    <string name="prep_goal_brake_reaction">Mục tiêu · Đạp phanh trong vòng 1,5 giây, ít nhất 4/5 lần</string>
-    <string name="prep_goal_accel_hold" formatted="false">Mục tiêu · Giữ ga ở mức 15–25%, ít nhất 8 trong 10 giây</string>
-    <string name="practice_start">Bắt đầu</string>
-    <string name="practice_end">Kết thúc</string>
-    <string name="practice_resume">Tiếp tục</string>
-    <string name="practice_connecting">Đang kết nối…</string>
-    <string name="practice_await">Chuẩn bị…</string>
-    <string name="practice_cue_hold">Đạp và giữ phanh</string>
-    <string name="practice_cue_brake">Đạp phanh ngay</string>
-    <string name="practice_cue_accel">Đạp ga đến mức yêu cầu</string>
-    <string name="practice_remaining">Còn %1$s giây</string>
-    <string name="practice_try_hold_again">Bạn nhả sớm. Đạp và giữ lại từ đầu.</string>
-    <string name="practice_paused">Tạm dừng</string>
-    <string name="practice_pause_elapsed">Đã tập %1$s giây</string>
-    <string name="practice_check_source">Kiểm tra kết nối trong ứng dụng OBD Gateway.</string>
-    <string name="practice_resume_ready">Bấm Tiếp tục để tập tiếp.</string>
-    <string name="practice_background">Bạn đã rời màn hình tập.</string>
-    <string name="practice_sample_gap">Mất dữ liệu từ xe trong giây lát.</string>
-    <string name="practice_passed">Đạt</string>
-    <string name="practice_failed">Chưa đạt</string>
-    <string name="practice_timed_out">Đã hết thời gian của bài tập.</string>
-    <string name="practice_ended">Bạn đã dừng bài tập</string>
-    <string name="practice_interrupted">Lượt tập bị gián đoạn</string>
-    <string name="practice_interrupted_detail">Quay lại phần chuẩn bị để tập lại.</string>
-    <string name="result_title">Kết quả · %1$s</string>
-    <string name="result_retry">Tập lại</string>
-    <string name="result_longest_hold">Giữ lâu nhất</string>
-    <string name="result_reaction_time">Thời gian phản xạ</string>
-    <string name="result_goal">Mục tiêu</string>
-    <string name="result_seconds">%1$s giây</string>
-    <string name="result_no_measurement">Chưa có kết quả</string>
-    <string name="result_min_hold">Ít nhất %1$s giây</string>
-    <string name="result_reaction_limit">Không quá %1$s giây</string>
-    <string name="result_accel_goal">%1$d–%2$d%% trong %3$s giây</string>
-    <string name="result_source">Chế độ mô phỏng</string>
-    <string name="result_source_changed">Thiết bị kết nối đã thay đổi.</string>
-    <string name="result_saving">Đang lưu…</string>
-    <string name="result_save_failed">Chưa lưu được</string>
-    <string name="result_save_retry">Thử lưu lại</string>
+
+    <!-- Preparation checklist -->
     <string name="check_source">Có dữ liệu từ xe</string>
     <string name="check_engine">Xe đã nổ máy</string>
     <string name="check_still">Xe đứng yên</string>
@@ -147,52 +118,122 @@
     <string name="check_met">%1$s, đạt</string>
     <string name="check_not_met">%1$s, chưa đạt</string>
     <string name="check_unknown">%1$s, chưa có dữ liệu</string>
+
+    <!-- During practice -->
+    <string name="practice_end">Kết thúc</string>
+    <string name="practice_connecting">Đang kết nối…</string>
+    <string name="practice_await">Chuẩn bị…</string>
+    <string name="practice_cue_hold">Đạp và giữ phanh</string>
+    <string name="practice_cue_brake">Đạp phanh ngay</string>
+    <string name="practice_cue_accel">Đạp ga đến mức yêu cầu</string>
     <string name="practice_keep">Giữ nguyên</string>
     <string name="practice_more_accel">Đạp thêm ga</string>
     <string name="practice_less_accel">Nhả bớt ga</string>
-    <string name="practice_accel_value">%1$d%%</string>
-    <string name="practice_too_early">Đạp quá sớm</string>
-    <string name="practice_release_and_wait">Nhả phanh và chờ lần tiếp theo.</string>
-    <string name="practice_early_limit">Chờ màn hình sáng lên. Nếu đạp sớm quá %1$d lần, bài tập sẽ dừng.</string>
+    <string name="practice_remaining">Còn %1$s giây</string>
+    <string name="practice_try_hold_again">Bạn nhả sớm. Đạp và giữ lại từ đầu.</string>
     <string name="practice_in_time">Đạp kịp</string>
     <string name="practice_too_slow">Quá chậm</string>
-    <string name="practice_watch_screen">Đạp phanh ngay khi màn hình sáng lên.</string>
+    <string name="practice_too_early">Đạp quá sớm</string>
+    <string name="practice_watch_screen">Đạp phanh ngay khi màn hình đổi màu.</string>
+    <string name="practice_early_limit">Chờ màn hình đổi màu. Nếu đạp sớm quá %1$d lần, bài tập sẽ dừng.</string>
+    <string name="practice_release_and_wait">Nhả phanh và chờ lần tiếp theo.</string>
     <string name="practice_next_cue">Chuẩn bị cho lần tiếp theo.</string>
     <string name="series_done">Đã xong %1$d/%2$d lần</string>
-    <string name="series_in_time">Đạp kịp %1$d/%2$d lần</string>
     <string name="series_early">Đạp sớm %1$d lần</string>
+
+    <!-- Paused -->
+    <string name="practice_paused">Tạm dừng</string>
+    <string name="practice_resume">Tiếp tục</string>
+    <string name="practice_resume_ready">Bấm Tiếp tục để tập tiếp.</string>
+    <string name="practice_pause_elapsed">Đã tập %1$s giây</string>
+    <string name="practice_check_source">Kiểm tra kết nối trong ứng dụng OBD Gateway.</string>
+    <string name="practice_background">Bạn đã rời màn hình tập.</string>
+    <string name="practice_sample_gap">Mất dữ liệu từ xe trong giây lát.</string>
+
+    <!-- Result -->
+    <string name="result_title">Kết quả · %1$s</string>
+    <string name="practice_passed">Đạt</string>
+    <string name="practice_failed">Chưa đạt</string>
+    <string name="practice_ended">Bạn đã dừng bài tập</string>
+    <string name="practice_interrupted">Lượt tập bị gián đoạn</string>
+    <string name="practice_interrupted_detail">Quay lại phần chuẩn bị để tập lại.</string>
+    <string name="practice_timed_out">Đã hết thời gian của bài tập.</string>
+    <string name="result_source_changed">Thiết bị kết nối đã thay đổi.</string>
+    <string name="result_source">Chế độ mô phỏng</string>
+    <string name="result_retry">Tập lại</string>
+    <string name="result_goal">Mục tiêu</string>
+    <string name="result_seconds">%1$s giây</string>
+    <string name="result_no_measurement">Chưa có kết quả</string>
+    <string name="result_short">Còn thiếu %1$s giây</string>
+    <string name="result_saving">Đang lưu…</string>
+    <string name="result_save_failed">Chưa lưu được</string>
+    <string name="result_save_retry">Thử lưu lại</string>
+
+    <!-- Result: brake hold -->
+    <string name="result_longest_hold">Giữ lâu nhất</string>
+    <string name="result_min_hold">Ít nhất %1$s giây</string>
+    <string name="hold_releases">Nhả sớm</string>
+    <string name="times">%1$d lần</string>
+    <string name="record_clean_holds">%1$d lượt không nhả sớm</string>
+
+    <!-- Result: brake reaction -->
+    <string name="result_reaction_time">Thời gian phản xạ</string>
+    <string name="result_reaction_limit">Không quá %1$s giây</string>
+    <string name="series_goal">Đạp trong vòng %3$s giây, ít nhất %1$d/%2$d lần</string>
+    <string name="series_in_time">Đạp kịp %1$d/%2$d lần</string>
     <string name="series_times">Từng lần (giây): %1$s</string>
     <string name="series_missed">quá chậm</string>
-    <string name="score_none">–</string>
     <string name="series_average">Trung bình</string>
     <string name="series_best">Nhanh nhất</string>
     <string name="series_spread">Chênh lệch giữa các lần</string>
-    <string name="accel_spread">Độ đều chân ga</string>
     <string name="series_spread_value">±%1$s giây</string>
-    <string name="series_goal">Đạp trong vòng %3$s giây, ít nhất %1$d/%2$d lần</string>
     <string name="result_too_few">Cần đạp kịp ít nhất %1$d/%2$d lần.</string>
     <string name="result_false_starts">Bạn đã đạp sớm quá %1$d lần.</string>
-    <string name="result_short">Còn thiếu %1$s giây</string>
-    <string name="record_passed">Đạt %1$d/%2$d lượt</string>
     <string name="record_best_average">Phản xạ trung bình tốt nhất %1$s</string>
-    <string name="record_clean_holds">%1$d lượt không nhả sớm</string>
-    <string name="record_best_band">Tốt nhất: giữ đúng mức %1$d%% thời gian</string>
-    <string name="times">%1$d lần</string>
-    <string name="percent">%1$s%%</string>
-    <string name="hold_releases">Nhả sớm</string>
+
+    <!-- Result: accelerator hold -->
+    <string name="result_accel_goal">%1$d–%2$d%% trong %3$s giây</string>
+    <string name="accel_goal">%1$d–%2$d%%, ít nhất %3$d%% của %4$s giây</string>
     <string name="accel_in_band">Giữ đúng mức</string>
     <string name="accel_band_share">Đúng mức %1$d%% thời gian</string>
     <string name="accel_min_band">Ít nhất %1$d%% thời gian</string>
-    <string name="accel_goal">%1$d–%2$d%%, ít nhất %3$d%% của %4$s giây</string>
     <string name="accel_error">Lệch so với mục tiêu</string>
-    <string name="accel_spread_value">±%1$s%%</string>
+    <string name="accel_spread">Độ đều chân ga</string>
     <string name="accel_average">Ga trung bình %1$s%%</string>
     <string name="accel_exits">Lệch khỏi mức yêu cầu %1$d lần</string>
     <string name="accel_no_exits">Không bị lệch lần nào</string>
     <string name="accel_reached">Đạt mức yêu cầu sau %1$s</string>
     <string name="result_band_not_reached">Chưa đạp ga đến mức yêu cầu trong %1$s giây.</string>
     <string name="result_band_too_short">Cần giữ đúng mức ít nhất %1$d%% thời gian.</string>
+    <string name="record_best_band">Tốt nhất: giữ đúng mức %1$d%% thời gian</string>
+
+    <!-- Result: earlier attempts -->
+    <string name="record_passed">Đạt %1$d/%2$d lượt</string>
+
+    <!-- History -->
+    <string name="history">Lịch sử</string>
+    <string name="history_learner">Lịch sử · %1$s</string>
     <string name="history_all">Tất cả</string>
+    <string name="history_loading">Đang tải lịch sử…</string>
+    <string name="history_empty">Chưa có lượt tập</string>
+    <string name="history_help">Kết quả của các lượt đã kết thúc sẽ xuất hiện ở đây.</string>
+    <string name="history_none_for_exercise">Chưa có lượt tập cho bài này</string>
+    <string name="history_error">Không đọc được lịch sử</string>
+    <string name="history_retry">Thử lại</string>
+    <string name="history_missing">Không tìm thấy lượt tập</string>
+    <string name="history_unknown_exercise">Bài tập không xác định</string>
+    <string name="history_unknown_outcome">Chưa rõ kết quả</string>
+    <string name="history_ended">Dừng giữa chừng</string>
+    <string name="history_interrupted">Gián đoạn</string>
+    <string name="history_detail">Chi tiết lượt tập</string>
+    <string name="history_back">Quay lại lịch sử</string>
+    <string name="history_measurement">Kết quả</string>
+    <string name="history_saved_goal">Mục tiêu</string>
+    <string name="history_missing_goal">Không có mục tiêu</string>
+    <string name="history_attempt_limit">Thời gian tối đa · %1$s giây</string>
+    <string name="history_rpm_limit">Vòng tua máy tối đa · %1$s vòng/phút</string>
+
+    <!-- History: progress chart -->
     <string name="progress_brake_hold">Số lần nhả sớm · Càng ít càng tốt</string>
     <string name="progress_brake_reaction">Phản xạ trung bình (giây) · Càng thấp càng tốt</string>
     <string name="progress_accel_hold" formatted="false">Thời gian giữ đúng mức (%) · Càng cao càng tốt</string>
@@ -200,6 +241,19 @@
     <string name="progress_picked">Lượt %1$d (%2$s) · %3$s · %4$s</string>
     <string name="progress_goal">Mục tiêu %1$d%%</string>
     <string name="progress_missing">%1$d lượt không có kết quả</string>
-    <string name="progress_description">Đầu tiên: %1$s. Gần nhất: %2$s.</string>
-    <string name="history_none_for_exercise">Chưa có lượt tập cho bài này</string>
+    <string name="progress_description">%1$s. Đầu tiên: %2$s. Gần nhất: %3$s.</string>
+
+    <!-- Date formats: d day, M month, y year, H hour, m minute -->
+    <string name="date_time">HH:mm · dd/MM/yyyy</string>
+    <string name="date_day">dd/MM/yyyy</string>
+    <string name="date_short">dd/MM</string>
+
+    <!-- Symbols shared by every language -->
+    <string name="history_date_source" translatable="false">%1$s · %2$s</string>
+    <string name="percent" translatable="false">%1$s%%</string>
+    <string name="practice_accel_value" translatable="false">%1$d%%</string>
+    <string name="accel_spread_value" translatable="false">±%1$s%%</string>
+    <string name="score_none" translatable="false">–</string>
+    <string name="separator" translatable="false">" · "</string>
+    <string name="label_value" translatable="false">%1$s: %2$s</string>
 </resources>

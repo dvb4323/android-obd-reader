@@ -1,12 +1,11 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
 
 /** Exercise instructions reachable from preparation. */
-class ExerciseInfoActivity : Activity() {
+class ExerciseInfoActivity : TrainerActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val exercise = Exercise.entries.find { it.name == intent.getStringExtra(EXTRA_EXERCISE) }

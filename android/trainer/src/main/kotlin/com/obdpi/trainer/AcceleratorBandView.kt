@@ -54,7 +54,7 @@ class AcceleratorBandView(context: Context, attrs: AttributeSet) : View(context,
         fun x(percent: Float) = arrow + (width - 2 * arrow).coerceAtLeast(0f) * percent / 100
         drawTrack(canvas, mid, track, ::x)
         for (limit in listOf(ACCEL_TARGET_MIN, ACCEL_TARGET_MAX)) {
-            canvas.drawText("$limit%", x(limit.toFloat()), height - labels.descent(), labels)
+            canvas.drawText(context.getString(R.string.practice_accel_value, limit), x(limit.toFloat()), height - labels.descent(), labels)
         }
 
         // The arrow sits above the track and its line crosses it, so the band stays readable underneath.

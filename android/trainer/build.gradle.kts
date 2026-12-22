@@ -21,6 +21,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    // The language is chosen in the app, so an app bundle must always install all of them.
+    bundle { language { enableSplit = false } }
+
     // Debug builds carry the gateway's own simulator profile for the built-in test source (src/debug).
     sourceSets.getByName("debug").assets.srcDirs("../../config", "../../dbc")
     packaging {

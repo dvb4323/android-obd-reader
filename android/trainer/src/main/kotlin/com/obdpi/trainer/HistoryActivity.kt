@@ -1,6 +1,5 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
@@ -15,10 +14,8 @@ import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -27,12 +24,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 
-class HistoryActivity : Activity() {
+class HistoryActivity : TrainerActivity() {
     private val scope = MainScope()
-    private val locale = Locale.forLanguageTag("vi-VN")
-    private val time = SimpleDateFormat("HH:mm · dd/MM/yyyy", locale)
-    private val day = SimpleDateFormat("dd/MM", locale)
-    private val numbers = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }
+    private val time by lazy { SimpleDateFormat(getString(R.string.date_time), locale) }
+    private val day by lazy { SimpleDateFormat(getString(R.string.date_short), locale) }
+    private val numbers by lazy { decimals(0, 2) }
     private lateinit var list: ListView
     private lateinit var state: View
     private var listPosition = 0
@@ -162,10 +158,10 @@ class HistoryActivity : Activity() {
         val measured = progress.points.filter { it.value != null }
         val picked = findViewById<TextView>(R.id.progress_picked)
         findViewById<ProgressView>(R.id.progress_chart).apply {
-            contentDescription = "$title. " + getString(
-                R.string.progress_description, describe(exercise, measured.first()), describe(exercise, measured.last()),
+            contentDescription = getString(
+                R.string.progress_description, title, describe(exercise, measured.first()), describe(exercise, measured.last()),
             )
-            show(progress, ::axisNumber) { picked.text = describe(exercise, it) }
+            show(progress, { axisNumber(it) }) { picked.text = describe(exercise, it) }
         }
     }
 
@@ -235,10 +231,10 @@ class HistoryActivity : Activity() {
         findViewById<TextView>(R.id.history_measurement).text = score?.columns?.first()?.second ?: measurement(summary) ?: getString(R.string.result_no_measurement)
         findViewById<TextView>(R.id.history_goal).text = goal ?: getString(R.string.history_missing_goal)
         showOptional(R.id.history_score, score?.let { text ->
-            val figures = text.columns.drop(1).filterNotNull().map { (label, value) -> "${getString(label)}: $value" }
+            val figures = text.columns.drop(1).filterNotNull().map { (label, value) -> getString(R.string.label_value, getString(label), value) }
             (listOfNotNull(text.summary) + figures + listOfNotNull(text.detail)).joinToString("\n")
         })
-        showOptional(R.id.history_reason, attempt.reason?.takeIf { it.isNotBlank() })
+        showOptional(R.id.history_reason, attempt.reason?.takeIf { it.isNotBlank() }?.let { reasonText(it) })
         showOptional(R.id.history_attempt_limit, parameters.duration("attempt_ms")?.let {
             getString(R.string.history_attempt_limit, seconds(it))
         })

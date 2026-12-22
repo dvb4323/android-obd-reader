@@ -1,14 +1,8 @@
-<resources>
-    <color name="ground">#111B21</color>
-    <color name="panel">#19272E</color>
-    <color name="rule">#36474F</color>
-    <color name="ink">#F0F4F3</color>
-    <color name="muted">#B4C4C8</color>
-    <color name="accent">#92DFCE</color>
-    <color name="warm">#EEC687</color>
-    <color name="cue_track">#4D111B21</color>
-    <style name="TrainerTheme" parent="@android:style/Theme.Material.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="TrainerTheme" parent="TrainerBase">
         <item name="android:windowBackground">@color/ground</item>
+        <!-- Android draws this before the app starts, so it can't follow the setting. Dark is the default theme. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#111B21</item>
         <item name="android:statusBarColor">@color/ground</item>
         <item name="android:navigationBarColor">@color/ground</item>
         <item name="android:colorAccent">@color/accent</item>
@@ -43,6 +37,36 @@
         <item name="android:layout_marginEnd">18dp</item>
         <item name="android:drawablePadding">7dp</item>
         <item name="android:textSize">15sp</item>
+    </style>
+    <style name="SettingRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="SettingLabel" parent="ScreenTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">12dp</item>
+        <item name="android:textSize">21sp</item>
+    </style>
+    <style name="SettingChoices">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="ChoiceButton" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:background">@drawable/choice_button</item>
+        <item name="android:button">@null</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/choice_button_text</item>
+        <item name="android:textSize">16sp</item>
     </style>
     <style name="BodyText">
         <item name="android:textSize">17sp</item>

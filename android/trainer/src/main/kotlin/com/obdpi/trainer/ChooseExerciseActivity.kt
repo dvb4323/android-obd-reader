@@ -1,6 +1,5 @@
 package com.obdpi.trainer
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -14,7 +13,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-class ChooseExerciseActivity : Activity() {
+class ChooseExerciseActivity : TrainerActivity() {
     private val scope = MainScope()
     private lateinit var source: TextView
     private lateinit var learner: TextView
@@ -42,6 +41,9 @@ class ChooseExerciseActivity : Activity() {
         learner.setOnClickListener { startActivity(Intent(this, LearnersActivity::class.java)) }
         findViewById<View>(R.id.history).setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
+        }
+        findViewById<View>(R.id.settings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
         val list = findViewById<LinearLayout>(R.id.exercises)
         val exerciseLayout = if (shallowLandscape) R.layout.exercise_tile else R.layout.exercise_row
