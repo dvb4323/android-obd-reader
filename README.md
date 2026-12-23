@@ -40,7 +40,7 @@ Teammate **chỉ dùng WebSocket hoặc SDK** ([Kotlin](android/client/src/main/
 ## Bắt đầu nhanh
 
 **Android (gateway thật):**
-- **APK dựng sẵn**: [release/obdpi-gateway-0.4.0-debug.apk](release/obdpi-gateway-0.4.0-debug.apk), bản debug tự ký, Android 8.0+. Cài được lên Pi (AOSP) hoặc điện thoại: chép file sang máy rồi mở để cài, hoặc dùng `adb install -r <file>`. Nếu máy đã có bản build trên máy khác (khóa ký khác) thì gỡ bản cũ trước.
+- **APK dựng sẵn**: [release/obdpi-gateway-0.4.0-debug.apk](release/obdpi-gateway-0.4.0-debug.apk), bản debug tự ký, Android 8.0+, cài được lên điện thoại, máy ảo hoặc Pi. Hướng dẫn cài và chạy cho người làm app UI: [release/README.md](release/README.md).
 - Build và chạy trên máy ảo: xem [android/README.md](android/README.md).
 - Cài lên Pi4 (AOSP 16): xem [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md), hoặc `scripts\pi_install.bat <IP của Pi>` sau khi build.
 - Nhiều hãng xe: mỗi xe một hồ sơ `vehicles/<id>.yaml`, tự nhận theo VIN, thêm xe không cần build lại: xem [docs/VEHICLES.md](docs/VEHICLES.md).
