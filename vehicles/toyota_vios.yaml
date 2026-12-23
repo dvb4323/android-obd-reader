@@ -1,0 +1,53 @@
+# HỒ SƠ XE: Toyota Vios số tự động (đời XP150, 2014–2023 ở Việt Nam).
+#
+# TỔNG HỢP từ tài liệu công khai của các đời Toyota khác (Vios không có trong tài liệu nào) — CHƯA kiểm chứng trên
+# Vios. Bản đồ CAN ở dbc/toyota_vios.dbc, nguồn ghi trong file đó và docs/VEHICLES.md. Mỗi tín hiệu dưới đây có ít
+# nhất 2 nguồn độc lập trùng nhau (trừ dây an toàn / xi-nhan: 1 nguồn + code openpilot).
+#
+# BẮT BUỘC KIỂM CHỨNG trước khi dùng cho thử thách (docs/VEHICLES.md, mục "Hồ sơ Toyota Vios: nguồn và kiểm chứng"):
+#   xe đứng yên, máy nổ -> chuyển P/R/N/D, kéo/nhả phanh tay, đạp phanh, đánh lái, xi-nhan, mở cửa, tháo dây an toàn
+#   và xem giá trị trên màn hình gateway đổi ĐÚNG. Sai cần số N hoặc phanh tay thì interlock mất tác dụng.
+#   Không thấy giá trị CAN nào (chỉ có rpm/tốc độ từ PID) -> chạy re_capture.yaml, xem fps; báo lại để dò lại DBC.
+#
+# Chỉ mô tả CÁCH ĐỌC tín hiệu. Bluetooth, WebSocket, log và interlock (an toàn) lấy từ hồ sơ adapter.
+
+vehicle:
+  name: "Toyota Vios (XP150, số tự động)"
+  make: Toyota
+  model: Vios
+  years: [2014, 2023]
+  # Tự nhận theo VIN: điền 8 ký tự đầu VIN của xe (dòng "Xe đọc được: VIN ..." trên màn hình chính) rồi bỏ dấu #.
+  # Không dùng wmi: cùng nhà máy còn ráp Fortuner/Innova/Corolla Cross... có thể khác bản đồ CAN.
+  # vin_pattern: "^XXXXXXXX"
+  notes: "Tổng hợp từ opendbc + tài liệu Yaris/Toyota khác, CHƯA kiểm chứng trên Vios: kiểm từng tín hiệu trước khi dùng."
+
+transport:
+  elm:
+    protocol: "0"           # tự dò; Vios XP150 là CAN 11-bit 500k -> đổi "6" khi màn hình báo ISO 15765-4 (CAN 11/500)
+    mode: hybrid            # nghe CAN (lọc đúng 8 ID bên dưới) + poll PID xen kẽ
+    hybrid_monitor_ms: 1000 # cửa sổ nghe dài: bắt được message chậm (cần số ~1 Hz) trong hầu hết mỗi chu kỳ
+    timeout_ms: 200
+    poll:
+      - { pid: "0C" }                               # rpm         (interlock dùng — PID chuẩn, chắc chắn đúng)
+      - { pid: "0D" }                               # speed_kph   (interlock dùng — PID chuẩn, chắc chắn đúng)
+      - { pid: "5A", signal: accel_pid_pct, every: 3 }   # đối chiếu với accel_pct từ CAN (xe không có 5A thì tự bỏ)
+      - { pid: "11", every: 5 }                     # throttle_pct
+      - { pid: "05", every: 20 }                    # coolant_c
+      - { pid: "42", every: 20 }                    # battery_v
+
+decoder:
+  dbc: ../dbc/toyota_vios.dbc
+  signals:
+    # --- an toàn (interlock dùng) ---
+    gear:          { message: GEAR_PACKET, signal: GEAR, map: { 32: "P", 16: "R", 8: "N", 0: "D", 1: "S" } }  # 0x3BC; mã lạ -> UNKNOWN -> chặn
+    parking_brake: { message: BODY_CONTROL_STATE, signal: PARKING_BRAKE }               # 0x620 bit 60, 1 = đang kéo
+    # --- thao tác lái ---
+    steer_deg:     { message: STEER_ANGLE_SENSOR, signal: STEER_ANGLE }                 # 0x025, 1.5°/bước, dương = trái
+    accel_pct:     { message: ENG1S01, signal: EACCP }                                  # 0x2C1 byte 6, 0.5 %/bước
+    brake_on:      { message: BRAKE_MODULE, signal: BRAKE_PRESSED }                     # 0x224 bit 5
+    turn_signal:   { message: BLINKERS_STATE, signal: TURN_SIGNALS, map: { 1: "LEFT", 2: "RIGHT", 3: "OFF" } }  # 0x614
+    seatbelt_on:   { message: BODY_CONTROL_STATE, signal: SEATBELT_DRIVER_UNLATCHED, scale: -1, offset: 1 }  # 1 - "chưa cài"
+    door_open:     { message: BODY_CONTROL_STATE, signal: DOOR_OPEN_ANY, threshold: 1 }  # 4 cửa gộp: >= 1 = có cửa mở
+    # --- chỉ để KIỂM CHỨNG bản đồ CAN (hiện ở dòng "Phụ:" trên app): phải gần bằng rpm / tốc độ từ PID ---
+    rpm_can:       { message: ENGINE_RPM, signal: RPM }                                 # 0x1C4 (đời cũ có thể là 0x2C4)
+    speed_can_kph: { message: SPEED, signal: SPEED }                                    # 0x0B4

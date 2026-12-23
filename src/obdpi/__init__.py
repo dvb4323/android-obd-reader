@@ -7,5 +7,5 @@ Pipeline: Transport (ELM327/Vgate qua Bluetooth | SocketCAN | Replay | Simulator
           -> WebSocket JSON (hợp đồng v1, xem docs/CONTRACT.md)
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 CONTRACT_VERSION = 1

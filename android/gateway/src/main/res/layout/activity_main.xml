@@ -43,6 +43,38 @@
                 android:layout_weight="1" />
         </LinearLayout>
 
+        <!-- Hồ sơ xe: một app cho nhiều hãng xe (vehicles/<id>.yaml), tự nhận theo VIN hoặc chọn tay -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/vehicle" />
+
+            <Spinner
+                android:id="@+id/spVehicle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnImport"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/import_vehicle"
+                android:textAllCaps="false" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvVehicle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -101,6 +133,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnUds"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/open_uds"
+            android:textAllCaps="false" />
 
         <!-- ===== Dữ liệu sống (qua VehicleClient, giống UI teammate) ===== -->
         <TextView

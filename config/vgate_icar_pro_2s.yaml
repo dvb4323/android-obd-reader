@@ -1,7 +1,12 @@
-# Xe THẬT (SỐ TỰ ĐỘNG) qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
+# HỒ SƠ ADAPTER cho xe THẬT (SỐ TỰ ĐỘNG) qua Vgate iCar Pro 2S (Bluetooth Classic SPP, PIN 1234, tên "Android-Vlink").
 #   Android (nền chính): app "OBD Gateway" -> chọn hồ sơ này + chọn Vgate trong danh sách đã ghép đôi -> Start.
 #                        MAC chọn trên app sẽ GHI ĐÈ link.mac bên dưới.
 #   PC (dò tín hiệu):    python main.py run -c config/vgate_icar_pro_2s.yaml  (Windows: link.type serial, port COMx)
+#
+# NHIỀU HÃNG XE: phần phụ thuộc xe (protocol, poll PID/DID, DBC) nằm trong HỒ SƠ XE vehicles/<id>.yaml, được ghép
+#   đè lên file này: transport.elm (trừ link) + decoder. Interlock/state/publisher/logging bên dưới LUÔN lấy từ đây
+#   (file xe không được đụng tới). Chọn xe trên app ("Tự nhận theo VIN" mặc định) hoặc `run --vehicle auto|<id>`.
+#   Không hồ sơ xe nào khớp -> chạy đúng file này (PID chuẩn, chạy được trên mọi xe). Xem docs/VEHICLES.md.
 #
 # TRẠNG THÁI: chưa có DBC của xe -> mode "hybrid" tự chạy như "poll" (chưa có ID nào để lọc; nghe cả bus mỗi chu kỳ
 #   sẽ gây BUFFER FULL):
@@ -42,6 +47,8 @@ transport:
       # Vị trí cần số số tự động thường có ở hộp số (TCM, thường header 7E1 -> trả lời 7E9):
       # - { name: gear, header: "7E1", request: "22XXXX", byte: 0, length: 1, map: { 0: "P", 1: "R", 2: "N", 3: "D" } }
       # - { name: steer_deg, header: "7D0", request: "22F010", byte: 0, length: 2, signed: true, scale: 0.1 }
+      # BMW F/G (ví dụ X3 F25/G01): KHÔNG sửa ở đây — dùng hồ sơ xe vehicles/bmw_fg.yaml (tự nhận theo VIN). Dò DID
+      # thật bằng màn hình "Dò DID BMW" rồi bấm "Lưu thành hồ sơ xe" (hoặc `udsscan --save-vehicle "Tên xe"`).
 
 decoder:
   dbc: ../dbc/vehicle.dbc   # chưa có cũng chạy được (khi signals trống chỉ dùng PID)

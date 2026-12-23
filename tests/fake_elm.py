@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any, Callable
 
 from obdpi.elm.link import ByteLink, LinkError
 
@@ -164,6 +165,104 @@ class FakeElm(ByteLink):
         elif norm.startswith("AT"):
             out.append("OK")
         else:
-            key = norm if norm in self.responses or len(norm) % 2 == 0 else norm[:-1]  # bỏ số "response count"
-            out += self.responses.get(key, ["NO DATA"])
+            out += self._respond(norm)
         self.rx += ("\r".join(out) + "\r\r>").encode()
+
+    def _respond(self, norm: str) -> list[str]:
+        key = norm if norm in self.responses or len(norm) % 2 == 0 else norm[:-1]  # bỏ số "response count"
+        return self.responses.get(key, ["NO DATA"])
+
+
+# --------------------------------------------------------------------------- BMW (CAN Extended Addressing)
+
+BmwValue = bytes | Callable[[dict[str, Any]], bytes]
+
+
+class BmwFakeElm(FakeElm):
+    """Xe BMW F/G giả: gateway chặn, chỉ trả lời UDS 0x22 theo địa chỉ mở rộng.
+
+    Chỉ trả lời khi ELM được cấu hình ĐÚNG như xe thật đòi hỏi: ATSH6F1, ATCEA<ecu>, ATCRA = 6<ecu> (hoặc không lọc),
+    và chỉ gửi Consecutive Frame khi flow control tuỳ biến đúng (ATFCSH6F1, ATFCSD<ecu>30..., ATFCSM1).
+    `ecus[addr][did]` = dữ liệu sau "62 <DID>" (bytes) hoặc hàm(state) -> bytes; `state` đổi được giữa các lần chụp.
+    """
+
+    def __init__(self, ecus: dict[int, dict[int, BmwValue]], state: dict[str, Any] | None = None,
+                 pending: set[tuple[int, int]] | None = None, **kw: Any):
+        super().__init__(**kw)
+        self.ecus = ecus
+        self.state: dict[str, Any] = dict(state or {})
+        self.pending = pending or set()  # (ecu, did) trả "7F 22 78" trước phản hồi thật
+        self.header = "7DF"
+        self.cea: int | None = None
+        self.cra: str | None = None
+        self.fcsh: str | None = None
+        self.fcsd: str | None = None
+        self.fcsm = 0
+        self.requests: list[tuple[str, int | None, str]] = []  # (header, cea, lệnh)
+
+    def _handle(self, cmd: str) -> None:
+        norm = cmd.replace(" ", "").upper()
+        if norm == "ATZ":
+            self.header, self.cea, self.cra, self.fcsh, self.fcsd, self.fcsm = "7DF", None, None, None, None, 0
+        elif norm.startswith("ATSH"):
+            self.header = norm[4:]
+        elif norm == "ATCEA":
+            self.cea = None
+        elif norm.startswith("ATCEA"):
+            self.cea = int(norm[5:], 16)
+        elif norm == "ATCRA" or norm == "ATAR":
+            self.cra = None
+        elif norm.startswith("ATCRA"):
+            self.cra = norm[5:]
+        elif norm.startswith("ATFCSH"):
+            self.fcsh = norm[6:]
+        elif norm.startswith("ATFCSD"):
+            self.fcsd = norm[6:]
+        elif norm.startswith("ATFCSM"):
+            self.fcsm = int(norm[6:])
+        super()._handle(cmd)
+
+    def _respond(self, norm: str) -> list[str]:
+        count = None
+        req = norm
+        if len(req) % 2:
+            count, req = int(req[-1], 16), req[:-1]
+        self.requests.append((self.header, self.cea, req))
+        if self.cea is None:
+            lines = super()._respond(req)
+            if self.cra:  # ATCRA còn đặt từ request BMW -> ELM lọc mất phản hồi 7E8
+                lines = [x for x in lines if x.startswith(self.cra)] or ["NO DATA"]
+            return lines[:count] if count else lines
+        ecu = self.cea
+        if self.header != "6F1" or ecu not in self.ecus or not req.startswith("22") or len(req) != 6:
+            return ["NO DATA"]
+        rx = f"{0x600 + ecu:03X}"
+        if self.cra not in (None, rx):
+            return ["NO DATA"]
+        did = int(req[2:], 16)
+        value = self.ecus[ecu].get(did)
+        if value is None:
+            lines = [self._sf(rx, bytes([0x7F, 0x22, 0x31]))]
+        else:
+            data = value(self.state) if callable(value) else value
+            lines = self._frames(ecu, rx, bytes([0x62, did >> 8, did & 0xFF]) + data)
+            if (ecu, did) in self.pending:
+                lines = [self._sf(rx, bytes([0x7F, 0x22, 0x78])), *lines]
+        return lines[:count] if count else lines
+
+    @staticmethod
+    def _sf(rx: str, payload: bytes) -> str:
+        return rx + bytes([0xF1, len(payload), *payload]).hex().upper()
+
+    def _frames(self, ecu: int, rx: str, payload: bytes) -> list[str]:
+        if len(payload) <= 6:  # 8 byte = F1 + PCI + 6 byte dữ liệu
+            return [self._sf(rx, payload)]
+        lines = [rx + bytes([0xF1, 0x10 | (len(payload) >> 8), len(payload) & 0xFF, *payload[:5]]).hex().upper()]
+        fc_ok = self.fcsm == 1 and self.fcsh == "6F1" and (self.fcsd or "").startswith(f"{ecu:02X}30")
+        if not fc_ok:
+            return lines  # flow control sai -> ECU không gửi tiếp
+        rest, seq = payload[5:], 1
+        while rest:
+            lines.append(rx + bytes([0xF1, 0x20 | (seq & 0xF), *rest[:6]]).hex().upper())
+            rest, seq = rest[6:], seq + 1
+        return lines

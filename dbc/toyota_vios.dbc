@@ -1,0 +1,69 @@
+VERSION "obdpi-toyota-vios-1"
+
+
+NS_ :
+
+BS_:
+
+BU_: XXX
+
+
+BO_ 37 STEER_ANGLE_SENSOR: 8 XXX
+ SG_ STEER_ANGLE : 3|12@0- (1.5,0) [-500|500] "deg" XXX
+ SG_ STEER_FRACTION : 39|4@0- (0.1,0) [-0.7|0.7] "deg" XXX
+ SG_ STEER_RATE : 35|12@0- (1,0) [-2000|2000] "deg/s" XXX
+
+BO_ 180 SPEED: 8 XXX
+ SG_ ENCODER : 39|8@0+ (1,0) [0|255] "" XXX
+ SG_ SPEED : 47|16@0+ (0.01,0) [0|250] "km/h" XXX
+ SG_ CHECKSUM : 63|8@0+ (1,0) [0|255] "" XXX
+
+BO_ 452 ENGINE_RPM: 8 XXX
+ SG_ RPM : 7|16@0- (0.78125,0) [0|8000] "rpm" XXX
+ SG_ ENGINE_RUNNING : 27|1@0+ (1,0) [0|1] "" XXX
+
+BO_ 548 BRAKE_MODULE: 8 XXX
+ SG_ BRAKE_PRESSURE : 43|12@0+ (1,0) [0|4047] "" XXX
+ SG_ BRAKE_PRESSED : 5|1@0+ (1,0) [0|1] "" XXX
+
+BO_ 705 ENG1S01: 8 XXX
+ SG_ EACCP : 55|8@0+ (0.5,0) [0|127.5] "%" XXX
+ SG_ ENG01SUM : 63|8@0+ (1,0) [0|255] "" XXX
+
+BO_ 956 GEAR_PACKET: 8 XXX
+ SG_ SPORT_ON : 2|1@0+ (1,0) [0|1] "" XXX
+ SG_ GEAR : 13|6@0+ (1,0) [0|63] "" XXX
+ SG_ SPORT_GEAR_ON : 33|1@0+ (1,0) [0|1] "" XXX
+ SG_ SPORT_GEAR : 38|3@0+ (1,0) [0|7] "" XXX
+ SG_ DRIVE_ENGAGED : 47|1@0+ (1,0) [0|1] "" XXX
+
+BO_ 1556 BLINKERS_STATE: 8 XXX
+ SG_ BLINKER_BUTTON_PRESSED : 15|1@0+ (1,0) [0|1] "" XXX
+ SG_ HAZARD_LIGHT : 27|1@0+ (1,0) [0|1] "" XXX
+ SG_ TURN_SIGNALS : 29|2@0+ (1,0) [0|3] "" XXX
+
+BO_ 1568 BODY_CONTROL_STATE: 8 XXX
+ SG_ METER_DIMMED : 38|1@0+ (1,0) [0|1] "" XXX
+ SG_ PARKING_BRAKE : 60|1@0+ (1,0) [0|1] "" XXX
+ SG_ SEATBELT_DRIVER_UNLATCHED : 62|1@0+ (1,0) [0|1] "" XXX
+ SG_ DOOR_OPEN_FL : 45|1@0+ (1,0) [0|1] "" XXX
+ SG_ DOOR_OPEN_FR : 44|1@0+ (1,0) [0|1] "" XXX
+ SG_ DOOR_OPEN_RR : 43|1@0+ (1,0) [0|1] "" XXX
+ SG_ DOOR_OPEN_RL : 42|1@0+ (1,0) [0|1] "" XXX
+ SG_ DOOR_OPEN_ANY : 45|4@0+ (1,0) [0|15] "" XXX
+
+
+CM_ "Toyota Vios (XP150, so tu dong) - DBC TONG HOP tu tai lieu cong khai cua cac doi Toyota khac, CHUA kiem chung tren Vios. Nguon: commaai/opendbc (MIT, Copyright (c) 2020 Comma.ai, Inc.) _toyota_2017.dbc, toyota_new_mc_pt.dbc, toyota_2017_ref_pt.dbc; P1kachu/talking-with-cars toyota-yaris.md; fabiobaltieri/toyothack; cydia2020/toyota-can-bus-multitool. Xem docs/VEHICLES.md.";
+CM_ BO_ 37 "Goc lai tu cam bien goc lai (thuong chi co tren xe co VSC / can bang dien tu). opendbc + Highlander 2015: x1.5 deg.";
+CM_ SG_ 37 STEER_ANGLE "Duong = danh lai sang TRAI (quy uoc openpilot/ISO, trung hop dong v1). Phan le 0.1 deg nam o STEER_FRACTION.";
+CM_ BO_ 180 "Toc do xe. 4 nguon trung nhau (opendbc, cydia2020, toyothack, P1kachu Yaris): byte 5-6 x0.01 km/h. Chi dung de doi chieu voi PID 0D.";
+CM_ BO_ 452 "Vong tua (opendbc, Highlander 2015). Doi cu (Yaris/Vitz) co the dung 0x2C4 thay vi 0x1C4. Chi dung de doi chieu voi PID 0C.";
+CM_ SG_ 548 BRAKE_PRESSED "Cong tac phanh. opendbc toyota_new_mc_pt BRAKE_MODULE; P1kachu Yaris 'brake-b 0x224 bit 2' (danh so tu MSB) = bit 5 o day; toyothack 0x224 byte 0.";
+CM_ SG_ 705 EACCP "Ten Toyota (toyota_2017_ref_pt ENG1S01): % ban dap ga, 0.5 %/bit. opendbc GAS_PEDAL cung byte 6 (0.005). toyothack: 'throttle' byte 6.";
+CM_ SG_ 956 GEAR "Vi tri can so: P=32 R=16 N=8 D=0 S=1 (opendbc VAL_). Toyota ref ECT1S92: B_P bit 13, B_R bit 12, B_N bit 11 - khop. Gia tri khac (2, L, B...) -> UNKNOWN -> interlock chan.";
+CM_ SG_ 1556 TURN_SIGNALS "Can xi-nhan: 1 trai, 2 phai, 3 tat (opendbc VAL_, openpilot carstate). Khong nhap nhay -> khong can hold_true_s.";
+CM_ SG_ 1568 PARKING_BRAKE "1 = dang keo phanh tay (openpilot carstate: == 1). P1kachu Yaris: 0x620 bit 59 tu MSB = bit 60 o day.";
+CM_ SG_ 1568 SEATBELT_DRIVER_UNLATCHED "1 = CHUA cai day an toan ghe lai -> hop dong seatbelt_on = 1 - gia tri.";
+CM_ SG_ 1568 DOOR_OPEN_ANY "4 bit cua (FL FR RR RL, bit 45..42) gop lai: khac 0 = co cua mo. P1kachu doi cho FL/FR so voi opendbc nen dung tong.";
+VAL_ 956 GEAR 0 "D" 1 "S" 8 "N" 16 "R" 32 "P" ;
+VAL_ 1556 TURN_SIGNALS 3 "none" 2 "right" 1 "left" ;

@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 The lower layer ("vehicle gateway") of a driving-trainer system for a university project. It reads a real car (automatic transmission) through an OBD-II adapter (Vgate iCar Pro 2S, ELM327 v2.3, Bluetooth Classic SPP). It decodes CAN with a DBC into canonical signals: steering, brake, accelerator, gear, parking brake, turn signal, seatbelt and door. A safety interlock decides whether a challenge may run. The result goes out as WebSocket JSON (contract v1, 30 Hz) to a **separate** UI/challenge app that a teammate builds.
 
 The same gateway exists twice:
-- `android/` (Kotlin): **the main product**. It runs on a Raspberry Pi 4 with LineageOS 23.2 (Android 16).
-- `src/obdpi/` + `main.py` (Python): laptop tooling (`probe`, `record`, `analyze --rank`, `mock`, `soak`, `bench`). It is also the reference implementation the Kotlin tests mirror, and a fallback gateway on Raspberry Pi OS (systemd).
+- `android/` (Kotlin): **the main product**. It runs on a Raspberry Pi 4 with AOSP 16 (KonstaKANG build, Android 16, API 36); LineageOS 23.2 (same API level) also works. It is a plain APK: no platform signing, no root, no AOSP-specific code.
+- `src/obdpi/` + `main.py` (Python): laptop tooling (`probe`, `record`, `analyze --rank`, `udsscan`, `vehicles`, `mock`, `soak`, `bench`). It is also the reference implementation the Kotlin tests mirror, and a fallback gateway on Raspberry Pi OS (systemd).
 
 Code comments, docs, log messages and user-facing errors are in Vietnamese. Keep new ones in Vietnamese.
 
@@ -18,11 +18,15 @@ Code comments, docs, log messages and user-facing errors are in Vietnamese. Keep
 ```bash
 python -m venv .venv && .venv\Scripts\activate      # Linux: source .venv/bin/activate
 pip install -e ".[dev]"                             # tests import `obdpi`, so the package must be installed
-pytest                                              # ~103 tests, ~20 s, no hardware
+pytest                                              # ~130 tests, ~25 s, no hardware
 pytest tests/test_elm.py::test_query_refuses_write_services   # single test
 python main.py mock                                 # simulator + ws://localhost:8765
 python main.py run -c config/vgate_icar_pro_2s.yaml
 python main.py analyze logs/x.log --markers logs/x_markers.csv --rank
+python main.py udsscan --serial COM5                # BMW DID discovery (interactive); --analyze logs/uds_x.json offline
+python main.py udsscan --analyze logs/uds_x.json --save-vehicle "BMW X3 của tôi"   # scan -> vehicles/<slug>.yaml
+python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle auto   # auto | generic | <id> | path.yaml
+python main.py vehicles --vin WBAWY3105L0123456 --check             # list profiles, show VIN match, merge-check all
 ```
 `main.py` puts `src/` on `sys.path` and checks third-party modules before it runs. No linter or formatter is configured.
 
@@ -31,16 +35,19 @@ On Windows, Vietnamese characters in the path break the Gradle/JVM classpath, so
 ```bat
 set "JAVA_HOME=D:\Android Studio\Android\jbr"
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test                                   :: 51 JVM tests, no device needed
+gradlew :core:test :client:test                                   :: 79 JVM tests, no device needed
 gradlew :core:test --tests "com.obdpi.core.ElmTest"                :: one class
 gradlew :core:test --tests "com.obdpi.core.ElmTest.queryRefusesWriteServices"
 gradlew :gateway:assembleDebug                                    :: gateway/build/outputs/apk/debug/gateway-debug.apk
 ```
-Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `ClientTest`.
+Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `VehicleTest`, `ClientTest`.
+
+Install on the Pi (AOSP 16, ADB over Wi-Fi): `scripts\pi_install.bat <pi-ip>`. It runs `adb connect`, installs the gateway (+ `:trainer` APK if built), grants BLUETOOTH_CONNECT/POST_NOTIFICATIONS, whitelists from doze, and launches the app once so `BootReceiver` works. Do not run it during development checks: it installs onto whatever device ADB sees.
 
 Drive the app on a device or emulator:
 ```bat
 adb shell am start-foreground-service -n com.obdpi.gateway/.GatewayService -a com.obdpi.gateway.START --es profile mock.yaml
+adb shell am start-foreground-service -n com.obdpi.gateway/.GatewayService -a com.obdpi.gateway.START --es profile vgate_icar_pro_2s.yaml --es vehicle auto
 adb forward tcp:8765 tcp:8765 && python main.py soak --url ws://127.0.0.1:8765 --minutes 5
 adb logcat -s obdpi
 ```
@@ -72,12 +79,21 @@ A logic change in one implementation needs the same change in the other:
 | `logger.py` | `core/log/Loggers.kt` |
 | `app.py` + `publisher.py` | `core/Gateway.kt` + `core/server/WsServer.kt` |
 | `client.py` | `client/VehicleClient.kt` |
+| `uds_scan.py` (`udsscan` CLI) | `core/uds/UdsScan.kt` + `gateway/UdsScanActivity.kt` |
+| `vehicles.py` (`vehicles` CLI, `--vehicle`) | `core/vehicle/Vehicles.kt` + `GatewayService` auto-switch + `MainActivity` "Xe" picker |
 | systemd + `scripts/setup_pi.sh` | `gateway/GatewayService.kt` + `BootReceiver.kt` |
 
 Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `client` (SDK for the teammate's UI: OkHttp + coroutines `StateFlow`/`SharedFlow`), `gateway` (the Android app: foreground service of type `connectedDevice`, RFCOMM, boot receiver, diagnostic `MainActivity`; the activity reads live data through the `client` SDK itself).
 
 ### Files shared by both implementations
-- `config/*.yaml`: both loaders **reject unknown keys**. Relative paths resolve against the config file's own directory. The Gradle task `copyObdpiAssets` packs `config/` and `dbc/` into the APK. At runtime `ConfigStore` syncs them to `/sdcard/Android/data/com.obdpi.gateway/files/obdpi/` and keeps files the user edited on the device (SHA-256 manifest `.bundled.json`).
+- `config/*.yaml`: both loaders **reject unknown keys**. Relative paths resolve against the config file's own directory. The Gradle task `copyObdpiAssets` packs `config/`, `vehicles/` and `dbc/` into the APK. At runtime `ConfigStore` syncs them to `/sdcard/Android/data/com.obdpi.gateway/files/obdpi/` and keeps files the user edited on the device (SHA-256 manifest `.bundled.json`).
+- `vehicles/*.yaml` (vehicle profiles, `docs/VEHICLES.md`): an optional second layer merged over an adapter profile by `load_config(base, vehicle)` / `ConfigLoader.load(base, vehicle)`.
+  - Dicts merge recursively. Lists and scalars replace. `decoder` is replaced whole. A relative `decoder.dbc` resolves against the vehicle file's directory.
+  - **Whitelist**: only `vehicle`, `transport.elm` (no `link`) and `decoder`. A vehicle file containing interlock/state/publisher/logging is rejected, so imported files cannot weaken safety. Keep it that way.
+  - Auto-pick by VIN: `vin_pattern` = 4 (pattern only, no wmi fallback), else `wmi` = 2; `years` gives +1 or disqualifies; ties go to the file name.
+  - `AppConfig.vehicle_id` / `vehicleId` = file stem, `""` = none. A simulator base is a ConfigError in Python; Android skips the vehicle choice.
+  - Android `Prefs.vehicle` = `auto` | `generic` | id. In auto mode `GatewayService` restarts the gateway when `Gateway.onVehicleInfo` brings a VIN that matches a different profile. Profiles that fail to load are skipped until the next Start.
+  - Tests: `test_vehicles.py` / `VehicleTest` (every shipped profile must merge onto every elm adapter profile).
 - `dbc/*.dbc`: `vehicle.dbc` is still an empty template (Phase 2 not done). That is why `decoder.signals: {}` in `vgate_icar_pro_2s.yaml`: on the real car only PIDs (rpm, speed, accel) work for now, and the interlock reports `gear_unknown` / `parking_brake_unknown` by design.
 - `src/obdpi/data/*.json` (VIN/DTC tables): the Kotlin `core` uses this directory as a resources srcDir.
 - Kotlin tests read the repo's `config/` and `dbc/` through the system property `obdpi.repoRoot`.
@@ -86,6 +102,7 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - Source of truth: `src/obdpi/contract.py` and `core/Contract.kt`. Both are tested against `docs/contract_v1.json` (`tests/test_contract_sync.py`, `ContractSyncTest`). The tests check `state`/`hello` key lists **exactly and in order**.
 - To change the contract: edit `contract.py`, regenerate with `cd src && python -m obdpi.contract > ../docs/contract_v1.json`, mirror the change in `Contract.kt`, and update `docs/CONTRACT.md`. Adding keys or values keeps `v: 1`. A breaking change bumps the version.
 - `coerce()` maps NaN/Infinity to `null`. Enum values outside the allowed set become `"UNKNOWN"`.
+- `vehicle` (in `hello`, `vehicle_info`, `get_vehicle_info`) always carries `profile: {"id","name"}` (`generic` / `simulator` / vehicle id), set by `profile_info()` / `Vehicles.profileInfo()`. `get_status` has `vehicle_profile`.
 
 ### Safety invariants (covered by tests; do not weaken)
 - **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,22}` in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation.
@@ -96,9 +113,11 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - Init turns headers on (`ATH1`) and spaces off (`ATS0`). Lines are parsed using the **protocol's ID width** from `ATDPN`, so a corrupted 11-bit line never parses as a fake 29-bit frame.
 - Monitor filters come from the decoder's `wanted_ids` plus `monitor_ids`. STN filters (`STFAP`/`STFPA`) are auto-detected, with a fallback to ELM `ATCRA` or `ATCF`+`ATCM`. On `BUFFER FULL` the monitor restarts, with a storm backoff.
 - `hybrid` with no IDs to filter runs as `poll`. PID bitmap support is only concluded for ranges that were actually read.
-- Byte-level fakes: `tests/fake_elm.py` and `android/core/src/test/.../FakeElm.kt`.
+- CAN Extended Addressing (BMW F/G: send on `6F1` with the ECU address as byte 0, reply on `0x600+addr` starting with `F1`): a poll entry with `ext_addr` makes `query()` set `ATCEA` plus custom flow control (`ATFCSH/FCSD/FCSM1`). A later standard query turns them off again. Multi-frame replies cut by `response count = 1` raise `IncompleteResponse` and are re-read in full.
+- DID discovery for such cars: `uds_scan.py` / `core/uds/UdsScan.kt`. Steps: find ECUs → scan DID ranges → labelled snapshots → byte/bit/word analysis → suggested poll YAML. The session JSON format is shared by both. On Android it is `UdsScanActivity` ("Dò DID BMW"), whose worker state lives in `UdsScanHolder`; the gateway must be stopped because it holds the Bluetooth socket.
+- Byte-level fakes: `tests/fake_elm.py` and `android/core/src/test/.../FakeElm.kt`. `BmwFakeElm` (both) answers only when SH/CEA/CRA/flow control are set the way a real BMW needs.
 
 ## Conventions
 - `.gitattributes` forces LF for `.py .kt .kts .yaml .dbc .json .md .sh .service` and CRLF for `.bat`.
 - `logs/` and `*.log` are git-ignored, because real CAN logs contain the VIN.
-- Design docs live in `docs/`: `REQUIREMENTS_ANALYSIS.md` (requirements, risks K1–K10, acceptance criteria), `CONTRACT.md`, `REVERSE_ENGINEERING.md`, `ANDROID_SETUP.md`, `VGATE_ICAR_PRO_2S.md`, `PI_SETUP.md`. `CHANGELOG.md` records what has and has not been verified on real hardware.
+- Design docs live in `docs/`: `REQUIREMENTS_ANALYSIS.md` (requirements, risks K1–K10, acceptance criteria), `CONTRACT.md`, `VEHICLES.md`, `REVERSE_ENGINEERING.md`, `ANDROID_SETUP.md`, `VGATE_ICAR_PRO_2S.md`, `PI_SETUP.md`. `CHANGELOG.md` records what has and has not been verified on real hardware.

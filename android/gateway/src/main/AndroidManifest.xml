@@ -42,6 +42,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Dò DID BMW (UDS 0x22 chỉ đọc) — mở từ MainActivity -->
+        <activity
+            android:name=".UdsScanActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
         <!-- exported: app UI của teammate (hoặc adb) có thể bật/tắt gateway bằng intent, xem android/README.md -->
         <service
             android:name=".GatewayService"

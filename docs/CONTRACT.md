@@ -2,7 +2,7 @@
 
 > Đây là **ranh giới duy nhất** giữa hai phần. UI **không** gọi trực tiếp code ELM/CAN/DBC; UI chỉ nói chuyện qua WebSocket theo tài liệu này.
 > Có **hai bản gateway phát đúng hợp đồng này**:
-> - **Android (nền chính của đề tài)**: app `OBD Gateway` chạy trên Raspberry Pi 4 (LineageOS). Mã nguồn ở [`android/`](../android/README.md).
+> - **Android (nền chính của đề tài)**: app `OBD Gateway` chạy trên Raspberry Pi 4 (AOSP 16 hoặc LineageOS 23.2). Mã nguồn ở [`android/`](../android/README.md).
 > - **Python (PC)**: `python main.py mock` để dev UI trên Windows; `run` trên Raspberry Pi OS là phương án dự phòng.
 >
 > Nguồn sự thật trong code: [`android/core/.../Contract.kt`](../android/core/src/main/kotlin/com/obdpi/core/Contract.kt) và [`src/obdpi/contract.py`](../src/obdpi/contract.py). Cả hai được test đối chiếu với bản máy đọc được [`docs/contract_v1.json`](contract_v1.json), nên không thể lệch nhau.
@@ -28,14 +28,25 @@ Cả hai phát cùng một kịch bản xe số tự động.
 
 ### `hello` (1 lần, ngay khi kết nối)
 ```json
-{"v":1,"type":"hello","server":"obdpi","version":"0.3.0","platform":"android","rate_hz":30,
+{"v":1,"type":"hello","server":"obdpi","version":"0.4.0","platform":"android","rate_hz":30,
  "signals":["steer_deg","steer_rate_dps","accel_pct","brake_on","brake_pct","gear","rpm","speed_kph","parking_brake",
             "turn_signal","seatbelt_on","door_open"],
  "events":["gear_changed","brake_pressed","brake_released","interlock_changed","link_changed","vehicle_info",
            "turn_signal_changed","parking_brake_changed","seatbelt_changed","door_changed"],
- "link":{"type":"elm","state":"up"},"vehicle":{"vin":"...","dtcs":[...]},"ts":1732260000.1}
+ "link":{"type":"elm","state":"up"},
+ "vehicle":{"vin":"...","dtcs":[...],"profile":{"id":"bmw_fg","name":"BMW (D-CAN, đời ~2008+)"}},"ts":1732260000.1}
 ```
 `platform` là `android` hoặc `python`. UI nên đọc `signals` / `events` để biết server hỗ trợ gì.
+
+`vehicle.profile` là hồ sơ xe gateway đang dùng (xem [VEHICLES.md](VEHICLES.md)). Key này luôn có, kể cả trước khi đọc được VIN:
+
+| `id` | Ý nghĩa |
+|---|---|
+| `generic` | Không có hồ sơ xe: chỉ PID OBD chuẩn (rpm, tốc độ, ga). Thường thiếu cần số / phanh tay, nên interlock báo thiếu |
+| `simulator` | Xe giả lập |
+| tên file khác, ví dụ `bmw_fg` | Hồ sơ xe `vehicles/<id>.yaml` |
+
+`name` là tên hiển thị, có thể in lên UI ("Đang dùng hồ sơ: ..."). Ở chế độ tự nhận theo VIN, gateway có thể **chạy lại với hồ sơ khác** ngay sau khi đọc được VIN. UI chỉ thấy mất kết nối vài giây, rồi nhận `hello` mới với `profile` mới. SDK tự kết nối lại nên UI không phải làm gì thêm. Tín hiệu nào có hay không vẫn xem qua `valid` của `state`, không suy ra từ `profile`.
 
 ### `state` (30 Hz)
 ```json
@@ -112,8 +123,8 @@ Gửi `{"cmd": "...", "id": "tuỳ chọn"}`. Server trả về `{"v":1,"type":"
 | Lệnh                  | Tham số                                                                                    | Trả về                                                   | Ghi chú |
 |-----------------------|--------------------------------------------------------------------------------------------|----------------------------------------------------------|---------|
 | `ping`                |                                                                                            | `ts`                                                     | |
-| `get_status`          |                                                                                            | `status`: phiên bản, nền tảng, fps, transport, link, ID nhiều nhất, tuổi tín hiệu, lỗi log, interlock... (Android có thêm `android`: hồ sơ, thiết bị Bluetooth, số lần tự khởi động lại) | Dùng cho màn hình chẩn đoán |
-| `get_vehicle_info`    |                                                                                            | `vehicle` (VIN, DTC, protocol, adapter)                  | |
+| `get_status`          |                                                                                            | `status`: phiên bản, nền tảng, fps, transport, link, ID nhiều nhất, tuổi tín hiệu, lỗi log, interlock, `vehicle_profile`... (Android có thêm `android`: hồ sơ, lựa chọn xe, thiết bị Bluetooth, số lần tự khởi động lại) | Dùng cho màn hình chẩn đoán |
+| `get_vehicle_info`    |                                                                                            | `vehicle` (VIN, DTC, protocol, adapter, `profile`)       | |
 | `mark`                | `label`                                                                                    | `marked`, `file`                                         | Ghi mốc vào log CAN, ví dụ `"challenge_3_start"` |
 | `sim_set`             | `steer_deg`, `accel_pct`, `brake_on`, `brake_pct`, `gear`, `parking_brake`, `speed_kph`, `turn_signal`, `seatbelt_on`, `door_open` | `overrides` | **Chỉ dùng với xe giả lập**, để test các ca biên. Giá trị sai kiểu hoặc ngoài khoảng bị từ chối, không đổi gì |
 | `sim_reset`           |                                                                                            |                                                          | Bỏ các giá trị ghi đè |
@@ -152,3 +163,4 @@ File [`src/obdpi/client.py`](../src/obdpi/client.py) chỉ phụ thuộc thư vi
 | 1 | 2026-11-22 | Bản đầu tiên |
 | 1 | 2026-11-26 | **Bổ sung, tương thích ngược**: tín hiệu `turn_signal`, `seatbelt_on`, `door_open`; event `turn_signal_changed`, `parking_brake_changed`, `seatbelt_changed`, `door_changed`; lý do `settling`, `parking_brake_*`. Sửa lỗi hiển thị bảng (`brake_pct`, `parking_brake`, `engine_running` là kiểu `... \| null`) |
 | 1 | 2026-11-26 (0.3.0) | **Nền Android + xe số tự động**: thêm key `platform` trong `hello`; số cho phép mặc định chỉ còn **N** (theo đề tài). Bỏ các phần cho xe số sàn chưa từng phát hành cho UI (`clutch_on`, `clutch_pressed/released`, `confirm_gear`, `cancel_gear_confirm`, cảnh báo `gear_operator_confirmed`). Thêm `docs/contract_v1.json` và SDK Kotlin |
+| 1 | 2026-12-24 (0.4.0) | **Bổ sung, tương thích ngược**: `vehicle.profile` = `{"id","name"}` (hồ sơ xe đang dùng) trong `hello`, event `vehicle_info` và `get_vehicle_info`; `vehicle_profile` trong `get_status`. Không đổi key nào của `state`/`hello` |
