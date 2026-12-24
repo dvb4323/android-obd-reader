@@ -11,6 +11,7 @@ import com.obdpi.core.transport.ElmTransport
 import com.obdpi.core.transport.ReplayTransport
 import com.obdpi.core.transport.SimulatorTransport
 import com.obdpi.core.transport.Transport
+import com.obdpi.core.vehicle.Vehicles
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,6 +77,13 @@ class Gateway(
     @Volatile
     var extraStatus: (() -> Map<String, Any?>)? = null
 
+    /**
+     * Khi adapter đọc được thông tin xe (VIN...). Chạy trên thread engine, SAU khi state đã cập nhật.
+     * Android: chế độ "Tự nhận theo VIN" dùng hook này để chuyển sang hồ sơ xe khớp VIN.
+     */
+    @Volatile
+    var onVehicleInfo: ((VehicleInfo) -> Unit)? = null
+
     var exitCode = 0
         private set
 
@@ -96,6 +104,7 @@ class Gateway(
         }
         this.transport = transport ?: buildTransport(cfg, decoder?.wantedIds ?: emptyList(), linkFactory)
         state = VehicleStateStore(cfg.state, interlock, linkType = this.transport.kind)
+        state.setVehicleProfile(Vehicles.profileInfo(cfg))
         openLoggers()
         server = WsServer(
             cfg.publisher,
@@ -207,7 +216,10 @@ class Gateway(
             }
             is SignalUpdate -> state.apply(ev)
             is LinkStatus -> state.setLink(ev)
-            is VehicleInfo -> state.setVehicleInfo(ev)
+            is VehicleInfo -> {
+                state.setVehicleInfo(ev)
+                onVehicleInfo?.invoke(ev)
+            }
         }
     }
 
@@ -349,6 +361,7 @@ class Gateway(
             "sent_states" to sentStates,
             "loop_errors" to loopErrors,
             "link" to linkedMapOf("state" to state.linkState.wire, "detail" to state.linkDetail),
+            "vehicle_profile" to state.vehicleProfile,
         )
         extraStatus?.let { out.putAll(it()) }
         return out

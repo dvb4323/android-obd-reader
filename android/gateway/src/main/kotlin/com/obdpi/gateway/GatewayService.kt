@@ -16,6 +16,7 @@ import com.obdpi.core.Log
 import com.obdpi.core.config.AppConfig
 import com.obdpi.core.config.ConfigError
 import com.obdpi.core.config.ConfigLoader
+import com.obdpi.core.vehicle.Vehicles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +25,11 @@ import java.util.concurrent.Executors
 /**
  * Foreground service chạy [Gateway] liên tục trên Raspberry Pi (Android) — thay cho systemd service của bản Pi OS.
  *
- *  - START (intent `com.obdpi.gateway.START`, extra `profile` = tên file trong obdpi/config, `replay` = đường dẫn log):
- *    đồng bộ config/DBC, nạp hồ sơ, ghi đè MAC Bluetooth đã chọn, mở ws://0.0.0.0:8765, chạy transport.
+ *  - START (intent `com.obdpi.gateway.START`, extra `profile` = tên file trong obdpi/config, `vehicle` = auto | generic
+ *    | id hồ sơ xe, `replay` = đường dẫn log): đồng bộ config/DBC/hồ sơ xe, nạp hồ sơ adapter + ghép hồ sơ xe, ghi đè
+ *    MAC Bluetooth đã chọn, mở ws://0.0.0.0:8765, chạy transport.
+ *  - Hồ sơ xe "auto": đọc VIN -> hồ sơ khớp khác hồ sơ đang chạy thì chạy lại gateway với hồ sơ đó (nhớ cho lần
+ *    sau). Hồ sơ lỗi bị bỏ qua tới lần Start sau. Một APK dùng được cho nhiều hãng xe, không cần build lại.
  *  - Transport chết vì lỗi không lường trước -> tự khởi động lại gateway (backoff 2 -> 30 s), giống Restart=always.
  *  - Lỗi config -> KHÔNG lặp lại (sửa config rồi Start lại); lỗi khác (cổng bận...) -> thử lại.
  *  - START_STICKY + BootReceiver: hệ thống tự chạy lại service sau khi bị kill / khởi động máy.
@@ -38,6 +42,8 @@ class GatewayService : Service() {
     private var restarts = 0
     private var lastProfile: String? = null
     private var lastReplay: String? = null
+    private var lastVehicle: String = Vehicles.AUTO
+    private val badVehicles = mutableSetOf<String>() // hồ sơ xe nạp lỗi trong phiên này (chỉ dùng trên gateway-control)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,13 +59,18 @@ class GatewayService : Service() {
         }
         val profile = intent?.getStringExtra(EXTRA_PROFILE) ?: prefs.profile
         val replay = intent?.getStringExtra(EXTRA_REPLAY)
+        val vehicle = intent?.getStringExtra(EXTRA_VEHICLE) ?: prefs.vehicle
         prefs.profile = profile
+        prefs.vehicle = vehicle
         prefs.wantRunning = true
         goForeground(getString(R.string.notif_starting, profile))
         acquireWakeLock()
         restarts = 0
         main.removeCallbacksAndMessages(null)
-        worker.execute { startGateway(profile, replay) }
+        worker.execute {
+            badVehicles.clear() // Start lại = thử lại cả hồ sơ xe từng lỗi (có thể bạn vừa sửa file)
+            startGateway(profile, replay, vehicle)
+        }
         return START_STICKY
     }
 
@@ -74,20 +85,23 @@ class GatewayService : Service() {
 
     // ------------------------------------------------------------------ gateway lifecycle (thread gateway-control)
 
-    private fun startGateway(profile: String, replay: String?) {
+    private fun startGateway(profile: String, replay: String?, vehicle: String) {
         stopGateway()
         lastProfile = profile
         lastReplay = replay
+        lastVehicle = vehicle
         try {
             val store = ConfigStore(this)
             store.sync()
-            val cfg = ConfigLoader.load(store.configFile(profile))
+            val cfg = loadConfig(store, profile, replay, vehicle)
             applyOverrides(cfg, replay)
             val gw = Gateway(cfg, AndroidLinkFactory(applicationContext), platform = "android")
+            val vehicleName = Vehicles.profileInfo(cfg)["name"]?.toString()
             gw.extraStatus = {
                 mapOf(
                     "android" to linkedMapOf(
                         "profile" to profile,
+                        "vehicle_choice" to vehicle,
                         "replay" to replay,
                         "bluetooth_device" to Prefs(this).deviceName,
                         "service_restarts" to restarts,
@@ -98,18 +112,76 @@ class GatewayService : Service() {
                 )
             }
             gw.onFatal = { e -> main.post { scheduleRestart("transport lỗi: ${e.message}") } }
+            if (vehicle == Vehicles.AUTO && replay == null && cfg.transport.type == "elm") {
+                gw.onVehicleInfo = { info ->
+                    try {
+                        worker.execute { autoSwitch(gw, info.vin) }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) { // service đang dừng
+                    }
+                }
+            }
             gw.start()
             gateway = gw
-            _status.value = ServiceStatus(true, profile, gw.port, null, restarts, System.currentTimeMillis(), cfg.transport.type)
-            updateNotification(getString(R.string.notif_running, gw.port, replay?.substringAfterLast('/') ?: profile))
-            Log.i(TAG, "Gateway chạy: hồ sơ $profile, ws://127.0.0.1:${gw.port}")
+            _status.value = ServiceStatus(
+                true, profile, gw.port, null, restarts, System.currentTimeMillis(), cfg.transport.type,
+                vehicle = vehicleName, vehicleId = cfg.vehicleId, vehicleChoice = vehicle,
+            )
+            val what = replay?.substringAfterLast('/') ?: profile
+            updateNotification(getString(R.string.notif_running, gw.port, "$what · ${vehicleName ?: "?"}"))
+            Log.i(TAG, "Gateway chạy: hồ sơ $profile, xe ${vehicleName ?: "?"} ($vehicle), ws://127.0.0.1:${gw.port}")
         } catch (e: Exception) {
             val msg = if (e is ConfigError) "Lỗi config: ${e.message}" else "${e.javaClass.simpleName}: ${e.message}"
             Log.e(TAG, "Không chạy được gateway ($profile): $msg", e)
-            _status.value = ServiceStatus(false, profile, null, msg, restarts, 0, null)
+            _status.value = ServiceStatus(false, profile, null, msg, restarts, 0, null, vehicleChoice = vehicle)
             updateNotification(msg)
             if (e !is ConfigError) main.post { scheduleRestart(msg) }
         }
+    }
+
+    /**
+     * Hồ sơ adapter + hồ sơ xe theo lựa chọn [vehicle]:
+     *  - xe giả lập: bỏ qua lựa chọn xe (DBC giả lập riêng),
+     *  - "generic": chỉ hồ sơ adapter (PID OBD chuẩn),
+     *  - "auto": hồ sơ khớp VIN lần trước (nếu hồ sơ adapter có đọc VIN — re_capture tắt đọc VIN nên giữ nguyên để
+     *    ghi CAN thô); hồ sơ đó lỗi -> bỏ qua trong phiên này, chạy OBD chung,
+     *  - id: đúng hồ sơ đó; lỗi -> báo lỗi (bạn đã chọn tay, cần biết file hỏng).
+     */
+    private fun loadConfig(store: ConfigStore, profile: String, replay: String?, vehicle: String): AppConfig {
+        val baseFile = store.configFile(profile)
+        val base = ConfigLoader.load(baseFile)
+        if (base.transport.type == "simulator") return base
+        val prefs = Prefs(this)
+        val lib = store.vehicleLibrary()
+        val id = when (vehicle) {
+            Vehicles.GENERIC -> ""
+            Vehicles.AUTO -> prefs.autoVehicle.takeIf {
+                it.isNotEmpty() && it !in badVehicles && (replay != null || base.transport.elm.readVehicleInfo) &&
+                    lib.get(it)?.vehicle != null
+            } ?: ""
+            else -> vehicle
+        }
+        if (id.isEmpty()) return base
+        val file = lib.resolve(id) ?: return base
+        return try {
+            ConfigLoader.load(baseFile, file)
+        } catch (e: ConfigError) {
+            if (vehicle != Vehicles.AUTO) throw ConfigError("hồ sơ xe $id — ${e.message}")
+            badVehicles += id
+            prefs.autoVehicle = ""
+            Log.e(TAG, "Hồ sơ xe $id lỗi -> bỏ qua tới lần Start sau, chạy OBD chung: ${e.message}")
+            base
+        }
+    }
+
+    /** Chế độ auto (thread gateway-control): VIN vừa đọc khớp hồ sơ xe KHÁC hồ sơ đang chạy -> chạy lại với hồ sơ đó. */
+    private fun autoSwitch(gw: Gateway, vin: String?) {
+        if (gateway !== gw || vin == null || vin.length != 17) return // không đọc được VIN -> giữ hồ sơ đang chạy
+        val match = ConfigStore(this).vehicleLibrary().match(vin, skip = badVehicles)
+        val want = match?.id ?: ""
+        if (want == gw.cfg.vehicleId) return
+        Log.i(TAG, "VIN ${vin.take(8)}… -> hồ sơ xe ${match?.name ?: "OBD chung"}: chạy lại gateway với hồ sơ này")
+        Prefs(this).autoVehicle = want
+        startGateway(lastProfile ?: return, lastReplay, Vehicles.AUTO)
     }
 
     /** Lựa chọn trên app ghi đè config: MAC Vgate đã chọn; replay = đổi transport, giữ decoder của hồ sơ. */
@@ -147,7 +219,8 @@ class GatewayService : Service() {
         updateNotification(getString(R.string.notif_restarting, delayS, reason))
         val profile = lastProfile ?: Prefs(this).profile
         val replay = lastReplay
-        main.postDelayed({ worker.execute { startGateway(profile, replay) } }, delayS * 1000)
+        val vehicle = lastVehicle
+        main.postDelayed({ worker.execute { startGateway(profile, replay, vehicle) } }, delayS * 1000)
     }
 
     // ------------------------------------------------------------------ notification / wake lock
@@ -201,6 +274,9 @@ class GatewayService : Service() {
         val restarts: Int = 0,
         val startedAtMs: Long = 0,
         val transport: String? = null,
+        val vehicle: String? = null, // tên hồ sơ xe đang chạy (hiển thị)
+        val vehicleId: String = "", // "" = không ghép hồ sơ xe
+        val vehicleChoice: String = Vehicles.AUTO,
     )
 
     companion object {
@@ -209,6 +285,7 @@ class GatewayService : Service() {
         const val ACTION_STOP = "com.obdpi.gateway.STOP"
         const val EXTRA_PROFILE = "profile"
         const val EXTRA_REPLAY = "replay"
+        const val EXTRA_VEHICLE = "vehicle"
         private const val NOTIFICATION_ID = 1
 
         private val _status = MutableStateFlow(ServiceStatus())
@@ -216,9 +293,10 @@ class GatewayService : Service() {
         /** Trạng thái service (cùng process) — màn hình chẩn đoán theo dõi. */
         val status: StateFlow<ServiceStatus> = _status.asStateFlow()
 
-        fun start(context: Context, profile: String? = null, replay: String? = null) {
+        fun start(context: Context, profile: String? = null, replay: String? = null, vehicle: String? = null) {
             val i = Intent(context, GatewayService::class.java).setAction(ACTION_START)
             profile?.let { i.putExtra(EXTRA_PROFILE, it) }
+            vehicle?.let { i.putExtra(EXTRA_VEHICLE, it) }
             replay?.let { i.putExtra(EXTRA_REPLAY, it) }
             context.startForegroundService(i)
         }

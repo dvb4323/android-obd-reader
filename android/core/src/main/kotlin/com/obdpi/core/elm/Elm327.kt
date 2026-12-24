@@ -16,12 +16,20 @@ import com.obdpi.core.parseHex
  *  - Query (CAF1): gửi request OBD/UDS, gom phản hồi ISO-TP nhiều frame theo từng ECU.
  *  - Monitor (CAF0 + ATMA/STMA): nghe thụ động bus CAN, có filter để không tràn buffer.
  *
+ * CAN Extended Addressing (BMW F/G qua D-CAN, có từ ELM327 v1.4): tester gửi ở ID 6F1, byte dữ liệu ĐẦU TIÊN là địa
+ * chỉ ECU (ví dụ 0x18 = hộp số), ECU trả lời ở ID 0x600 + địa chỉ với byte đầu = địa chỉ tester F1.
+ * `query(..., extAddr = 0x18)` bật ATCEA và tự định nghĩa flow control (ATFCSH/ATFCSD/ATFCSM1) vì flow control mặc
+ * định của ELM không kèm byte địa chỉ — theo mục "Using CAN Extended Addresses" trong datasheet ELM327.
+ *
  * AN TOÀN: [Elm327.query] chỉ cho phép các service ĐỌC (whitelist). Clear DTC (0x04), session (0x10),
  * security (0x27), write DID (0x2E), IO control (0x2F), routine (0x31)... đều bị từ chối.
  */
 open class ElmException(message: String) : Exception(message)
 class ElmTimeout(message: String) : ElmException(message)
-class ElmNoData(message: String) : ElmException(message)
+open class ElmNoData(message: String) : ElmException(message)
+
+/** Phản hồi ISO-TP nhiều frame bị cắt (ví dụ đặt response count = 1, hoặc rơi frame qua Bluetooth). */
+class IncompleteResponse(message: String) : ElmNoData(message)
 class ElmUnsupported(message: String) : ElmException(message) // adapter trả '?'
 class NegativeResponse(val service: Int, val nrc: Int) :
     ElmException("Negative response service=0x%02X NRC=0x%02X".format(service, nrc))
@@ -36,6 +44,7 @@ object ElmProtocol {
     val CAN_PROTOCOLS = setOf("6", "7", "8", "9", "A", "B", "C")
     val EXTENDED_PROTOCOLS = setOf("7", "9", "A")
     val STANDARD_PROTOCOLS = setOf("6", "8") // B/C (user CAN) có thể là cả hai -> không ép độ rộng ID
+    const val TESTER_ADDRESS = 0xF1 // địa chỉ máy chẩn đoán mặc định của ELM (AT TA) — ECU trả lời về địa chỉ này
 
     private val HEX_RE = Regex("^[0-9A-F]+$")
     private val WS = Regex("\\s+")
@@ -97,13 +106,16 @@ object ElmProtocol {
         return CanFrame(ts, p.id, p.data, p.extended)
     }
 
-    fun reassembleIsotp(chunks: List<ByteArray>): ByteArray {
+    fun reassembleIsotp(chunks: List<ByteArray>): ByteArray = reassembleIsotpEx(chunks).first
+
+    /** Ghép ISO-TP -> (payload, đủ_dữ_liệu). Thiếu Consecutive Frame thì đủ_dữ_liệu = false. */
+    fun reassembleIsotpEx(chunks: List<ByteArray>): Pair<ByteArray, Boolean> {
         val first = chunks.first()
-        if (first.isEmpty()) return ByteArray(0)
+        if (first.isEmpty()) return ByteArray(0) to true
         val b0 = first[0].toInt() and 0xFF
         val pciType = b0 shr 4
         val low = b0 and 0xF
-        if (pciType == 0 && low >= 1 && low <= first.size - 1) return first.copyOfRange(1, 1 + low)
+        if (pciType == 0 && low >= 1 && low <= first.size - 1) return first.copyOfRange(1, 1 + low) to true
         if (pciType == 1 && first.size >= 2) {
             val total = (low shl 8) or (first[1].toInt() and 0xFF)
             val buf = java.io.ByteArrayOutputStream()
@@ -112,23 +124,51 @@ object ElmProtocol {
                 if (c.isNotEmpty() && (c[0].toInt() and 0xFF) shr 4 == 2) buf.write(c, 1, c.size - 1)
             }
             val all = buf.toByteArray()
-            return all.copyOf(minOf(total, all.size))
+            return all.copyOf(minOf(total, all.size)) to (all.size >= total)
         }
         // adapter không hiển thị PCI
         val buf = java.io.ByteArrayOutputStream()
         for (c in chunks) buf.write(c)
-        return buf.toByteArray()
+        return buf.toByteArray() to true
     }
 
-    /** Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}. */
-    fun parseResponseLines(lines: List<String>, idLen: Int? = null): Map<Int, ByteArray> {
+    /** Single Frame '03 7F <service> 78' = NRC responsePending. */
+    private fun isResponsePending(f: ByteArray): Boolean =
+        f.size >= 4 && f[0].toInt() == 0x03 && (f[1].toInt() and 0xFF) == 0x7F && f[3].toInt() == 0x78
+
+    /**
+     * Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}.
+     *  - [extAddr]: CAN Extended Addressing — byte đầu mỗi frame là địa chỉ tester (F1), bỏ đi trước khi ghép ISO-TP.
+     *    F1 không thể là byte PCI hợp lệ nên adapter nào đã tự bỏ byte địa chỉ thì frame vẫn được giữ nguyên.
+     *  - [incomplete]: nếu truyền vào, thêm ID của ECU có phản hồi nhiều frame bị thiếu Consecutive Frame.
+     *  - ECU trả "7F xx 78" (đang xử lý, chờ) rồi mới gửi phản hồi thật: bỏ các frame 0x78 đứng trước.
+     */
+    fun parseResponseLines(
+        lines: List<String>,
+        idLen: Int? = null,
+        extAddr: Boolean = false,
+        incomplete: MutableSet<Int>? = null,
+    ): Map<Int, ByteArray> {
         val frames = LinkedHashMap<Int, MutableList<ByteArray>>()
         for (line in lines) {
             val p = splitHeaderData(line, idLen) ?: continue
-            if (p.data.isEmpty()) continue
-            frames.getOrPut(p.id) { mutableListOf() } += p.data
+            var data = p.data
+            if (data.isEmpty()) continue
+            if (extAddr && (data[0].toInt() and 0xFF) == TESTER_ADDRESS) {
+                if (data.size < 2) continue
+                data = data.copyOfRange(1, data.size)
+            }
+            frames.getOrPut(p.id) { mutableListOf() } += data
         }
-        return frames.mapValues { reassembleIsotp(it.value) }
+        val out = LinkedHashMap<Int, ByteArray>()
+        for ((ecu, all) in frames) {
+            var chunks: List<ByteArray> = all
+            while (chunks.size > 1 && isResponsePending(chunks[0])) chunks = chunks.drop(1)
+            val (payload, complete) = reassembleIsotpEx(chunks)
+            out[ecu] = payload
+            if (!complete) incomplete?.add(ecu)
+        }
+        return out
     }
 
     /** Filter/mask kiểu ELM (ATCF/ATCM) bao trùm mọi ID: mask = các bit mà mọi ID đều giống nhau. */
@@ -187,6 +227,9 @@ class Elm327(val link: ByteLink) {
         private set
     private var header: String? = null
     private var caf = true
+    private var cea: Int? = null // địa chỉ ECU đang bật CAN Extended Addressing (null = tắt)
+    private var fcHeader: String? = null
+    private var rxAddr: String? = null // ATCRA đang đặt cho query (null = ELM tự lọc)
     private var elmFilters = false
     private var stFilters = false
     private var stClearCmd: String? = null
@@ -286,6 +329,10 @@ class Elm327(val link: ByteLink) {
             drain()
         }
         header = null
+        cea = null // ATZ đã đưa mọi thiết lập về mặc định
+        fcHeader = null
+        rxAddr = null
+        elmFilters = false
         Log.i(tag, "ELM init xong: $info")
         return info
     }
@@ -336,16 +383,52 @@ class Elm327(val link: ByteLink) {
         header = target
     }
 
-    /** ATCRA <rx> cho request tuỳ biến (ECU trả lời ở ID không theo quy ước +8); null = về tự động. */
+    /**
+     * ATCRA <rx> cho request tuỳ biến (ECU trả lời ở ID không theo quy ước +8); null = về tự động.
+     * Nhớ giá trị đang đặt -> gọi lại với cùng rx không gửi lệnh AT nữa (poll nhiều DID của cùng ECU).
+     */
     fun setReceiveAddress(rx: String?) {
         if (!rx.isNullOrEmpty()) {
-            atOk("CRA${rx.uppercase()}")
+            val r = rx.uppercase()
+            if (r == rxAddr) return
+            atOk("CRA$r")
+            rxAddr = r
             elmFilters = true
         } else if (elmFilters) {
             atOk("CRA")
             atOk("AR")
             elmFilters = false
+            rxAddr = null
         }
+    }
+
+    /**
+     * Bật/tắt CAN Extended Addressing cho các query tiếp theo.
+     * target = địa chỉ ECU (byte đầu mọi frame gửi đi, ví dụ 0x18); null = tắt (về OBD chuẩn).
+     * Flow control phải tự định nghĩa: ID = header tester (fcHeader, ví dụ 6F1), dữ liệu = <ECU> 30 00 00 — thiếu bước
+     * này thì ECU chỉ gửi First Frame của phản hồi dài rồi dừng.
+     */
+    fun setExtendedAddress(target: Int?, fcHeader: String? = null) {
+        if (target == null) {
+            if (cea != null) {
+                atOk("CEA")
+                atOk("FCSM0")
+                cea = null
+                this.fcHeader = null
+            }
+            return
+        }
+        require(target in 0..0xFF) { "Địa chỉ ECU phải trong 00..FF: $target" }
+        val fc = (fcHeader ?: header ?: defaultHeader()).uppercase()
+        if (target == cea && fc == this.fcHeader) return
+        if (!(atOk("FCSH$fc") && atOk("FCSD%02X300000".format(target)) && atOk("FCSM1"))) {
+            throw ElmUnsupported("Adapter không nhận lệnh flow control tuỳ biến (AT FC SH/SD/SM)")
+        }
+        if (!atOk("CEA%02X".format(target))) {
+            throw ElmUnsupported("Adapter không hỗ trợ AT CEA (CAN extended addressing, cần ELM327 v1.4 trở lên)")
+        }
+        cea = target
+        this.fcHeader = fc
     }
 
     fun setCaf(on: Boolean) {
@@ -355,7 +438,14 @@ class Elm327(val link: ByteLink) {
         }
     }
 
-    fun query(request: String, header: String? = null, timeoutS: Double = 2.0, responseCount: Int? = null): Map<Int, ByteArray> {
+    /** Gửi 1 request ĐỌC. [extAddr] = địa chỉ ECU khi dùng CAN Extended Addressing (BMW), null = OBD chuẩn. */
+    fun query(
+        request: String,
+        header: String? = null,
+        timeoutS: Double = 2.0,
+        responseCount: Int? = null,
+        extAddr: Int? = null,
+    ): Map<Int, ByteArray> {
         val req = ElmProtocol.norm(request)
         if (req.isEmpty() || req.length % 2 != 0 || parseHex(req) == null) throw IllegalArgumentException("Request không hợp lệ: '$request'")
         val service = req.substring(0, 2).toInt(16)
@@ -364,6 +454,7 @@ class Elm327(val link: ByteLink) {
         }
         setCaf(true)
         setHeader(header)
+        setExtendedAddress(extAddr, fcHeader = header)
         val cmd = req + (if (responseCount != null && responseCount > 0) Integer.toHexString(responseCount).uppercase() else "")
         val lines = command(cmd, timeoutS)
         return parseOrRaise(lines, req, service)
@@ -372,10 +463,15 @@ class Elm327(val link: ByteLink) {
     private fun parseOrRaise(lines: List<String>, req: String, service: Int): Map<Int, ByteArray> {
         if (lines.isEmpty()) throw ElmNoData("$req: không có phản hồi")
         if (lines.last().trim() == "?") throw ElmUnsupported(req)
-        val responses = ElmProtocol.parseResponseLines(lines, idLen)
+        val incomplete = mutableSetOf<Int>()
+        val responses = ElmProtocol.parseResponseLines(lines, idLen, extAddr = cea != null, incomplete = incomplete)
         if (responses.isEmpty()) throw ElmNoData("$req: ${lines.joinToString(" | ")}")
         val positives = responses.filterValues { it.isNotEmpty() && (it[0].toInt() and 0xFF) == service + 0x40 }
-        if (positives.isNotEmpty()) return positives
+        if (positives.isNotEmpty()) {
+            val complete = positives.filterKeys { it !in incomplete }
+            if (complete.isEmpty()) throw IncompleteResponse("$req: phản hồi nhiều frame bị thiếu (${lines.joinToString(" | ")})")
+            return complete
+        }
         val neg = responses.values.firstOrNull { it.size >= 3 && (it[0].toInt() and 0xFF) == 0x7F }
         if (neg != null) throw NegativeResponse(neg[1].toInt() and 0xFF, neg[2].toInt() and 0xFF)
         throw ElmNoData("$req: phản hồi không khớp ${lines.joinToString(" | ")}")
@@ -467,6 +563,7 @@ class Elm327(val link: ByteLink) {
             atOk("AR")
             elmFilters = false
         }
+        rxAddr = null
     }
 
     private fun setStFilters(ids: List<Int>): Boolean {
@@ -501,6 +598,7 @@ class Elm327(val link: ByteLink) {
 
     /** Bắt đầu nghe bus. ids=null -> không lọc (bắt mọi frame, dễ BUFFER FULL trên bus 500k). */
     fun startMonitor(ids: List<Int>?, useSt: String = "auto") {
+        setExtendedAddress(null) // CEA còn bật thì ELM chỉ cho qua frame có byte đầu = F1
         setCaf(false)
         clearFilters()
         var cmd = "ATMA"

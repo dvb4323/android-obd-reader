@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import com.obdpi.core.Log
+import com.obdpi.core.vehicle.Vehicles
 
 /** Nối log của core vào logcat (`adb logcat -s obdpi`) và tạo kênh thông báo cho foreground service. */
 class GatewayApp : Application() {
@@ -31,7 +32,7 @@ class GatewayApp : Application() {
     }
 }
 
-/** Lựa chọn của người dùng trên màn hình chẩn đoán (hồ sơ config, thiết bị Bluetooth, tự chạy khi khởi động). */
+/** Lựa chọn của người dùng trên màn hình chẩn đoán (hồ sơ adapter, hồ sơ xe, thiết bị Bluetooth, tự chạy khi khởi động). */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("obdpi", Context.MODE_PRIVATE)
 
@@ -47,6 +48,19 @@ class Prefs(context: Context) {
     var deviceName: String?
         get() = sp.getString("device_name", null)
         set(v) = sp.edit().putString("device_name", v).apply()
+
+    /**
+     * Hồ sơ xe: "auto" = tự nhận theo VIN (mặc định), "generic" = chỉ PID OBD chuẩn, hoặc id = tên file trong
+     * obdpi/vehicles (không đuôi).
+     */
+    var vehicle: String
+        get() = sp.getString("vehicle", Vehicles.AUTO) ?: Vehicles.AUTO
+        set(v) = sp.edit().putString("vehicle", v).apply()
+
+    /** Chế độ auto: hồ sơ xe khớp VIN lần gần nhất ("" = không hồ sơ nào khớp) — lần sau Start dùng luôn, khỏi đổi lại. */
+    var autoVehicle: String
+        get() = sp.getString("auto_vehicle", "") ?: ""
+        set(v) = sp.edit().putString("auto_vehicle", v).apply()
 
     var autoStart: Boolean
         get() = sp.getBoolean("auto_start", false)

@@ -5,10 +5,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.bluetooth.BluetoothManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -21,6 +24,8 @@ import com.obdpi.client.VehicleClient
 import com.obdpi.client.VehicleSnapshot
 import com.obdpi.core.GATEWAY_VERSION
 import com.obdpi.core.Log
+import com.obdpi.core.vehicle.VehicleProfile
+import com.obdpi.core.vehicle.Vehicles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -30,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.util.Locale
 
@@ -46,9 +52,15 @@ class MainActivity : Activity() {
     private var client: VehicleClient? = null
     private var clientPort: Int? = null
     private var lastStatus: JsonObject? = null
+    private var lastVehicle: JsonObject? = null // get_vehicle_info: VIN, protocol, hồ sơ xe — để điền hồ sơ xe mới
     private var profiles: List<String> = emptyList()
+    private var vehicleIds: List<String> = emptyList() // song song với spVehicle: auto, generic, id...
+    private var vehicleProfiles: Map<String, VehicleProfile> = emptyMap()
+    private var simulatorBase = false
 
     private lateinit var spProfile: Spinner
+    private lateinit var spVehicle: Spinner
+    private lateinit var tvVehicle: TextView
     private lateinit var tvDevice: TextView
     private lateinit var tvService: TextView
     private lateinit var tvData: TextView
@@ -65,6 +77,8 @@ class MainActivity : Activity() {
         title = "${getString(R.string.app_name)} $GATEWAY_VERSION"
 
         spProfile = findViewById(R.id.spProfile)
+        spVehicle = findViewById(R.id.spVehicle)
+        tvVehicle = findViewById(R.id.tvVehicle)
         tvDevice = findViewById(R.id.tvDevice)
         tvService = findViewById(R.id.tvService)
         tvData = findViewById(R.id.tvData)
@@ -78,11 +92,19 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnStart).setOnClickListener {
             selectedProfile()?.let {
                 prefs.profile = it
-                GatewayService.start(this, it)
+                GatewayService.start(this, it, vehicle = selectedVehicle())
             }
         }
+        findViewById<Button>(R.id.btnImport).setOnClickListener { pickImport() }
+        val onPick = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateVehicleText()
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        spVehicle.onItemSelectedListener = onPick
+        spProfile.onItemSelectedListener = onPick
         findViewById<Button>(R.id.btnStop).setOnClickListener { GatewayService.stop(this) }
         findViewById<Button>(R.id.btnReplay).setOnClickListener { pickReplay() }
+        findViewById<Button>(R.id.btnUds).setOnClickListener { startActivity(Intent(this, UdsScanActivity::class.java)) }
         findViewById<CheckBox>(R.id.chkAuto).apply {
             isChecked = prefs.autoStart
             setOnCheckedChangeListener { _, checked -> prefs.autoStart = checked }
@@ -107,6 +129,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         btnPerm.visibility = if (missingPermissions().isEmpty()) View.GONE else View.VISIBLE
+        if (profiles.isNotEmpty()) refreshProfiles() // quay lại từ màn hình dò DID: có thể vừa lưu hồ sơ xe mới
     }
 
     override fun onDestroy() {
@@ -117,19 +140,92 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ cài đặt
 
-    private fun refreshProfiles() {
+    private fun refreshProfiles(selectVehicle: String? = null) {
         scope.launch {
-            val list = withContext(Dispatchers.IO) {
+            val (list, vehicles) = withContext(Dispatchers.IO) {
                 store.sync()
-                store.profiles()
+                store.profiles() to store.vehicles()
             }
+            val keepProfile = selectedProfile() ?: prefs.profile
             profiles = list
             spProfile.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, list)
-            list.indexOf(prefs.profile).takeIf { it >= 0 }?.let { spProfile.setSelection(it) }
+            list.indexOf(keepProfile).takeIf { it >= 0 }?.let { spProfile.setSelection(it) }
+
+            val keepVehicle = selectVehicle ?: selectedVehicle() ?: prefs.vehicle
+            vehicleProfiles = vehicles.associateBy { it.id }
+            vehicleIds = listOf(Vehicles.AUTO, Vehicles.GENERIC) + vehicles.map { it.id }
+            val labels = listOf(getString(R.string.vehicle_auto), getString(R.string.vehicle_generic)) +
+                vehicles.map { if (it.vehicle == null) "⚠ ${it.id} (lỗi)" else it.name }
+            spVehicle.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, labels)
+            spVehicle.setSelection(vehicleIds.indexOf(keepVehicle).coerceAtLeast(0))
+            updateVehicleText()
         }
     }
 
     private fun selectedProfile(): String? = profiles.getOrNull(spProfile.selectedItemPosition)
+
+    private fun selectedVehicle(): String? = vehicleIds.getOrNull(spVehicle.selectedItemPosition)
+
+    /** Mô tả lựa chọn xe: luật tự nhận, ghi chú, hoặc lỗi của file. */
+    private fun updateVehicleText() {
+        val profile = selectedProfile()
+        scope.launch {
+            simulatorBase = profile != null && withContext(Dispatchers.IO) {
+                try {
+                    com.obdpi.core.config.ConfigLoader.load(store.configFile(profile)).transport.type == "simulator"
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            val id = selectedVehicle()
+            tvVehicle.text = when {
+                simulatorBase -> getString(R.string.vehicle_sim_hint)
+                id == Vehicles.AUTO -> getString(R.string.vehicle_auto_hint, vehicleProfiles.values.count { it.vehicle != null }) +
+                    (prefs.autoVehicle.takeIf { it.isNotEmpty() }?.let { "\nLần trước nhận: ${vehicleProfiles[it]?.name ?: it}" } ?: "")
+                id == Vehicles.GENERIC || id == null -> getString(R.string.vehicle_generic_hint)
+                else -> vehicleProfiles[id]?.let { p ->
+                    p.describe() + (p.vehicle?.notes?.takeIf { it.isNotEmpty() }?.let { "\n$it" } ?: "")
+                } ?: id
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ nhập hồ sơ xe / DBC (USB, Download...)
+
+    private fun pickImport() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_IMPORT)
+        } catch (_: Exception) {
+            toast("Máy không có trình chọn file. Dùng: adb push xe.yaml ${store.vehiclesDir}/")
+        }
+    }
+
+    @Deprecated("Activity thường (không AndroidX) vẫn dùng onActivityResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || uri == null) return
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    } ?: uri.lastPathSegment ?: "xe.yaml"
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("không mở được file")
+                    Result.success(store.importFile(name, bytes))
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            result.onSuccess { f ->
+                toast("Đã nhập ${f.name}")
+                refreshProfiles(selectVehicle = if (f.parentFile == store.vehiclesDir) f.nameWithoutExtension else null)
+            }.onFailure { e -> toast("Không nhập được: ${e.message}") }
+        }
+    }
 
     private fun missingPermissions(): List<String> = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -189,7 +285,7 @@ class MainActivity : Activity() {
             .setTitle("Phát lại log (decoder theo hồ sơ đang chọn)")
             .setItems(logs.map { "${it.name} (${it.length() / 1024} KB)" }.toTypedArray()) { _, i ->
                 val profile = selectedProfile() ?: return@setItems
-                GatewayService.start(this, profile, replay = logs[i].absolutePath)
+                GatewayService.start(this, profile, replay = logs[i].absolutePath, vehicle = selectedVehicle())
             }
             .show()
     }
@@ -219,11 +315,16 @@ class MainActivity : Activity() {
             client = port?.let { VehicleClient("ws://127.0.0.1:$it").start() }
             clientPort = port
             lastStatus = null
+            lastVehicle = null
         }
         simRow.visibility = if (s.running && s.transport == "simulator") View.VISIBLE else View.GONE
         tvService.text = buildString {
             append(if (s.running) "Gateway: ĐANG CHẠY" else "Gateway: đã dừng")
             s.profile?.let { append(" · hồ sơ $it") }
+            if (s.running && s.vehicle != null) {
+                append("\nXe: ${s.vehicle}")
+                if (s.vehicleChoice == Vehicles.AUTO && s.transport == "elm") append(" (tự nhận theo VIN)")
+            }
             port?.let { append("\nUI kết nối: ws://127.0.0.1:$it") }
             if (s.restarts > 0) append(" · tự khởi động lại ${s.restarts} lần")
             s.error?.let { append("\n⚠ $it") }
@@ -237,6 +338,10 @@ class MainActivity : Activity() {
             if (c != null && tick % 5 == 0) {
                 val r = c.request("get_status", timeoutMs = 1000)
                 if (r.ok) lastStatus = r.raw["status"] as? JsonObject
+            }
+            if (c != null && tick % 10 == 0) {
+                val r = c.request("get_vehicle_info", timeoutMs = 1000)
+                if (r.ok) lastVehicle = r.raw["vehicle"] as? JsonObject
             }
             tvData.text = render(c?.latest(), c?.connection?.value)
             tvLog.text = Log.recent(14).joinToString("\n")
@@ -255,6 +360,12 @@ class MainActivity : Activity() {
         val il = s.interlock
         return buildString {
             append("Kết nối xe: ${s.link.state} — ${s.link.detail ?: ""}\n")
+            lastVehicle?.let { v ->
+                fun str(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.contentOrNull
+                val profile = str(v["profile"] as? JsonObject, "name")
+                append("Xe đọc được: VIN ${str(v, "vin") ?: "chưa đọc"} · protocol ${str(v, "protocol") ?: "?"}" +
+                    (profile?.let { " · hồ sơ $it" } ?: "") + "\n")
+            }
             st?.let { append("fps ${it["fps"]} · frame ${it["frames"]} · client ${it["clients"]} · lỗi decode ${(it["decoder"] as? JsonObject)?.get("decode_errors")}\n") }
             append(if (il.ok) "AN TOÀN: ✅ cho phép chạy thử thách" else "AN TOÀN: ⛔ DỪNG — ${il.reasons.joinToString { reasonText(it) }}")
             if (il.warnings.isNotEmpty()) append("  ⚠ ${il.warnings.joinToString()}")
@@ -287,4 +398,8 @@ class MainActivity : Activity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    companion object {
+        private const val REQ_IMPORT = 7
+    }
 }

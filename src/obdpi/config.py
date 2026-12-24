@@ -2,6 +2,10 @@
 
 - Key lạ trong YAML sẽ báo lỗi ngay (bắt lỗi gõ sai tên key thay vì âm thầm bỏ qua).
 - Đường dẫn tương đối (dbc, logging.dir, replay.path) được tính **theo thư mục chứa file config**.
+- Hai lớp: hồ sơ ADAPTER (config/*.yaml: link, publisher, logging, interlock, state...) + hồ sơ XE tuỳ chọn
+  (vehicles/*.yaml: cách đọc tín hiệu của một dòng xe). `load_config(base, vehicle)` ghép hồ sơ xe lên trên.
+  Hồ sơ xe chỉ được khai báo `vehicle`, `transport.elm` (trừ `link`) và `decoder` — KHÔNG được đụng tới interlock,
+  state, publisher, logging: một file xe tải từ nơi khác không thể nới lỏng an toàn.
 """
 
 from __future__ import annotations
@@ -56,6 +60,9 @@ class PollRequestConfig:
     name: str | None = None
     header: str | None = None  # CAN ID gửi (ATSH), ví dụ "7E0"
     rx: str | None = None  # CAN ID nhận (ATCRA), mặc định ELM tự tính (+8)
+    # CAN Extended Addressing (BMW F/G): địa chỉ ECU ở byte đầu, ví dụ "18" = hộp số. Cần kèm header + rx:
+    #   { header: "6F1", ext_addr: "18", rx: "618", request: "22XXXX", ... }  — tìm DID bằng `python main.py udsscan`
+    ext_addr: str | None = None
     request: str | None = None  # ví dụ "22F010"
     response_prefix: str | None = None  # ví dụ "62F010"
     byte: int = 0  # offset trong payload sau prefix
@@ -201,6 +208,19 @@ class LoggingConfig:
 
 
 @dataclass
+class VehicleConfig:
+    """Mô tả chiếc xe — có trong hồ sơ xe (vehicles/*.yaml). Dùng để hiển thị và TỰ NHẬN XE theo VIN."""
+
+    name: str = ""  # tên hiển thị, ví dụ "BMW đời F/G (X3 F25/G01...)"
+    make: str = ""
+    model: str = ""
+    years: list[int] = field(default_factory=list)  # [từ, đến] năm model theo ký tự 10 của VIN; trống = mọi năm
+    wmi: list[str] = field(default_factory=list)  # 3 ký tự đầu VIN (hãng), ví dụ ["WBA", "5UX"]
+    vin_pattern: str | None = None  # regex trên VIN, cụ thể hơn wmi (ví dụ đúng một dòng xe); có thì wmi bị bỏ qua
+    notes: str = ""
+
+
+@dataclass
 class AppConfig:
     transport: TransportConfig = field(default_factory=TransportConfig)
     decoder: DecoderConfig = field(default_factory=DecoderConfig)
@@ -208,7 +228,9 @@ class AppConfig:
     interlock: InterlockConfig = field(default_factory=InterlockConfig)
     publisher: PublisherConfig = field(default_factory=PublisherConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
+    vehicle: VehicleConfig = field(default_factory=VehicleConfig)
     base_dir: str = "."  # được điền tự động = thư mục chứa file config
+    vehicle_id: str = ""  # được điền tự động = tên file hồ sơ xe (không đuôi), "" = không dùng hồ sơ xe
 
     def resolve_path(self, p: str | None) -> Path | None:
         if not p:
@@ -287,12 +309,10 @@ def from_dict(cls: type, data: dict[str, Any], where: str = "config") -> Any:
         raise ConfigError(f"{where}: {exc}") from exc
 
 
-def load_config(path: str | Path | None) -> AppConfig:
-    if path is None:
-        return AppConfig()
+def read_yaml(path: str | Path, what: str = "config") -> dict[str, Any]:
     p = Path(path).resolve()
-    if not p.exists():
-        raise ConfigError(f"Không tìm thấy file config: {p}")
+    if not p.is_file():
+        raise ConfigError(f"Không tìm thấy file {what}: {p}")
     try:
         raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
@@ -300,15 +320,93 @@ def load_config(path: str | Path | None) -> AppConfig:
     except UnicodeDecodeError as exc:
         raise ConfigError(f"{p.name}: file không phải UTF-8 ({exc})") from None
     if not isinstance(raw, dict):
-        raise ConfigError(f"{p}: nội dung gốc phải là mapping")
+        raise ConfigError(f"{p.name}: nội dung gốc phải là mapping")
+    return raw
+
+
+VEHICLE_SECTIONS = ("vehicle", "transport", "decoder")
+
+
+def read_vehicle_overlay(path: str | Path) -> dict[str, Any]:
+    """Đọc hồ sơ xe + kiểm tra phạm vi được phép. `decoder.dbc` tương đối -> tuyệt đối theo thư mục file xe."""
+    p = Path(path).resolve()
+    raw = read_yaml(p, "hồ sơ xe")
+    extra = sorted(set(raw) - set(VEHICLE_SECTIONS))
+    if extra:
+        raise ConfigError(
+            f"{p.name}: hồ sơ xe chỉ được khai báo {list(VEHICLE_SECTIONS)}, không được có {extra} "
+            "(interlock/state/publisher/logging do hồ sơ adapter quyết định — file xe không thể nới lỏng an toàn)"
+        )
+    veh = raw.get("vehicle")
+    if not isinstance(veh, dict) or not str(veh.get("name") or "").strip():
+        raise ConfigError(f"{p.name}: hồ sơ xe cần mục vehicle.name (tên hiển thị)")
+    t = raw.get("transport")
+    if t is not None:
+        if not isinstance(t, dict) or set(t) - {"elm"}:
+            raise ConfigError(f"{p.name}: transport trong hồ sơ xe chỉ được có 'elm'")
+        elm = t.get("elm")
+        if elm is not None and (not isinstance(elm, dict) or "link" in elm):
+            raise ConfigError(f"{p.name}: transport.elm.link thuộc về adapter, không khai báo trong hồ sơ xe")
+    dec = raw.get("decoder")
+    if isinstance(dec, dict) and dec.get("dbc") and not Path(str(dec["dbc"])).is_absolute():
+        dec["dbc"] = str((p.parent / str(dec["dbc"])).resolve())
+    return raw
+
+
+def merge_vehicle(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Ghép hồ sơ xe lên config gốc: mapping ghép đệ quy, list/giá trị thay thế; `decoder` thay CẢ khối
+    (mapping tín hiệu phải đi cùng đúng file DBC của nó)."""
+
+    def merge(a: Any, b: Any, path: tuple[str, ...]) -> Any:
+        if isinstance(a, dict) and isinstance(b, dict) and path != ("decoder",):
+            out = dict(a)
+            for k, v in b.items():
+                out[k] = merge(a.get(k), v, (*path, str(k))) if k in a else v
+            return out
+        return b
+
+    return merge(base, overlay, ())
+
+
+def load_config(path: str | Path | None, vehicle: str | Path | None = None) -> AppConfig:
+    """Nạp hồ sơ adapter `path`, ghép thêm hồ sơ xe `vehicle` (đường dẫn vehicles/<id>.yaml) nếu có."""
+    if path is None:
+        return AppConfig()
+    p = Path(path).resolve()
+    raw = read_yaml(p)
     raw.pop("base_dir", None)
+    raw.pop("vehicle_id", None)
+    vehicle_id = ""
+    if vehicle is not None:
+        vp = Path(vehicle).resolve()
+        overlay = read_vehicle_overlay(vp)
+        t = raw.get("transport")
+        if isinstance(t, dict) and t.get("type") == "simulator":
+            raise ConfigError(f"{p.name}: xe giả lập dùng DBC riêng — không ghép được hồ sơ xe {vp.name}")
+        raw = merge_vehicle(raw, overlay)
+        vehicle_id = vp.stem
     cfg: AppConfig = from_dict(AppConfig, raw)
     cfg.base_dir = str(p.parent)
+    cfg.vehicle_id = vehicle_id
     validate(cfg)
     return cfg
 
 
 _HEX = re.compile(r"^[0-9A-Fa-f]+$")
+_WMI = re.compile(r"^[A-HJ-NPR-Z0-9]{3}$")  # ký tự VIN không có I, O, Q
+
+
+def validate_vehicle(v: VehicleConfig, where: str = "vehicle") -> None:
+    for i, w in enumerate(v.wmi):
+        if not _WMI.fullmatch(w.upper()):
+            raise ConfigError(f"{where}.wmi[{i}]: '{w}' phải là 3 ký tự VIN (chữ/số, không có I O Q)")
+    if v.years and (len(v.years) != 2 or not 1980 <= v.years[0] <= v.years[1] <= 2100):
+        raise ConfigError(f"{where}.years: cần [năm_đầu, năm_cuối] trong 1980..2100, nhận {v.years}")
+    if v.vin_pattern is not None:
+        try:
+            re.compile(v.vin_pattern)
+        except re.error as exc:
+            raise ConfigError(f"{where}.vin_pattern: regex sai — {exc}") from None
 
 
 def _hex(where: str, value: str, lengths: tuple[int, ...] | None = None, even: bool = False) -> str:
@@ -360,6 +458,11 @@ def validate(cfg: AppConfig) -> None:
             _hex(f"{where}.header", req.header, lengths=(3, 6, 8))
         if req.rx is not None:
             _hex(f"{where}.rx", req.rx, lengths=(3, 8))
+        if req.ext_addr is not None:
+            _hex(f"{where}.ext_addr", req.ext_addr, lengths=(1, 2))
+            if req.pid is not None or req.header is None or req.rx is None:
+                raise ConfigError(f"{where}: ext_addr chỉ dùng với 'request' và cần kèm 'header' + 'rx' "
+                                  "(BMW: header 6F1, rx = 6 + địa chỉ ECU, ví dụ ext_addr 18 -> rx 618)")
         if req.response_prefix is not None:
             _hex(f"{where}.response_prefix", req.response_prefix, even=True)
         if req.every < 1:
@@ -391,3 +494,4 @@ def validate(cfg: AppConfig) -> None:
     _positive("logging.keep_mb", cfg.logging.keep_mb, allow_zero=True)
     _positive("logging.min_free_mb", cfg.logging.min_free_mb, allow_zero=True)
     _positive("logging.csv_hz", cfg.logging.csv_hz)
+    validate_vehicle(cfg.vehicle)

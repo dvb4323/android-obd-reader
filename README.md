@@ -1,13 +1,13 @@
 # ODB_Pi: gateway dữ liệu xe cho hệ thống tập lái (Android trên Raspberry Pi 4)
 
-Lớp dưới của hệ thống **tập lái trên màn hình riêng**. Raspberry Pi 4 chạy **Android** (LineageOS 23.2), kết nối Bluetooth với adapter OBD-II **Vgate iCar Pro 2S**, đọc và **log bản tin CAN** của xe thật, giải mã **góc vô-lăng, phanh, ga, cần số, phanh tay, xi-nhan, dây an toàn, cửa**, rồi phát cho app luyện tập (do teammate làm) qua **WebSocket JSON**.
+Lớp dưới của hệ thống **tập lái trên màn hình riêng**. Raspberry Pi 4 chạy **Android** (AOSP 16; LineageOS 23.2 cũng được), kết nối Bluetooth với adapter OBD-II **Vgate iCar Pro 2S**, đọc và **log bản tin CAN** của xe thật, giải mã **góc vô-lăng, phanh, ga, cần số, phanh tay, xi-nhan, dây an toàn, cửa**, rồi phát cho app luyện tập (do teammate làm) qua **WebSocket JSON**.
 
 Kèm theo là **khóa an toàn**: thử thách chỉ được chạy khi xe **nổ máy, đứng yên, ở số N** và (xe số tự động) **đã kéo phanh tay**.
 
 ```
  Xe (số tự động) ── OBD-II ── Vgate iCar Pro 2S ── Bluetooth SPP ──┐
                                                                   ▼
-┌──────────── Raspberry Pi 4 · LineageOS 23.2 (Android 16) ──────────────────────────────┐
+┌──────────── Raspberry Pi 4 · AOSP 16 (Android 16) ─────────────────────────────────────┐
 │ app "OBD Gateway" (android/) — PHẦN CỦA BẠN                                            │
 │   foreground service · tự chạy khi bật nguồn · tự khởi động lại khi lỗi                │
 │   ELM327 (monitor | poll | hybrid) → DBC → state + interlock → log candump             │
@@ -25,7 +25,7 @@ Kèm theo là **khóa an toàn**: thử thách chỉ được chạy khi xe **n�
 | **[`android/`](android/README.md)** | Kotlin | **Pi4 Android** (và máy ảo Android) | **Sản phẩm chính**: gateway + SDK cho UI teammate |
 | `src/obdpi/` + `main.py` | Python | Laptop Windows (và Raspberry Pi OS: dự phòng) | Dò tín hiệu (Phase 0/2), xe giả lập trên PC, đo độ ổn định, bản tham chiếu cho test |
 
-Hai bản đọc **cùng** `config/*.yaml`, `dbc/*.dbc`, ghi **cùng** định dạng log, và phát **cùng** hợp đồng v1. Điều này được bảo đảm bằng test: cả hai đối chiếu với [`docs/contract_v1.json`](docs/contract_v1.json), và DBC Kotlin được đối chiếu với vector của cantools.
+Hai bản đọc **cùng** `config/*.yaml`, `vehicles/*.yaml`, `dbc/*.dbc`, ghi **cùng** định dạng log, và phát **cùng** hợp đồng v1. Điều này được bảo đảm bằng test: cả hai đối chiếu với [`docs/contract_v1.json`](docs/contract_v1.json), và DBC Kotlin được đối chiếu với vector của cantools.
 
 ## Phân vai và làm việc song song
 
@@ -40,14 +40,16 @@ Teammate **chỉ dùng WebSocket hoặc SDK** ([Kotlin](android/client/src/main/
 ## Bắt đầu nhanh
 
 **Android (gateway thật):**
+- **APK dựng sẵn**: [release/obdpi-gateway-0.4.0-debug.apk](release/obdpi-gateway-0.4.0-debug.apk), bản debug tự ký, Android 8.0+, cài được lên điện thoại, máy ảo hoặc Pi. Hướng dẫn cài và chạy cho người làm app UI: [release/README.md](release/README.md).
 - Build và chạy trên máy ảo: xem [android/README.md](android/README.md).
-- Cài lên Pi4: xem [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md).
+- Cài lên Pi4 (AOSP 16): xem [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md), hoặc `scripts\pi_install.bat <IP của Pi>` sau khi build.
+- Nhiều hãng xe: mỗi xe một hồ sơ `vehicles/<id>.yaml`, tự nhận theo VIN, thêm xe không cần build lại: xem [docs/VEHICLES.md](docs/VEHICLES.md).
 
 > ⚠ Trên Windows, đường dẫn có dấu tiếng Việt làm Gradle lỗi. Hãy để repo trong thư mục không dấu, ví dụ `D:\Thesis\Final_Thesis\ODB_Pi`.
 
 ```bat
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test :gateway:assembleDebug     :: 51 test + APK
+gradlew :core:test :client:test :gateway:assembleDebug     :: 79 test + APK
 ```
 
 **Python (laptop):**
@@ -55,7 +57,7 @@ gradlew :core:test :client:test :gateway:assembleDebug     :: 51 test + APK
 python -m venv .venv
 .venv\Scripts\activate                # Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                # 103 test, ~20 s, không cần phần cứng
+pytest                                # 132 test, ~20 s, không cần phần cứng
 python main.py mock                   # xe giả lập + ws://localhost:8765 (cùng kịch bản với app Android)
 #   examples/web_monitor.html  ·  python examples/trainer_console.py
 ```
@@ -72,6 +74,9 @@ python main.py mock                   # xe giả lập + ws://localhost:8765 (c�
 | `python main.py soak --url ws://127.0.0.1:8765 --minutes 60` | Đo độ ổn định của gateway (Android qua `adb forward tcp:8765 tcp:8765`) |
 | `python main.py bench` | Đo năng lực xử lý pipeline (frame/s) |
 | `python main.py run -c config/vgate_icar_pro_2s.yaml` | Gateway Python: Raspberry Pi OS (dự phòng, [PI_SETUP.md](docs/PI_SETUP.md)) |
+| `python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle auto` | Đọc VIN rồi ghép hồ sơ xe khớp nhất (`--vehicle <id>` để chọn tay, `generic` = chỉ PID chuẩn) |
+| `python main.py vehicles --vin <VIN> --check` | Liệt kê hồ sơ xe, xem VIN khớp hồ sơ nào, ghép thử mọi hồ sơ |
+| `python main.py udsscan --serial COM5` | Dò DID BMW (xe có gateway chặn bus). `--analyze x.json --save-vehicle "Tên xe"` = lưu thành hồ sơ xe |
 
 ## Cấu trúc
 ```
@@ -79,14 +84,16 @@ android/               ★ SẢN PHẨM CHÍNH (Gradle, mở bằng Android Stud
   core/                lõi Kotlin thuần: hợp đồng, config, DBC, ELM327, transport, state, interlock, log, WebSocket
   client/              SDK cho UI teammate + ví dụ chấm thử thách
   gateway/             app Android: service, Bluetooth RFCOMM, tự khởi động, màn hình chẩn đoán
-config/                mock · vgate_icar_pro_2s · re_capture · socketcan   (dùng chung Python + Android)
+config/                hồ sơ ADAPTER: mock · vgate_icar_pro_2s · re_capture · socketcan   (dùng chung Python + Android)
+vehicles/              hồ sơ XE (một app cho nhiều hãng xe, tự nhận theo VIN): bmw_fg · ... (docs/VEHICLES.md)
 dbc/                   sim_vehicle.dbc (xe giả lập số tự động) · vehicle.dbc (xe thật, điền sau Phase 2)
-docs/                  REQUIREMENTS_ANALYSIS · CONTRACT (+ contract_v1.json) · ANDROID_SETUP · REVERSE_ENGINEERING
+docs/                  REQUIREMENTS_ANALYSIS · CONTRACT (+ contract_v1.json) · VEHICLES · ANDROID_SETUP · REVERSE_ENGINEERING
                        VGATE_ICAR_PRO_2S · PI_SETUP (dự phòng)
 main.py, src/obdpi/    bộ công cụ Python (probe, record, analyze, mock, soak, bench) + gateway Python
 examples/              trainer_console.py · web_monitor.html
 tests/                 test Python (fake ELM327 mức byte, đầu-cuối WebSocket, đồng bộ hợp đồng...)
-scripts/ systemd/      chỉ cho phương án dự phòng Raspberry Pi OS
+scripts/               pi_install.bat (cài APK lên Pi Android qua ADB) · setup_pi.sh, can0_up.sh (Pi OS dự phòng)
+systemd/               chỉ cho phương án dự phòng Raspberry Pi OS
 ```
 
 ## Tận dụng gì từ `smart-obd-android`
@@ -126,9 +133,11 @@ scripts/ systemd/      chỉ cho phương án dự phòng Raspberry Pi OS
   - xe giả lập theo đúng thao tác số tự động;
   - `analyze --rank` tìm cần số P/R/N/D.
 - [x] Hợp đồng v1 dùng chung cho 2 bản (`contract_v1.json` + test); SDK Kotlin + Python; ví dụ chấm thử thách.
-- [x] Test: 51 test Kotlin + 103 test Python.
+- [x] **Nhiều hãng xe**: hồ sơ xe `vehicles/<id>.yaml` ghép lên hồ sơ adapter, tự nhận theo VIN, nhập file trên app; file xe không chạm được interlock.
+- [x] Dò DID BMW (UDS 0x22, địa chỉ mở rộng) ngay trên Pi, lưu kết quả thành hồ sơ xe.
+- [x] Test: 79 test Kotlin + 132 test Python.
 - [ ] **Phase 0 trên xe thật** với Vgate: `python main.py probe`.
-- [ ] Flash LineageOS lên Pi4, chạy OBD Gateway với Vgate thật (rủi ro K1, [REQUIREMENTS_ANALYSIS](docs/REQUIREMENTS_ANALYSIS.md)).
+- [ ] Chạy OBD Gateway trên Pi4 (AOSP 16, đã flash) với Vgate thật (rủi ro K1, [REQUIREMENTS_ANALYSIS](docs/REQUIREMENTS_ANALYSIS.md)).
 - [ ] Phase 2: `dbc/vehicle.dbc` + `decoder.signals` (vô-lăng, phanh, ga, cần số, phanh tay, xi-nhan, dây an toàn, cửa).
 - [ ] Đo trên Pi4: `soak --minutes 60`, độ trễ đầu-cuối bằng camera.
 - [ ] Tích hợp với app UI của teammate trên Pi (kiosk).

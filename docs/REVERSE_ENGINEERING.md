@@ -105,5 +105,55 @@ Mở `examples/web_monitor.html` và xem vô-lăng, phanh, số có chạy đún
   ```
 - Tốc độ khoảng 10–20 Hz cho mỗi DID, đủ cho bài tập vô-lăng ở mức cơ bản.
 
+### 6.1. BMW F/G (ví dụ X3 F25 / G01): tự dò DID ngay trên Pi
+Cổng OBD của BMW đời F/G chỉ có **D-CAN chẩn đoán** (CAN 11-bit 500k, protocol `6`) nằm sau gateway ZGM/BDC. Nghe thụ động không thấy gì, và BMW dùng **địa chỉ mở rộng** chứ không dùng `7E0/7E8`:
+- tester gửi ở CAN ID **`6F1`**, byte dữ liệu đầu tiên là **địa chỉ ECU** (ví dụ `18`);
+- ECU trả lời ở **`0x600 + địa chỉ`** (ví dụ `618`), byte đầu là `F1` (địa chỉ tester).
+
+Driver ELM xử lý việc này khi request có `ext_addr`. Nó bật `AT CEA <ecu>`, lọc nhận bằng `AT CRA 6xx` và tự đặt flow control (`AT FC SH 6F1`, `AT FC SD <ecu> 30 00 00`, `AT FC SM 1`). Không có flow control đúng thì ECU chỉ gửi frame đầu của phản hồi dài.
+
+Danh sách DID của BMW không công khai, nên dò trên chính chiếc xe:
+
+| Bước | App OBD Gateway (trên Pi) | Laptop (Python) |
+|---|---|---|
+| Mở công cụ | nút **Dò DID BMW** ở màn hình chính | `python main.py udsscan --serial COM5` (Pi OS: `--rfcomm <MAC>`) |
+| 1. Tìm ECU | **1. Tìm ECU** (hỏi `22F186` tới 00–EF, ~1 phút) | tự chạy |
+| 2. Quét DID | chọn dải, rồi **2. Quét DID** | `--preset nhanh/chuan/day_du` hoặc `--ranges D000-DFFF` |
+| 3. Chụp | giữ xe ở một trạng thái, bấm nút nhãn | gõ nhãn rồi Enter |
+| 4. Phân tích | **4. Phân tích + gợi ý YAML** | gõ `a`, hoặc `q` để kết thúc |
+
+- ECU được quét DID mặc định (đổi được bằng **Chọn ECU** hoặc `--ecus`) là các ECU tìm thấy trong danh sách ưu tiên: `18` EGS (hộp số), `29` DSC (phanh), `30` EPS (lái), `60` KOMBI (đồng hồ), `40` FEM/BDC (thân xe), `02` SZL, `1C` ICM, `01` ACSM. **Tên các ECU chỉ là gợi ý theo tài liệu cộng đồng, chưa kiểm chứng trên xe của bạn.**
+- Thời gian quét phụ thuộc độ trễ Bluetooth, khoảng 40–60 ms mỗi DID:
+  - dải `nhanh` (D000–DFFF) mất khoảng 3–5 phút mỗi ECU;
+  - dải `chuan` thêm 4000–5FFF;
+  - dải `day_du` (0000–FFFF) mất khoảng 1 giờ mỗi ECU.
+
+  Có thể dừng giữa chừng. Kết quả được lưu dần, và lần sau mở lại phiên (**Mở phiên cũ** / `--resume`) thì bỏ qua các dải đã quét.
+- Nhãn chụp có dạng `nhóm_trạngthái`:
+
+  | Nhóm | Nhãn | Tín hiệu |
+  |---|---|---|
+  | gear | `gear_P`, `gear_R`, `gear_N`, `gear_D` | `gear` |
+  | brake | `brake_on`, `brake_off` | `brake_on` |
+  | park | `park_on`, `park_off` | `parking_brake` |
+  | steer | `steer_left`, `steer_center`, `steer_right` | `steer_deg` |
+  | belt | `belt_on`, `belt_off` | `seatbelt_on` |
+  | door | `door_open`, `door_closed` | `door_open` |
+
+  **Chụp mỗi trạng thái 2 lần, xen kẽ các trạng thái khác** (ví dụ P, R, N, D, N, P, D, R). Byte nào đổi giữa hai lần chụp cùng trạng thái là nhiễu hoặc bộ đếm, và sẽ bị loại.
+- Kết quả phân tích:
+  - Với mỗi nhóm có ứng viên `ECU · DID · byte/bit/word`, công cụ in một dòng `poll` dán thẳng vào hồ sơ, ví dụ:
+    ```yaml
+    - { name: gear, header: "6F1", ext_addr: "18", rx: "618", request: "22D107", byte: 1, length: 1, map: { 1: "P", 2: "R", 3: "N", 4: "D" } }
+    ```
+  - Bit bị đảo (0 = đang kéo) được gợi ý bằng `map: { 0: "true", 1: "false" }`.
+  - Góc lái chỉ được gợi ý dấu (dương = trái). **Hệ số `scale` (độ/bit) phải tự đo**: đánh lái đúng 90°, rồi chia cho độ thay đổi của giá trị thô.
+- File phiên `logs/uds_<thời gian>.json` và báo cáo `_report.txt` có **cùng định dạng ở cả hai bản**. Có thể dò trên Pi, `adb pull /sdcard/Android/data/com.obdpi.gateway/files/obdpi/logs/uds_....json`, rồi chạy `python main.py udsscan --analyze <file>` trên laptop. File có VIN, và `logs/` đã nằm trong `.gitignore`.
+- **An toàn**:
+  - Chỉ gửi `0x22` qua `query()`, nên whitelist chỉ-đọc vẫn có hiệu lực. Không mở phiên chẩn đoán, không security access, không ghi.
+  - Xe phải đứng yên, kéo phanh tay, bật khoá điện ON. Quét lâu khi máy tắt sẽ hao ắc quy.
+  - Gateway phải dừng trong lúc dò vì nó giữ kết nối Bluetooth; app sẽ hỏi trước khi dừng.
+- Sau khi dán dòng gợi ý vào hồ sơ: Start gateway, đổi trạng thái thật và xem màn hình chính hiển thị đúng chưa. Một tín hiệu số hoặc phanh tay sai sẽ làm interlock mất tác dụng.
+
 ## 7. Path C: đấu dây sau gateway
 Dùng USB-CAN hoặc CAN HAT nối vào bus CAN nội bộ, ví dụ ở giắc gateway hoặc giắc cảm biến góc lái. Cách này **can thiệp vật lý vào xe**: cần chủ xe đồng ý, có người có chuyên môn điện ô tô làm cùng, và luôn bật `listen-only`. Phần mềm chỉ cần đổi `transport.type: socketcan`.

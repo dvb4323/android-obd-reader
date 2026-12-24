@@ -23,6 +23,10 @@ class VehicleStateStore(
     var vehicleInfo: Map<String, Any?> = emptyMap()
         private set
 
+    /** Hồ sơ xe đang dùng {"id", "name"} — kèm trong vehicle_info (key "profile"). */
+    var vehicleProfile: Map<String, Any?> = emptyMap()
+        private set
+
     private val vals = LinkedHashMap<String, Entry>()
     private val listeners = mutableListOf<(Map<String, Any?>) -> Unit>()
     private var seq = 0L
@@ -109,8 +113,13 @@ class VehicleStateStore(
         if (changed) emit("link_changed", linkedMapOf("state" to st.state.wire, "detail" to st.detail))
     }
 
+    fun setVehicleProfile(profile: Map<String, Any?>) {
+        vehicleProfile = LinkedHashMap(profile)
+        vehicleInfo = LinkedHashMap(vehicleInfo).apply { put("profile", vehicleProfile) }
+    }
+
     fun setVehicleInfo(info: VehicleInfo) {
-        vehicleInfo = info.toMap()
+        vehicleInfo = if (vehicleProfile.isEmpty()) info.toMap() else LinkedHashMap(info.toMap()).apply { put("profile", vehicleProfile) }
         emit("vehicle_info", linkedMapOf("vehicle" to vehicleInfo))
     }
 

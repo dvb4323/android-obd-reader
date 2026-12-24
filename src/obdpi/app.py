@@ -76,6 +76,15 @@ class Pipeline:
         self._fps_frames, self._fps_t = self.frames, now
 
 
+def profile_info(cfg: AppConfig) -> dict[str, Any]:
+    """Hồ sơ xe đang chạy -> {"id", "name"} cho UI (nằm trong `vehicle.profile` của hello / vehicle_info)."""
+    if cfg.vehicle_id:
+        return {"id": cfg.vehicle_id, "name": cfg.vehicle.name or cfg.vehicle_id}
+    if cfg.transport.type == "simulator":
+        return {"id": "simulator", "name": cfg.vehicle.name or "Xe giả lập"}
+    return {"id": "generic", "name": cfg.vehicle.name or "OBD chung (chỉ PID chuẩn)"}
+
+
 class App:
     def __init__(self, cfg: AppConfig, transport: Transport | None = None):
         self.cfg = cfg
@@ -93,6 +102,7 @@ class App:
         self.transport = transport or build_transport(cfg, wanted)
         self.interlock = SafetyInterlock(cfg.interlock)
         self.state = VehicleStateStore(cfg.state, self.interlock, link_type=self.transport.kind)
+        self.state.set_vehicle_profile(profile_info(cfg))
 
         log_dir = cfg.resolve_path(cfg.logging.dir)
         assert log_dir is not None
@@ -179,6 +189,7 @@ class App:
             "interlock": self.interlock.status(),
             "clients": len(self.publisher.clients),
             "link": {"state": self.state.link_state.value, "detail": self.state.link_detail},
+            "vehicle_profile": self.state.vehicle_profile,
         }
 
     # ------------------------------------------------------------------ lifecycle

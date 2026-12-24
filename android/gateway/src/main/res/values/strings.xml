@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OBD Gateway</string>
-    <string name="subtitle">Lớp dưới của hệ thống tập lái: đọc CAN qua Vgate iCar Pro 2S (Bluetooth), phát dữ liệu cho UI luyện tập qua WebSocket (hợp đồng v1).</string>
+    <string name="subtitle">Lớp dưới của hệ thống tập lái: đọc dữ liệu xe qua Vgate iCar Pro 2S (Bluetooth), phát cho UI luyện tập qua WebSocket (hợp đồng v1). Nhiều hãng xe: mỗi xe một hồ sơ, tự nhận theo VIN.</string>
     <string name="channel_name">Gateway dữ liệu xe</string>
     <string name="grant_permissions">Cấp quyền Bluetooth và thông báo</string>
     <string name="profile">Hồ sơ: </string>
+    <string name="vehicle">Xe: </string>
+    <string name="vehicle_auto">Tự nhận theo VIN</string>
+    <string name="vehicle_generic">OBD chung (chỉ PID chuẩn)</string>
+    <string name="import_vehicle">Nhập file</string>
+    <string name="vehicle_auto_hint">Đọc VIN khi kết nối rồi tự chọn hồ sơ xe khớp nhất (có %1$d hồ sơ). Không khớp hồ sơ nào thì chạy OBD chung. Hồ sơ adapter tắt đọc VIN (re_capture) thì giữ nguyên.</string>
+    <string name="vehicle_generic_hint">Chỉ PID OBD chuẩn (vòng tua, tốc độ, ga) — chạy được trên mọi xe. Cần số / phanh tay chưa có nên interlock sẽ báo thiếu.</string>
+    <string name="vehicle_sim_hint">Hồ sơ xe giả lập dùng DBC riêng: lựa chọn xe không áp dụng.</string>
     <string name="pick_device">Chọn thiết bị</string>
     <string name="auto_start">Tự chạy khi Raspberry Pi khởi động</string>
     <string name="start">Start</string>
@@ -22,4 +29,21 @@
     <string name="notif_starting">Đang khởi động (%1$s)…</string>
     <string name="notif_running">ws://127.0.0.1:%1$d · %2$s</string>
     <string name="notif_restarting">Khởi động lại sau %1$d s: %2$s</string>
+    <!-- Màn hình Dò DID BMW -->
+    <string name="open_uds">Dò DID BMW (gear, phanh, phanh tay, góc lái…)</string>
+    <string name="uds_title">Dò DID BMW (UDS, chỉ đọc)</string>
+    <string name="uds_intro">BMW chặn dữ liệu thân xe sau gateway: phải hỏi từng hộp điều khiển (UDS 0x22, CHỈ ĐỌC). Xe ĐỨNG YÊN, kéo phanh tay, bật khoá điện ON. Gateway sẽ được dừng trong lúc dò. Kết quả lưu ở thư mục logs (uds_*.json), có thể kéo về laptop bằng adb pull.</string>
+    <string name="uds_no_device">Vgate: chưa chọn — chọn thiết bị ở màn hình chính trước</string>
+    <string name="uds_find">1. Tìm ECU</string>
+    <string name="uds_pick_ecus">Chọn ECU</string>
+    <string name="uds_resume">Mở phiên cũ</string>
+    <string name="uds_scan">2. Quét DID</string>
+    <string name="uds_stop">Dừng</string>
+    <string name="uds_snap_title">3. Giữ xe ở MỘT trạng thái rồi bấm nhãn để chụp (mỗi trạng thái 2 lần, xen kẽ)</string>
+    <string name="uds_label_hint">Nhãn khác, ví dụ turn_left</string>
+    <string name="uds_snap">Chụp</string>
+    <string name="uds_analyze">4. Phân tích + gợi ý YAML</string>
+    <string name="uds_disconnect">Ngắt Vgate</string>
+    <string name="uds_save_vehicle">5. Lưu thành hồ sơ xe</string>
+    <string name="uds_save_vehicle_hint">Tên hiển thị, ví dụ BMW X3 G01 của tôi</string>
 </resources>
