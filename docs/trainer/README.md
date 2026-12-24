@@ -6,7 +6,7 @@ Mã nguồn tham chiếu ở commit `320855c`. Gateway, SDK Kotlin, mô phỏng 
 
 | Bước | Tài liệu và đầu ra | Việc hai người cần rà soát |
 |---|---|---|
-| 1. Phân tích yêu cầu | [Đặc tả yêu cầu và ca sử dụng](01_YEU_CAU.md) | Thống nhất ba bài, phạm vi phiên đầu và tiêu chí cho từng yêu cầu |
+| 1. Phân tích yêu cầu | [Đặc tả yêu cầu và ca sử dụng](01_YEU_CAU.md) | Thống nhất các bài, phạm vi phiên đầu và tiêu chí cho từng yêu cầu |
 | 2. Thiết kế kiến trúc | [Kiến trúc và giao tiếp](02_KIEN_TRUC.md) | A và B đối chiếu dữ liệu SDK với khả năng của nguồn thực tế |
 | 3. Thiết kế chi tiết | [Phiên tập, bộ chấm và dữ liệu](03_THIET_KE_CHI_TIET.md) | Duyệt quy tắc tại biên thời gian, tạm dừng và khôi phục |
 | 4. Thiết kế tương tác | [Màn hình và luồng học viên](04_GIAO_DIEN.md) | Đi qua một lượt đạt và một lượt mất tín hiệu trên bản thiết kế |

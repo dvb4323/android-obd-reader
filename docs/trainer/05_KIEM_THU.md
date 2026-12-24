@@ -21,6 +21,7 @@
 | TC11 · Tích hợp | Đổi từ mock sang replay giữa một lượt, rồi bắt đầu lượt mới sau khi gateway sẵn sàng | Lượt cũ mang nhãn gián đoạn và giữ nguồn ban đầu. Lượt mới ghi replay. Nếu có ngắt kết nối trước đó, kiểm tra lại nguồn trước khi tiếp tục |
 | TC12 · JVM + UI | Thêm P01, tập một lượt, mở lịch sử của P01 và của Khách. Thử tên trống, “p01” và “khách”. Sửa tên. Xóa một người chưa có lượt và một người có lượt. Nâng cấp từ cơ sở dữ liệu cũ và cài mới | Lượt chỉ nằm trong lịch sử của P01. Ba tên không hợp lệ đều bị chặn kèm lý do. Đổi tên giữ nguyên các lượt. Xóa cần xác nhận kèm số lượt, sau đó quay về Khách nếu người bị xóa đang được chọn. Lượt cũ thuộc về Khách |
 | TC14 · JVM | Phát lại hai bản ghi từ Vios thật (24-12-2026, lúc đỗ): qua Vgate giả, driver, interlock, WebSocket, SDK tới luật của Trainer (`RealCarRecordingTest`, `RealCarPathTest`) | Không ai xác nhận thì khóa an toàn không mở lần nào. Xác nhận đủ hai mục thì khóa mở và lần đạp đã ghi được chấm đạt; vào D/R thì xác nhận bị hủy ngay. Khi bài thử giả định khóa đã mở: hai bài phanh chấm đúng các lần đạp đã ghi, kể cả đạp nhanh 0,2–0,4 giây. Hồ sơ xe khác và bài ga bị từ chối |
+| TC15 · JVM | Bài đánh lái (`SteeringTest`, `TestBenchTest`, `RealCarPathTest`): góc 74,9 / 75 / 105 / 105,1°, giữ 999 và 1.000 ms, quay phải trước, rời vị trí sớm, quá 30 giây, tạm dừng rồi tiếp tục, vô lăng lệch lúc bắt đầu. Phát lại lần quay hai phía ghi trên Vios thật qua Vgate giả tới luật của Trainer | Biên được tính. Quay sai phía hoặc lướt qua không được tính. Lần quay đã ghi được chấm đạt, trên xe chỉ có đúng hai request `211F` và `2106` được gửi tới module phanh |
 | TC13 · JVM + UI | Danh sách có lượt đạt, chưa đạt, không vào vùng, vượt RPM, kết thúc sớm, theo luật cũ và của bài khác. Thử 0, 1, 2 và 42 lượt. Chạm và kéo trên biểu đồ | Đúng thứ tự cũ → mới. Lượt không so sánh được để trống hoặc bị loại. Dưới 2 số đo thì không có biểu đồ. 42 lượt thì hiện lượt 13–42. Số đo hiện ra khớp với lượt trong danh sách |
 
 ## Truy vết từ yêu cầu đến bằng chứng
@@ -36,6 +37,7 @@
 | FR07 | CT4, UI5, UI6 | TC08, TC10, TC11 |
 | FR08 | CT4, UI1, UI2, UI6, UI7 | TC12 |
 | FR09 | CT3, UI6 | TC13 |
+| FR11 | CT2, CT3, UI2, UI3 | TC15 |
 | NFR01 | CT2, CT3 | TC03, TC04, TC07 |
 | NFR02 | KT1, KT3, UI3 | TC09, TC10 |
 

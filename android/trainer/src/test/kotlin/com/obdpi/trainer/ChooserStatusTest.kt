@@ -13,7 +13,7 @@ class ChooserStatusTest {
     private fun sample(brake: String = "false", version: Int = 1) = VehicleSnapshot(
         Json.parseToJsonElement("""
             {"v":$version,"link":{"type":"elm","state":"up"},"brake_on":$brake,
-             "accel_pct":0,"rpm":800,"valid":{"brake_on":true,"accel_pct":true,"rpm":true}}
+             "accel_pct":0,"rpm":800,"steer_deg":0,"valid":{"steer_deg":true,"brake_on":true,"accel_pct":true,"rpm":true}}
         """).jsonObject, 0L
     )
 
@@ -28,6 +28,7 @@ class ChooserStatusTest {
         assertEquals(R.string.signal_wait, screen.signals[Exercise.BRAKE_HOLD])
         val hello = Hello(Json.parseToJsonElement("""{"v":1,"signals":["brake_on","accel_pct"]}""").jsonObject)
         assertEquals(R.string.signal_rpm_missing, chooserStatus(CONNECTED, hello, sample()).signals[Exercise.ACCEL_HOLD])
+        assertEquals(R.string.signal_steer_missing, chooserStatus(CONNECTED, hello, sample()).signals[Exercise.STEERING])
     }
 
     @Test fun staleDisconnectedAndIncompatibleDataDoNotReportUsableSignals() {

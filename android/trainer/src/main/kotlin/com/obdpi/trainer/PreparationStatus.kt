@@ -4,15 +4,17 @@ import com.obdpi.client.ConnectionState
 import com.obdpi.client.Hello
 import com.obdpi.client.InterlockInfo
 import com.obdpi.client.VehicleSnapshot
+import kotlin.math.abs
 
 internal data class PreparationStatus(
     val source: Int,
     val linkDown: Boolean = false,
     /** The exercise may use this source, so its goal applies. */
     val accepted: Boolean = false,
-    /** Pedal readings, null while there are none to trust. */
+    /** Pedal and steering readings, null while there are none to trust. */
     val brake: Boolean? = null,
     val accel: Double? = null,
+    val steer: Double? = null,
     val blocker: Int? = R.string.prep_connect_gateway,
 )
 
@@ -40,9 +42,11 @@ internal fun preparationStatus(
     val accepted = acceptsSource(exercise, source, hello)
     val signal = gateway.signals[exercise] ?: R.string.signal_wait
     val accelerator = exercise == Exercise.ACCEL_HOLD
+    val steering = exercise == Exercise.STEERING
     val accel = sample.accelPct?.takeIf { sample.isValid("accel_pct") && it in 0.0..100.0 }
     val rpm = sample.rpm?.takeIf { sample.isValid("rpm") && it.isFinite() && it >= 0 }
     val brake = sample.brakeOn?.takeIf { sample.isValid("brake_on") }
+    val steer = sample.steerDeg?.takeIf { sample.isValid("steer_deg") && it.isFinite() }
 
     val blocker = when {
         !sample.interlockOk -> interlockBlocker(sample.interlock).let {
@@ -52,8 +56,15 @@ internal fun preparationStatus(
         // Before the pedals: waiting for a signal would never end on a car that doesn't send it.
         !accepted -> R.string.prep_profile_unconfirmed
         signal != R.string.signal_ok -> if (signal == R.string.signal_wait) {
-            if (accelerator) R.string.prep_accel_wait else R.string.prep_brake_wait
+            if (accelerator) R.string.prep_accel_wait
+            else if (steering) R.string.prep_steer_wait
+            else R.string.prep_brake_wait
         } else signal
+        steering -> when {
+            steer == null -> R.string.prep_steer_wait
+            abs(steer) > STEER_START_LIMIT -> R.string.prep_centre_wheel
+            else -> null
+        }
         !accelerator && brake == true -> R.string.prep_release_brake
         accelerator -> when {
             accel == null -> R.string.prep_accel_wait
@@ -70,6 +81,7 @@ internal fun preparationStatus(
         accepted = accepted,
         brake = brake,
         accel = accel,
+        steer = steer,
         blocker = blocker,
     )
 }
@@ -78,6 +90,7 @@ internal fun preparationStatus(
 internal fun blockerAction(blocker: Int): Int? = when (blocker) {
     R.string.prep_release_brake -> R.string.check_brake
     R.string.prep_release_accel, R.string.prep_high_rpm -> R.string.check_accel
+    R.string.prep_centre_wheel -> R.string.check_wheel
     R.string.prep_gear_neutral, R.string.prep_stop_vehicle, R.string.prep_engine_off, R.string.prep_park_off -> blocker
     else -> null
 }
@@ -87,6 +100,7 @@ internal fun blockerIcon(blocker: Int): Int? = when (blocker) {
     R.string.prep_settling -> null
     R.string.prep_release_brake -> R.drawable.ic_need_brake
     R.string.prep_release_accel, R.string.prep_high_rpm -> R.drawable.ic_need_accel
+    R.string.prep_centre_wheel -> R.drawable.ic_need_wheel
     R.string.prep_gear_neutral, R.string.prep_gear_unknown, R.string.prep_confirm -> R.drawable.ic_need_neutral
     R.string.prep_stop_vehicle, R.string.prep_speed_unknown -> R.drawable.ic_need_still
     R.string.prep_engine_off, R.string.prep_rpm_unknown -> R.drawable.ic_need_engine

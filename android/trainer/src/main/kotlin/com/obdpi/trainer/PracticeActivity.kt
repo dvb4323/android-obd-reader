@@ -33,11 +33,13 @@ class PracticeActivity : TrainerActivity() {
     private lateinit var scene: RoadSceneView
     private lateinit var brakePedal: BrakePedalView
     private lateinit var accelPedal: AcceleratorPedalView
+    private lateinit var wheel: SteeringWheelView
     private lateinit var timeline: BandTimelineView
     private lateinit var marks: MilestonesView
     private var sounds: HoldSounds? = null
     private var releasedEarly = false
     private var shownSeries: ReactionSeries? = null
+    private var shownSteps = -1
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
     private var samples: Job? = null
@@ -94,10 +96,14 @@ class PracticeActivity : TrainerActivity() {
         pauseIcon = findViewById(R.id.practice_pause_icon)
         scene = findViewById(R.id.practice_scene)
         scene.exercise = exercise
+        // The steering instructions are long enough to run across it.
+        scene.showsSun = exercise != Exercise.STEERING
         brakePedal = findViewById(R.id.practice_brake)
         clearAutomotiveBack(brakePedal)
         accelPedal = findViewById(R.id.practice_accel)
         accelPedal.showsBand = exercise == Exercise.ACCEL_HOLD
+        wheel = findViewById(R.id.practice_wheel)
+        showControls(exercise, brakePedal, accelPedal, wheel)
         timeline = findViewById(R.id.practice_timeline)
         marks = findViewById(R.id.practice_marks)
         if (exercise == Exercise.BRAKE_HOLD && displaySettings.sound) sounds = HoldSounds(this)
@@ -192,7 +198,8 @@ class PracticeActivity : TrainerActivity() {
         val sample = gateway.latest()
         val status = readiness(gateway, sample)
         val blocker = status.blocker
-        val needsInitialPosition = blocker == R.string.prep_release_brake || blocker == R.string.prep_release_accel
+        val needsInitialPosition = blocker == R.string.prep_release_brake || blocker == R.string.prep_release_accel ||
+            blocker == R.string.prep_centre_wheel
         if (session.source == null) session.source = sourceNames.entries.find { it.value == status.source }?.key
         sample?.interlock?.manual?.confirmed?.let(session.confirmed::addAll)
         val sourceChanged = isOtherSource(status)
@@ -262,7 +269,8 @@ class PracticeActivity : TrainerActivity() {
 
     private fun canMeasure(blocker: Int?) =
         blocker == null || blocker == R.string.prep_release_brake ||
-            blocker == R.string.prep_release_accel || blocker == R.string.prep_high_rpm
+            blocker == R.string.prep_release_accel || blocker == R.string.prep_high_rpm ||
+            blocker == R.string.prep_centre_wheel
 
     private fun confirmCueAfterDraw() {
         cuePending = true
@@ -301,19 +309,24 @@ class PracticeActivity : TrainerActivity() {
         val waitingForData = status.blocker == R.string.prep_reconnecting || status.blocker == R.string.source_stale
         val reaction = session.exercise == Exercise.BRAKE_REACTION
         val accelerator = session.exercise == Exercise.ACCEL_HOLD
+        val steering = session.exercise == Exercise.STEERING
         val accel = sample?.accelPct
+        val steer = sample?.steerDeg
+        val steerTarget = STEER_TARGETS.getOrNull(session.steering.stepsMs.size)
         val between = session.phase == PracticePhase.BETWEEN
         val feedback = session.feedback
         val inPosition = active && when (session.exercise) {
             Exercise.BRAKE_HOLD -> sample?.brakeOn == true
             Exercise.ACCEL_HOLD -> accel != null && inAccelBand(accel)
             Exercise.BRAKE_REACTION -> false
+            Exercise.STEERING -> steer != null && steerTarget != null && inSteerBand(steerTarget, steer)
         }
         val liveCue = when (session.exercise) {
             Exercise.BRAKE_HOLD -> R.string.practice_cue_hold
             Exercise.BRAKE_REACTION -> R.string.practice_cue_brake
             Exercise.ACCEL_HOLD ->
                 if (accel == null || accel < ACCEL_TARGET_MIN) R.string.practice_more_accel else R.string.practice_less_accel
+            Exercise.STEERING -> steerCue(steerTarget ?: 0, steer ?: 0.0)
         }
         val reactionMs = session.series.triesMs.lastOrNull().takeIf { between && feedback == ReactionFeedback.IN_TIME }
         val headline = when {
@@ -352,6 +365,7 @@ class PracticeActivity : TrainerActivity() {
         if (value.currentTextColor != readyColor) value.setTextColor(readyColor)
         value.showText(reason)
         val guidance = when {
+            active && steering -> secondsLeft(session.remainingMs(now))
             active && accelerator && !session.scoring ->
                 getString(R.string.practice_reach_frame) + getString(R.string.separator) + secondsLeft(session.remainingMs(now))
             active && (accelerator || inPosition) -> secondsLeft(session.targetMs - session.heldMs)
@@ -396,15 +410,25 @@ class PracticeActivity : TrainerActivity() {
 
         brakePedal.show(braking)
         accelPedal.show(accel)
+        wheel.show(sample?.steerDeg)
+        wheel.target = STEER_TARGETS.getOrNull(session.steering.stepsMs.size)
 
         timeline.visibility = if (paused || session.exercise != Exercise.ACCEL_HOLD) View.GONE else View.VISIBLE
         timeline.pattern = (session.score as? AccelScore)?.pattern.orEmpty()
         marks.visibility = when {
-            paused || session.exercise != Exercise.BRAKE_REACTION -> View.GONE
+            paused || session.exercise != Exercise.BRAKE_REACTION && session.exercise != Exercise.STEERING -> View.GONE
             cueLit -> View.INVISIBLE
             else -> View.VISIBLE
         }
-        if (session.series != shownSeries) showSeries()
+        if (session.exercise == Exercise.STEERING) {
+            if (session.steering.stepsMs.size != shownSteps) showSteps()
+        } else if (session.series != shownSeries) showSeries()
+    }
+
+    private fun showSteps() {
+        shownSteps = session.steering.stepsMs.size
+        marks.stones = milestones(session.steering)
+        marks.contentDescription = steeringProgress(session.steering)
     }
 
     private fun showSeries() {

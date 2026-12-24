@@ -30,6 +30,7 @@ class PreparationActivity : TrainerActivity() {
     private lateinit var scene: RoadSceneView
     private lateinit var brakePedal: BrakePedalView
     private lateinit var accelPedal: AcceleratorPedalView
+    private lateinit var wheel: SteeringWheelView
 
     private val handler = Handler(Looper.getMainLooper())
     private var client: VehicleClient? = null
@@ -67,6 +68,9 @@ class PreparationActivity : TrainerActivity() {
         clearAutomotiveBack(brakePedal)
         accelPedal = findViewById(R.id.prep_accel)
         accelPedal.showsBand = exercise == Exercise.ACCEL_HOLD
+        wheel = findViewById(R.id.prep_wheel)
+        wheel.target = 0
+        showControls(exercise, brakePedal, accelPedal, wheel)
         startPractice = findViewById(R.id.prep_start)
         startPractice.setOnClickListener {
             val gateway = client ?: return@setOnClickListener
@@ -146,6 +150,7 @@ class PreparationActivity : TrainerActivity() {
 
         brakePedal.show(status.brake)
         accelPedal.show(status.accel)
+        wheel.show(status.steer)
         scene.running = status.brake != null || status.accel != null
         status.brake?.let { scene.braking = it }
         status.accel?.let { scene.accel = it }
@@ -161,7 +166,8 @@ class PreparationActivity : TrainerActivity() {
         val blocker = status.blocker
         val action = blocker?.let(::blockerAction)
         // Pressing a pedal here is trying it out, not a mistake.
-        val warmUp = blocker == null || action == R.string.check_brake || action == R.string.check_accel
+        val warmUp = blocker == null || action == R.string.check_brake || action == R.string.check_accel ||
+            action == R.string.check_wheel
         cue.text = getString(when {
             blocker == null -> R.string.prep_ready
             blocker == R.string.prep_settling -> blocker
@@ -172,7 +178,9 @@ class PreparationActivity : TrainerActivity() {
             warmUp -> {
                 // Short screens have room for one line only.
                 val goal = if (status.accepted) getString(exercise.goal) else null
-                val hint = if (goal == null || resources.getBoolean(R.bool.prep_shows_hint)) getString(R.string.prep_warm_up) else null
+                val hint = if (exercise != Exercise.STEERING && (goal == null || resources.getBoolean(R.bool.prep_shows_hint))) {
+                    getString(R.string.prep_warm_up)
+                } else null
                 listOfNotNull(goal, hint).joinToString("\n")
             }
             action != null -> getString(R.string.prep_left, left)

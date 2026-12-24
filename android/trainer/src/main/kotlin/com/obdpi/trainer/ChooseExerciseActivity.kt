@@ -12,6 +12,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.obdpi.client.VehicleClient
+import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -110,6 +111,7 @@ class ChooseExerciseActivity : TrainerActivity() {
                 scene.held = ((seconds - 1.6f) / 3).coerceIn(0f, 1f)
             }
             Exercise.BRAKE_REACTION -> scene.braking = seconds in 2f..3.6f
+            Exercise.STEERING -> scene.steer = STEER_ANGLE * sin(seconds / TURN_SECONDS * 2 * PI)
             else -> scene.accel = 20 + 4 * sin(seconds * 1.6)
         }
     }

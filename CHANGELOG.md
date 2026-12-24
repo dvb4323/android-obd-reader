@@ -31,6 +31,11 @@ Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, `in
 - Đã thử trên xe lúc đỗ: rpm, tốc độ, bàn đạp ga, "đang vào số", phanh, vô-lăng. **Chưa thử**: khoá điện bật muộn trên xe thật, lúc xe chạy, trên Pi.
 - **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
 
+### Bài đánh lái (trainer)
+- Bài thứ tư: trái 90°, giữa, phải 90°, giữa, sai số ±15°, giữ 1 giây mỗi vị trí, tối đa 30 giây. Nhận mô phỏng và hồ sơ `toyota_vios_obd`. Gateway không đổi, không gửi thêm request nào tới xe.
+- Bảng nguồn thử (bản debug) có thanh kéo vô lăng khi mở bài này.
+- Đã thử bằng test, bằng lần quay hai phía ghi trên Vios thật, và trên điện thoại với nguồn mô phỏng. **Chưa thử trực tiếp trên xe.** Độ chính xác của góc và vị trí giữa thật chưa đo, nên ±15° là mức khởi đầu.
+
 ### Người hướng dẫn xác nhận số N và phanh tay (cả 2 bản + trainer)
 - Vios đã đo không báo số N và phanh tay. Hồ sơ adapter liệt kê xe được phép (`interlock.manual_confirm_vehicles`), người hướng dẫn xác nhận **từng mục** bằng lệnh `confirm_manual`. Xe khác vẫn khóa như cũ, file xe nhập vào không tự mở được quyền này.
 - Chỉ nhận khi có kết nối, máy nổ, xe đứng yên và không ở D/R (tín hiệu mới `in_drive`, thay `aux_status`). Mất một điều kiện, hoặc quá 10 phút, thì hủy ngay.

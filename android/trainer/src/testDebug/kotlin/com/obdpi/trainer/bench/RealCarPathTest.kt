@@ -15,6 +15,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -29,7 +30,7 @@ import org.junit.Test
  */
 class RealCarPathTest {
     /** [brake] is asked on every read of the brake module. */
-    private class ViosVgate(private val brake: () -> Boolean) : ByteLink {
+    private class ViosVgate(private val steer: () -> Double = { -4.5 }, private val brake: () -> Boolean) : ByteLink {
         private val out = StringBuilder()
         private val line = StringBuilder()
         private var header = "7DF"
@@ -53,7 +54,7 @@ class RealCarPathTest {
                 cmd.startsWith("AT") -> "OK"
                 cmd.startsWith("ST") -> "?"
                 header == "7B0" && cmd.startsWith("211F") -> if (brake()) "7B805611FC02000" else "7B805611F400000"
-                header == "7B0" && cmd.startsWith("2106") -> "7B8056106807FD3"
+                header == "7B0" && cmd.startsWith("2106") -> "7B805610680%04X".format(0x8000 + (steer() * 10).roundToInt())
                 cmd.startsWith("0100") -> "7E8064100BE1FA813"
                 cmd.startsWith("010C") -> "7E804410C0C2B"
                 cmd.startsWith("010D") -> "7E803410D00"
@@ -177,6 +178,54 @@ class RealCarPathTest {
             assertTrue(!confirm("gear"))
             vgate.inDrive = false
             waitFor(R.string.prep_confirm)
+        } finally {
+            scope.cancel()
+            client.close()
+            gateway.stop()
+        }
+    }
+
+    /** The recorded turn to both sides, read with the request and the decoding the real car needs. */
+    @Test fun recordedTurnsPassTheSteeringExercise() {
+        val rows = File("src/test/resources/vios_steering.csv").readLines().drop(2).map { it.split(",") }
+            .map { it[0].toLong() to it[2].toDouble() }
+        val from = 1_000L
+        val startedAt = AtomicLong(Long.MAX_VALUE)
+        val vgate = ViosVgate(steer = {
+            val at = if (startedAt.get() == Long.MAX_VALUE) from else from + System.currentTimeMillis() - startedAt.get()
+            rows.last { it.first <= at }.second
+        }) { false }
+        val root = File("../..")
+        val config = ConfigLoader.load(File(root, "config/vgate_icar_pro_2s.yaml"), File(root, "vehicles/toyota_vios_obd.yaml")).apply {
+            publisher.host = "127.0.0.1"
+            publisher.port = 0
+            logging.candump = false
+            logging.signalsCsv = false
+        }
+        val gateway = Gateway(config, linkFactory = LinkFactory { vgate }, platform = "test").also { it.start() }
+        val client = VehicleClient("ws://127.0.0.1:${gateway.port}").start()
+        val scope = CoroutineScope(Dispatchers.IO)
+        fun waitFor(expected: Int?) {
+            fun blocker() = preparationStatus(Exercise.STEERING, client.connection.value, client.hello.value, client.latest()).blocker
+            val giveUp = System.currentTimeMillis() + 10_000
+            while (blocker() != expected && System.currentTimeMillis() < giveUp) Thread.sleep(10)
+            assertEquals(expected, blocker())
+        }
+        try {
+            waitFor(R.string.prep_confirm)
+            for (item in listOf("gear", "parking_brake")) {
+                assertTrue(client.requestBlocking("confirm_manual", mapOf("item" to item, "on" to true)).ok)
+            }
+            waitFor(null)
+            val session = PracticeSession(Exercise.STEERING)
+            session.arm()
+            session.cueShown(System.currentTimeMillis(), client.latest()!!)
+            startedAt.set(System.currentTimeMillis())
+            scope.launch { client.statePackets.collect { session.accept(it) } }
+            val giveUp = System.currentTimeMillis() + 20_000
+            while (session.outcome == null && session.pauseReason == null && System.currentTimeMillis() < giveUp) Thread.sleep(10)
+            assertEquals("${session.phase} ${session.steering}", PracticeOutcome.PASSED, session.outcome)
+            assertEquals(setOf("7B0 211F", "7B0 2106"), vgate.asked.filter { it.startsWith("7B0") }.toSet())
         } finally {
             scope.cancel()
             client.close()

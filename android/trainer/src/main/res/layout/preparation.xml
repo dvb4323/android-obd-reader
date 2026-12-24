@@ -15,6 +15,8 @@
             android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginEnd="24dp" />
         <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/prep_accel"
             android:layout_width="wrap_content" android:layout_height="match_parent" />
+        <com.obdpi.trainer.SteeringWheelView android:id="@+id/prep_wheel"
+            android:layout_width="wrap_content" android:layout_height="match_parent" android:visibility="gone" />
     </LinearLayout>
     <include layout="@layout/preparation_buttons"
         android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="12dp" />

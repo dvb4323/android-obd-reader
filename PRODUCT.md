@@ -22,7 +22,7 @@ Trainer giúp học viên luyện ba thao tác: giữ phanh liên tục, đạp 
 
 ## Capabilities and Constraints
 
-Hai bài phanh dùng trạng thái đạp hoặc nhả. Bài giữ ga dùng phần trăm hành trình bàn đạp ga và vòng tua động cơ. Thời gian phản xạ tính từ lúc hiệu lệnh xuất hiện đến lúc Trainer quan sát được tín hiệu đạp phanh. Độ trễ từ bàn đạp đến màn hình cần được đo trên thiết bị thực.
+Hai bài phanh dùng trạng thái đạp hoặc nhả. Bài giữ ga dùng phần trăm hành trình bàn đạp ga và vòng tua động cơ. Bài đánh lái dùng góc vô lăng. Thời gian phản xạ tính từ lúc hiệu lệnh xuất hiện đến lúc Trainer quan sát được tín hiệu đạp phanh. Độ trễ từ bàn đạp đến màn hình cần được đo trên thiết bị thực.
 
 Mốc triển khai đầu tiên là hoàn thành một lượt giữ phanh với nguồn mô phỏng. Khả năng đọc tín hiệu của từng xe, bộ ngưỡng cho phép tập trên xe thật, giới hạn vòng tua và tiêu chí nghiệm thu Android Automotive OS còn chờ nhóm xác nhận.
 

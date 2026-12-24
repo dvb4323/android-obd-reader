@@ -1,6 +1,7 @@
 package com.obdpi.trainer
 
 import com.obdpi.client.VehicleSnapshot
+import kotlin.math.abs
 
 /** The car doesn't report a [TO_CONFIRM] or [CONFIRMED] condition: the instructor looks and says so by tapping it. */
 internal enum class CheckState { MET, NOT_MET, UNKNOWN, TO_CONFIRM, CONFIRMED }
@@ -42,14 +43,18 @@ internal fun preparationChecks(
         val parking = PreparationCheck(R.string.check_park, R.drawable.ic_need_park,
             condition("parking_brake_off", "parking_brake_unknown")).orConfirmed("parking_brake")
         if (parking.state != CheckState.MET || live?.parkingBrake == true) add(parking)
-        add(if (exercise == Exercise.ACCEL_HOLD) {
-            PreparationCheck(R.string.check_accel, R.drawable.ic_need_accel, when {
+        add(when (exercise) {
+            Exercise.ACCEL_HOLD -> PreparationCheck(R.string.check_accel, R.drawable.ic_need_accel, when {
                 live == null || status.accel == null -> CheckState.UNKNOWN
                 status.accel < ACCEL_TARGET_MIN -> CheckState.MET
                 else -> CheckState.NOT_MET
             })
-        } else {
-            PreparationCheck(R.string.check_brake, R.drawable.ic_need_brake, when (status.brake) {
+            Exercise.STEERING -> PreparationCheck(R.string.check_wheel, R.drawable.ic_need_wheel, when {
+                live == null || status.steer == null -> CheckState.UNKNOWN
+                abs(status.steer) <= STEER_START_LIMIT -> CheckState.MET
+                else -> CheckState.NOT_MET
+            })
+            Exercise.BRAKE_HOLD, Exercise.BRAKE_REACTION -> PreparationCheck(R.string.check_brake, R.drawable.ic_need_brake, when (status.brake) {
                 false -> CheckState.MET
                 true -> CheckState.NOT_MET
                 null -> CheckState.UNKNOWN

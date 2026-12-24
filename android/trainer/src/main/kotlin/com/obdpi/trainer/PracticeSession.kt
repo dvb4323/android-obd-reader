@@ -54,11 +54,17 @@ internal class PracticeSession(
     private var releases = (initialScore as? BrakeHoldScore)?.releases ?: 0
     private var tracker: AccelTracker? = null
     private var accelScore = initialScore as? AccelScore
+    private var steeringTracker: SteeringTracker? = null
+
+    /** Steering exercise only: the positions done so far. */
+    var steering = initialScore as? SteeringScore ?: SteeringScore()
+        private set
 
     val score: PracticeScore? get() = when (exercise) {
         Exercise.BRAKE_HOLD -> BrakeHoldScore(releases)
         Exercise.BRAKE_REACTION -> series
         Exercise.ACCEL_HOLD -> accelScore
+        Exercise.STEERING -> steering
     }
 
     /** The accelerator reached the band, so its position is being scored. */
@@ -74,11 +80,13 @@ internal class PracticeSession(
         Exercise.BRAKE_HOLD -> BRAKE_HOLD_MS
         Exercise.BRAKE_REACTION -> BRAKE_REACTION_MS
         Exercise.ACCEL_HOLD -> ACCEL_SCORED_MS
+        Exercise.STEERING -> STEER_HOLD_MS
     }
     private val windowMs get() = when (exercise) {
         Exercise.BRAKE_HOLD -> HOLD_ATTEMPT_MS - activeMs
         Exercise.BRAKE_REACTION -> BRAKE_REACTION_MS
         Exercise.ACCEL_HOLD -> if (scoring) Long.MAX_VALUE else ACCEL_REACH_MS
+        Exercise.STEERING -> STEER_ATTEMPT_MS
     }
 
     fun arm() {
@@ -93,6 +101,12 @@ internal class PracticeSession(
         if (phase != PracticePhase.AWAIT_CUE) return
         cueAt = now
         previousSeq = baseline.seq
+        if (exercise == Exercise.STEERING) {
+            // The time over all positions only means something without a break, so resuming starts from the first.
+            steeringTracker = SteeringTracker(now)
+            steering = SteeringScore()
+            measuredMs = 0
+        }
         phase = PracticePhase.RUNNING
     }
 
@@ -121,6 +135,10 @@ internal class PracticeSession(
 
         if (exercise == Exercise.ACCEL_HOLD) {
             acceptAccelerator(sample, sinceCue)
+            return
+        }
+        if (exercise == Exercise.STEERING) {
+            acceptSteering(sample)
             return
         }
 
@@ -158,6 +176,15 @@ internal class PracticeSession(
         heldMs = score.scoredMs
         measuredMs = score.inBandMs
         if (running.done) finish(if (score.passed) PracticeOutcome.PASSED else PracticeOutcome.TIMED_OUT, now = now)
+    }
+
+    private fun acceptSteering(sample: VehicleSnapshot) {
+        val tracker = steeringTracker ?: return
+        tracker.add(sample.receivedAtMs, sample.steerDeg?.takeIf { it.isFinite() } ?: return)
+        steering = tracker.score
+        heldMs = tracker.heldMs
+        measuredMs = steering.totalMs
+        if (steering.passed) finish(PracticeOutcome.PASSED, now = sample.receivedAtMs)
     }
 
     fun tick(now: Long) {

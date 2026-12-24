@@ -32,6 +32,8 @@ class BenchApp : Application(), Application.ActivityLifecycleCallbacks {
         private set
     internal var parkingBrake = true
         private set
+    internal var steering = 0
+        private set
     internal val enabled get() = prefs.getBoolean(ENABLED, false)
 
     override fun onCreate() {
@@ -76,6 +78,12 @@ class BenchApp : Application(), Application.ActivityLifecycleCallbacks {
     internal fun brake(pressed: Boolean) = send("brake_on" to pressed)
 
     internal fun accelerator(percent: Int) = send("accel_pct" to percent)
+
+    /** Stays where it was put, like the wheel of a parked car. Positive is left. */
+    internal fun steer(degrees: Int) {
+        steering = degrees
+        send("steer_deg" to degrees)
+    }
 
     internal fun shift(to: String) {
         gear = to

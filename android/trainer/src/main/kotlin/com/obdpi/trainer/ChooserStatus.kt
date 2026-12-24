@@ -17,8 +17,8 @@ internal val sourceNames = mapOf(
     "socketcan" to R.string.source_can,
 )
 
-/** Vehicle profiles whose brake switch was checked against the pedal on the car itself, see docs/VEHICLES.md. */
-private val brakeConfirmed = setOf("toyota_vios_obd")
+/** Vehicle profiles whose brake switch and steering angle were checked on the car itself, see docs/VEHICLES.md. */
+private val brakeAndSteeringConfirmed = setOf("toyota_vios_obd")
 
 /**
  * Whether [exercise] may use readings from [source]. Says nothing about safety: the gateway's interlock decides
@@ -26,7 +26,7 @@ private val brakeConfirmed = setOf("toyota_vios_obd")
  */
 internal fun acceptsSource(exercise: Exercise, source: Int, hello: Hello?): Boolean = when (source) {
     R.string.source_sim -> true
-    R.string.source_elm -> exercise != Exercise.ACCEL_HOLD && hello?.vehicleProfile in brakeConfirmed
+    R.string.source_elm -> exercise != Exercise.ACCEL_HOLD && hello?.vehicleProfile in brakeAndSteeringConfirmed
     else -> false
 }
 
@@ -57,10 +57,12 @@ internal fun chooserStatus(connection: ConnectionState, hello: Hello?, sample: V
             "brake_on" -> R.string.signal_brake_missing
             "accel_pct" -> R.string.signal_accel_missing
             "rpm" -> R.string.signal_rpm_missing
+            "steer_deg" -> R.string.signal_steer_missing
             else -> {
                 val hasData = when (exercise) {
                     Exercise.BRAKE_HOLD, Exercise.BRAKE_REACTION -> sample.brakeOn != null
                     Exercise.ACCEL_HOLD -> sample.accelPct != null && sample.rpm != null
+                    Exercise.STEERING -> sample.steerDeg != null
                 }
                 if (hasData && exercise.requiredSignals.all(sample::isValid)) R.string.signal_ok
                 else R.string.signal_wait

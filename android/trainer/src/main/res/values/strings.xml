@@ -22,6 +22,10 @@
     <string name="accel_hold_summary">Bám theo xe tải thật đều</string>
     <string name="accel_hold_help">Đạp ga đến mức yêu cầu trong vòng 5 giây, rồi giữ đều trong 10 giây. Nếu bị lệch, chỉnh lại ngay. Cần giữ đúng mức ít nhất 8 giây.</string>
     <string name="prep_goal_accel_hold" formatted="false">Mục tiêu · Giữ ga ở mức 15–25%, ít nhất 8 trong 10 giây</string>
+    <string name="steering">Đánh lái</string>
+    <string name="steering_summary">Trái, giữa, phải, giữa</string>
+    <string name="steering_help">Để vô lăng ở giữa để chuẩn bị. Khi màn hình báo, đánh lái sang trái khoảng 90° rồi trả về giữa, sau đó làm như vậy sang phải. Ở mỗi vị trí, giữ yên 1 giây. Bạn có 30 giây để làm xong.</string>
+    <string name="prep_goal_steering">Mục tiêu · Trái 90°, giữa, phải 90°, giữa, mỗi vị trí giữ 1 giây</string>
 
     <!-- Connection to the car -->
     <string name="source_description">Kết nối · %1$s</string>
@@ -39,6 +43,7 @@
     <string name="signal_brake_missing">Không đọc được phanh</string>
     <string name="signal_accel_missing">Không đọc được chân ga</string>
     <string name="signal_rpm_missing">Không đọc được vòng tua máy</string>
+    <string name="signal_steer_missing">Không đọc được góc vô lăng</string>
     <string name="signal_ok">Có tín hiệu</string>
     <string name="signal_unavailable">Chưa dùng được</string>
 
@@ -92,8 +97,10 @@
     <string name="prep_settling">Chờ một chút…</string>
     <string name="prep_brake_wait">Đang chờ dữ liệu phanh từ xe.</string>
     <string name="prep_accel_wait">Đang chờ dữ liệu chân ga và vòng tua máy.</string>
+    <string name="prep_steer_wait">Đang chờ dữ liệu vô lăng từ xe.</string>
     <string name="prep_release_brake">Nhả phanh để chuẩn bị.</string>
     <string name="prep_release_accel" formatted="false">Nhả ga xuống dưới 15% để chuẩn bị.</string>
+    <string name="prep_centre_wheel">Trả vô lăng về giữa để chuẩn bị.</string>
     <string name="prep_high_rpm">Vòng tua máy vượt quá 2.500 vòng/phút.</string>
     <string name="prep_gear_unknown">Chưa đọc được cần số.</string>
     <string name="prep_gear_neutral">Chuyển cần số về N.</string>
@@ -114,6 +121,7 @@
     <string name="check_park">Phanh tay</string>
     <string name="check_brake">Nhả phanh</string>
     <string name="check_accel">Nhả ga</string>
+    <string name="check_wheel">Thẳng lái</string>
     <string name="check_met">%1$s, đạt</string>
     <string name="check_not_met">%1$s, chưa đạt</string>
     <string name="check_unknown">%1$s, chưa có dữ liệu</string>
@@ -133,8 +141,18 @@
     <string name="practice_more_accel">Đạp thêm ga</string>
     <string name="practice_less_accel">Nhả bớt ga</string>
     <string name="practice_reach_frame">Đưa xe vào khung</string>
+    <string name="practice_steer_left">Đánh lái sang trái</string>
+    <string name="practice_steer_right">Đánh lái sang phải</string>
+    <string name="practice_steer_centre">Trả lái về giữa</string>
+    <string name="practice_steer_back">Trả bớt lái</string>
     <string name="pedal_brake">Phanh</string>
     <string name="pedal_accel">Ga</string>
+    <string name="wheel">Vô lăng</string>
+    <string name="steer_value_left">%1$d° trái</string>
+    <string name="steer_value_right">%1$d° phải</string>
+    <string name="steer_step_left">Trái</string>
+    <string name="steer_step_centre">Giữa</string>
+    <string name="steer_step_right">Phải</string>
     <string name="pedal_pressed">Đang đạp</string>
     <string name="pedal_released">Đã nhả</string>
     <string name="pedal_no_data">Chưa có dữ liệu</string>
@@ -220,6 +238,18 @@
     <string name="result_band_too_short">Cần giữ đúng mức ít nhất %1$d%% thời gian.</string>
     <string name="record_best_band">Tốt nhất: giữ đúng mức %1$d%% thời gian</string>
 
+    <!-- Result: steering -->
+    <string name="steering_steps_done">Đã xong %1$d/%2$d bước</string>
+    <string name="steering_total">Tổng thời gian</string>
+    <string name="steering_slowest">Bước chậm nhất</string>
+    <string name="steering_exits">Lệch khi đang giữ</string>
+    <string name="steering_times">Từng bước (giây): %1$s</string>
+    <string name="steering_goal">Trái và phải %1$d°, giữa 0° (±%2$d°), mỗi vị trí giữ %3$s giây</string>
+    <string name="coach_steering_clean">Xong cả 4 bước trong %1$s, giữ vững từng vị trí.</string>
+    <string name="coach_steering_exits">Xong cả 4 bước trong %1$s. Bị lệch khi đang giữ %2$d lần.</string>
+    <string name="result_steps_unfinished">Chưa xong cả %1$d bước trong %2$d giây.</string>
+    <string name="record_best_steering">Nhanh nhất %1$s</string>
+
     <!-- Result: earlier attempts -->
     <string name="record_passed">Đạt %1$d/%2$d lượt</string>
 
@@ -256,6 +286,7 @@
     <string name="progress_brake_hold">Số lần nhả sớm · Càng ít càng tốt</string>
     <string name="progress_brake_reaction">Phản xạ trung bình (giây) · Càng thấp càng tốt</string>
     <string name="progress_accel_hold" formatted="false">Thời gian giữ đúng mức (%) · Càng cao càng tốt</string>
+    <string name="progress_steering">Tổng thời gian (giây) · Càng thấp càng tốt</string>
     <string name="progress_session">Lượt %1$d</string>
     <string name="progress_picked">Lượt %1$d (%2$s) · %3$s · %4$s</string>
     <string name="progress_goal">Mục tiêu %1$d%%</string>
@@ -271,6 +302,7 @@
     <string name="history_date_source" translatable="false">%1$s · %2$s</string>
     <string name="percent" translatable="false">%1$s%%</string>
     <string name="practice_accel_value" translatable="false">%1$d%%</string>
+    <string name="steer_value" translatable="false">%1$d°</string>
     <string name="accel_spread_value" translatable="false">±%1$s%%</string>
     <string name="score_none" translatable="false">–</string>
     <string name="separator" translatable="false">" · "</string>

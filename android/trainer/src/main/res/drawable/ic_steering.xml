@@ -1,0 +1,4 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- A steering wheel. -->
+    <path android:pathData="M24,7a17,17 0,1 0,0.01 0 M24,19.5a4.5,4.5 0,1 0,0.01 0 M7.5,24H19.5 M28.5,24H40.5 M24,28.5V41" android:strokeColor="@color/accent" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

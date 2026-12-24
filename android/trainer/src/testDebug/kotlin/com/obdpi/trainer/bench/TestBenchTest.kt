@@ -102,6 +102,20 @@ class TestBenchTest {
         assertTrue("tries ${session.series.triesMs}", session.series.triesMs.all { it!! in 300L..600L })
     }
 
+    @Test fun steeringPassesThroughEveryPosition() {
+        bench.set("steer_deg" to 60)
+        awaitBlocker(Exercise.STEERING, R.string.prep_centre_wheel)
+        bench.set("steer_deg" to 0)
+        val session = begin(Exercise.STEERING)
+        for ((step, degrees) in listOf(90, 0, -90, 0).withIndex()) {
+            bench.set("steer_deg" to degrees)
+            await("step ${step + 1}") { true.takeIf { session.steering.stepsMs.size > step } }
+        }
+        assertEquals(PracticeOutcome.PASSED, session.outcome)
+        assertTrue("${session.steering}", session.steering.exits == 0 && session.steering.stepsMs.all { it in 1_000L..1_500L })
+        bench.set("steer_deg" to 0)
+    }
+
     @Test fun carConditionsBlockPracticeAndRecover() {
         awaitBlocker(Exercise.BRAKE_REACTION, null)
         bench.set("gear" to "D")

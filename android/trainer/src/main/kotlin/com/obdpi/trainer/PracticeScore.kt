@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -22,7 +23,10 @@ private const val ACCEL_TARGET = (ACCEL_TARGET_MIN + ACCEL_TARGET_MAX) / 2.0
 internal fun inAccelBand(percent: Double) = percent >= ACCEL_TARGET_MIN && percent <= ACCEL_TARGET_MAX
 
 /** The rules an attempt was judged by. Attempts under older rules stay readable but aren't compared with new ones. */
-internal fun ruleVersion(exercise: Exercise) = if (exercise == Exercise.BRAKE_HOLD) 1 else 2
+internal fun ruleVersion(exercise: Exercise) = when (exercise) {
+    Exercise.BRAKE_HOLD, Exercise.STEERING -> 1
+    Exercise.BRAKE_REACTION, Exercise.ACCEL_HOLD -> 2
+}
 
 /** What one attempt measured beyond pass or fail. */
 internal sealed interface PracticeScore {
@@ -114,6 +118,9 @@ internal fun decodeScore(exercise: Exercise?, text: String?): PracticeScore? {
                 json.value("reach_ms").long, json.value("scored_ms").long, json.value("in_band_ms").long,
                 json.value("mean_pct").double, json.value("spread_pct").double, json.value("exits").int,
                 json["pattern"]?.jsonPrimitive?.content.orEmpty(),
+            )
+            Exercise.STEERING -> SteeringScore(
+                json.getValue("steps_ms").jsonArray.map { it.jsonPrimitive.long }, json.value("exits").int,
             )
         }
     } catch (_: IllegalArgumentException) {

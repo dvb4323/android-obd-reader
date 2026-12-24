@@ -37,6 +37,7 @@ class AttemptActivity : SavedActivity() {
         val main = score?.columns?.first() ?: Pair(
             when {
                 exercise == Exercise.BRAKE_REACTION -> R.string.result_reaction_time
+                exercise == Exercise.STEERING -> R.string.steering_total
                 exercise == Exercise.ACCEL_HOLD && summary.ruleVersion > 1 -> R.string.accel_in_band
                 else -> R.string.result_longest_hold
             },
@@ -76,6 +77,12 @@ class AttemptActivity : SavedActivity() {
                 val tries = parameters.opt("tries") as? Int
                 if (pass != null && tries != null) getString(R.string.series_goal, pass, tries, plainSeconds(it))
                 else getString(R.string.result_reaction_limit, plainSeconds(it))
+            }
+            Exercise.STEERING -> {
+                val angle = parameters.opt("steer_deg") as? Int
+                val tolerance = parameters.opt("steer_tolerance_deg") as? Int
+                if (angle == null || tolerance == null || hold == null) null
+                else getString(R.string.steering_goal, angle, tolerance, plainSeconds(hold))
             }
             Exercise.ACCEL_HOLD -> {
                 val min = parameters.opt("accel_min_pct") as? Int

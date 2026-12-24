@@ -33,6 +33,12 @@ internal fun Context.milestones(longestHoldMs: Long) = List((BRAKE_HOLD_MS / 100
     Milestone(getString(R.string.result_seconds, second.toString()), if (longestHoldMs >= second * 1000) true else null)
 }
 
+/** One stone per wheel position, ticked once it was held. */
+internal fun Context.milestones(steering: SteeringScore) = STEER_TARGETS.mapIndexed { index, target ->
+    val label = if (target > 0) R.string.steer_step_left else if (target < 0) R.string.steer_step_right else R.string.steer_step_centre
+    Milestone(getString(label), if (index < steering.stepsMs.size) true else null)
+}
+
 /** A row of kilometre stones that shows how far the learner got. */
 class MilestonesView(context: Context, attrs: AttributeSet) : View(context, attrs) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)

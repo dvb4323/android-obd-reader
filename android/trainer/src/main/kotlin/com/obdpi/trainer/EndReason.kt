@@ -11,6 +11,7 @@ private val reasons = mapOf(
     "too_few" to R.string.result_too_few,
     "false_starts" to R.string.result_false_starts,
     "band_not_reached" to R.string.result_band_not_reached,
+    "steps_unfinished" to R.string.result_steps_unfinished,
     "band_too_short" to R.string.result_band_too_short,
     "high_rpm" to R.string.prep_high_rpm,
     "interrupted" to R.string.practice_interrupted_detail,
@@ -27,6 +28,9 @@ private val reasons = mapOf(
     "brake_missing" to R.string.signal_brake_missing,
     "accel_missing" to R.string.signal_accel_missing,
     "rpm_missing" to R.string.signal_rpm_missing,
+    "steer_missing" to R.string.signal_steer_missing,
+    "steer_wait" to R.string.prep_steer_wait,
+    "wheel_off_centre" to R.string.prep_centre_wheel,
     "brake_wait" to R.string.prep_brake_wait,
     "accel_wait" to R.string.prep_accel_wait,
     "brake_pressed" to R.string.prep_release_brake,
@@ -53,6 +57,7 @@ internal fun reasonCode(exercise: Exercise, outcome: PracticeOutcome, scored: Bo
         Exercise.BRAKE_HOLD -> "timed_out"
         Exercise.BRAKE_REACTION -> "too_few:$REACTION_PASS_TRIES:$REACTION_TRIES"
         Exercise.ACCEL_HOLD -> if (scored) "band_too_short:$ACCEL_PASS_PERCENT" else "band_not_reached:$ACCEL_REACH_MS"
+        Exercise.STEERING -> "steps_unfinished:${STEER_TARGETS.size}:${STEER_ATTEMPT_MS / 1000}"
     }
     PracticeOutcome.FALSE_STARTS -> "false_starts:$REACTION_FALSE_STARTS"
     PracticeOutcome.HIGH_RPM -> "high_rpm"

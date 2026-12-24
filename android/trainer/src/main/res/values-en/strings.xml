@@ -21,6 +21,10 @@
     <string name="accel_hold_summary">Follow the truck at a steady pace</string>
     <string name="accel_hold_help">Press the accelerator to the target level within 5 seconds, then hold it steady for 10 seconds. If you drift off, correct it right away. You need at least 8 seconds at the target level.</string>
     <string name="prep_goal_accel_hold" formatted="false">Goal · Hold 15–25% for at least 8 of 10 seconds</string>
+    <string name="steering">Steering</string>
+    <string name="steering_summary">Left, centre, right, centre</string>
+    <string name="steering_help">Start with the wheel centred. When the screen tells you to, turn it about 90° to the left and back to the centre, then do the same to the right. Hold each position still for 1 second. You have 30 seconds to finish.</string>
+    <string name="prep_goal_steering">Goal · Left 90°, centre, right 90°, centre, 1 second each</string>
 
     <!-- Connection to the car -->
     <string name="source_description">Connection · %1$s</string>
@@ -38,6 +42,7 @@
     <string name="signal_brake_missing">Can\'t read the brake</string>
     <string name="signal_accel_missing">Can\'t read the accelerator</string>
     <string name="signal_rpm_missing">Can\'t read the engine speed</string>
+    <string name="signal_steer_missing">Can\'t read the steering angle</string>
     <string name="signal_ok">Signal OK</string>
     <string name="signal_unavailable">Not available</string>
 
@@ -89,8 +94,10 @@
     <string name="prep_settling">One moment…</string>
     <string name="prep_brake_wait">Waiting for brake data from the car.</string>
     <string name="prep_accel_wait">Waiting for accelerator and engine speed data.</string>
+    <string name="prep_steer_wait">Waiting for steering data from the car.</string>
     <string name="prep_release_brake">Release the brake to get ready.</string>
     <string name="prep_release_accel" formatted="false">Ease the accelerator below 15% to get ready.</string>
+    <string name="prep_centre_wheel">Centre the steering wheel to get ready.</string>
     <string name="prep_high_rpm">The engine went above 2,500 rpm.</string>
     <string name="prep_gear_unknown">Can\'t read the gear position yet.</string>
     <string name="prep_gear_neutral">Shift to N.</string>
@@ -111,6 +118,7 @@
     <string name="check_park">Parking brake</string>
     <string name="check_brake">Release the brake</string>
     <string name="check_accel">Release the accelerator</string>
+    <string name="check_wheel">Wheel centred</string>
     <string name="check_met">%1$s, done</string>
     <string name="check_not_met">%1$s, not done</string>
     <string name="check_unknown">%1$s, no data yet</string>
@@ -130,8 +138,18 @@
     <string name="practice_more_accel">Press a little more</string>
     <string name="practice_less_accel">Ease off a little</string>
     <string name="practice_reach_frame">Bring the car into the frame</string>
+    <string name="practice_steer_left">Turn left</string>
+    <string name="practice_steer_right">Turn right</string>
+    <string name="practice_steer_centre">Back to the centre</string>
+    <string name="practice_steer_back">Turn back a little</string>
     <string name="pedal_brake">Brake</string>
     <string name="pedal_accel">Accelerator</string>
+    <string name="wheel">Steering</string>
+    <string name="steer_value_left">%1$d° left</string>
+    <string name="steer_value_right">%1$d° right</string>
+    <string name="steer_step_left">Left</string>
+    <string name="steer_step_centre">Centre</string>
+    <string name="steer_step_right">Right</string>
     <string name="pedal_pressed">Pressed</string>
     <string name="pedal_released">Released</string>
     <string name="pedal_no_data">No data</string>
@@ -217,6 +235,18 @@
     <string name="result_band_too_short">You need to stay on target at least %1$d%% of the time.</string>
     <string name="record_best_band">Best: on target %1$d%% of the time</string>
 
+    <!-- Result: steering -->
+    <string name="steering_steps_done">%1$d of %2$d steps done</string>
+    <string name="steering_total">Total time</string>
+    <string name="steering_slowest">Slowest step</string>
+    <string name="steering_exits">Moved while holding</string>
+    <string name="steering_times">Each step (seconds): %1$s</string>
+    <string name="steering_goal">Left and right %1$d°, centre 0° (±%2$d°), each held for %3$s seconds</string>
+    <string name="coach_steering_clean">All 4 steps in %1$s, every position held steady.</string>
+    <string name="coach_steering_exits">All 4 steps in %1$s. Moved while holding: %2$d.</string>
+    <string name="result_steps_unfinished">Didn\'t finish all %1$d steps in %2$d seconds.</string>
+    <string name="record_best_steering">Fastest %1$s</string>
+
     <!-- Result: earlier attempts -->
     <string name="record_passed">Passed %1$d of %2$d attempts</string>
 
@@ -253,6 +283,7 @@
     <string name="progress_brake_hold">Early releases · Fewer is better</string>
     <string name="progress_brake_reaction">Average reaction (seconds) · Lower is better</string>
     <string name="progress_accel_hold" formatted="false">Time on target (%) · Higher is better</string>
+    <string name="progress_steering">Total time (seconds) · Lower is better</string>
     <string name="progress_session">Attempt %1$d</string>
     <string name="progress_picked">Attempt %1$d (%2$s) · %3$s · %4$s</string>
     <string name="progress_goal">Goal %1$d%%</string>

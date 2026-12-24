@@ -42,6 +42,7 @@ internal fun Context.recordText(exercise: Exercise, record: PracticeRecord): Str
         Exercise.BRAKE_HOLD -> getString(R.string.record_clean_holds, best)
         Exercise.BRAKE_REACTION -> getString(R.string.record_best_average, measuredSeconds(exercise, best))
         Exercise.ACCEL_HOLD -> getString(R.string.record_best_band, best)
+        Exercise.STEERING -> getString(R.string.record_best_steering, measuredSeconds(exercise, best))
     }
 }
 
@@ -77,6 +78,15 @@ internal fun Context.scoreText(score: PracticeScore): ScoreText {
                 if (score.exits == 0) getString(R.string.accel_no_exits) else getString(R.string.accel_exits, score.exits),
             getString(R.string.accel_reached, measuredSeconds(Exercise.BRAKE_REACTION, score.reachMs)),
         )
+        is SteeringScore -> ScoreText(
+            listOf(
+                R.string.steering_total to if (score.passed) measuredSeconds(Exercise.STEERING, score.totalMs) else none,
+                R.string.steering_slowest to
+                    (score.stepsMs.maxOrNull()?.let { measuredSeconds(Exercise.STEERING, it) } ?: none),
+                R.string.steering_exits to getString(R.string.times, score.exits),
+            ),
+            steeringProgress(score), steeringTimes(score),
+        )
     }
 }
 
@@ -96,6 +106,11 @@ internal fun Context.coaching(result: PracticeResult): String? {
         )
         passed && score is BrakeHoldScore ->
             if (score.releases == 0) getString(R.string.coach_hold_clean) else getString(R.string.coach_hold_released, score.releases)
+        passed && score is SteeringScore -> {
+            val total = measuredSeconds(result.exercise, score.totalMs)
+            if (score.exits == 0) getString(R.string.coach_steering_clean, total)
+            else getString(R.string.coach_steering_exits, total, score.exits)
+        }
         result.outcome != PracticeOutcome.INTERRUPTED && margin != null && result.measuredMs != null ->
             getString(R.string.coach_hold_short, measuredSeconds(result.exercise, result.measuredMs), fixedSeconds(margin))
         else -> result.reason?.let { reasonText(it) }
@@ -105,7 +120,40 @@ internal fun Context.coaching(result: PracticeResult): String? {
 /** The one figure that stands for an attempt in a list. */
 internal fun Context.headlineMeasurement(exercise: Exercise, measuredMs: Long?, score: PracticeScore?): String? =
     if (score is AccelScore) getString(R.string.practice_accel_value, score.bandPercent)
+    else if (score is SteeringScore && !score.passed) steeringProgress(score)
     else measuredMs?.let { measuredSeconds(exercise, it) }
+
+/** "Đã xong 2/4 bước" */
+internal fun Context.steeringProgress(score: SteeringScore): String =
+    getString(R.string.steering_steps_done, score.stepsMs.size, STEER_TARGETS.size)
+
+/** The time of every finished position in order. */
+private fun Context.steeringTimes(score: SteeringScore): String? =
+    if (score.stepsMs.isEmpty()) null else getString(R.string.steering_times, milestones(score).zip(score.stepsMs)
+        .joinToString(getString(R.string.separator)) { (stone, ms) -> "${stone.label} ${fixedSeconds(shownMs(Exercise.STEERING, ms))}" })
+
+/** "84° trái", the way the wheel is described on screen. */
+internal fun Context.steerText(degrees: Double): String {
+    val shown = shownDegrees(degrees)
+    return getString(
+        if (shown == 0) R.string.steer_value else if (degrees > 0) R.string.steer_value_left else R.string.steer_value_right, shown,
+    )
+}
+
+/** What to do with a wheel that isn't at [target] yet. */
+internal fun steerCue(target: Int, degrees: Double): Int = when {
+    target == 0 -> R.string.practice_steer_centre
+    target > 0 -> if (degrees > target) R.string.practice_steer_back else R.string.practice_steer_left
+    else -> if (degrees < target) R.string.practice_steer_back else R.string.practice_steer_right
+}
+
+/** Each exercise shows what it is practised with: the pedals or the steering wheel. */
+internal fun showControls(exercise: Exercise, brake: View, accelerator: View, wheel: View) {
+    val steering = exercise == Exercise.STEERING
+    brake.visibility = if (steering) View.GONE else View.VISIBLE
+    accelerator.visibility = if (steering) View.GONE else View.VISIBLE
+    wheel.visibility = if (steering) View.VISIBLE else View.GONE
+}
 
 /** "Đã xong 2/5 lần · Đạp sớm 1 lần" while practising. */
 internal fun Context.seriesProgress(series: ReactionSeries): String =
@@ -129,7 +177,7 @@ private fun Context.seriesTimes(series: ReactionSeries): String? =
 /** A progress value as the learner reads it elsewhere: "0,54 giây", "84%" or "2 lần". */
 internal fun Context.progressValueText(exercise: Exercise, value: Double): String = when (exercise) {
     Exercise.BRAKE_HOLD -> getString(R.string.times, value.toInt())
-    Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, decimals(2, 2).format(value))
+    Exercise.BRAKE_REACTION, Exercise.STEERING -> getString(R.string.result_seconds, decimals(2, 2).format(value))
     Exercise.ACCEL_HOLD -> getString(R.string.practice_accel_value, value.toInt())
 }
 
@@ -139,7 +187,7 @@ internal fun Context.sessionText(exercise: Exercise, session: ProgressPoint): St
     return getString(R.string.road_latest, when {
         value == null || (!session.passed && exercise != Exercise.ACCEL_HOLD) -> getString(R.string.road_missed)
         exercise == Exercise.ACCEL_HOLD -> getString(R.string.road_band, value.toInt())
-        exercise == Exercise.BRAKE_REACTION -> progressValueText(exercise, value)
+        exercise == Exercise.BRAKE_REACTION || exercise == Exercise.STEERING -> progressValueText(exercise, value)
         value == 0.0 -> getString(R.string.road_clean)
         else -> getString(R.string.road_releases, value.toInt())
     })
@@ -167,16 +215,21 @@ internal fun TextView.showOutcome(outcome: PracticeOutcome?) {
     }))
 }
 
-/** An attempt as one picture: stones for the brake exercises, the ten seconds for the accelerator. */
+/** An attempt as one picture: stones for the brake and steering exercises, the ten seconds for the accelerator. */
 internal fun Activity.showPicture(exercise: Exercise, measuredMs: Long?, score: PracticeScore?) {
     val stones = when (exercise) {
         Exercise.BRAKE_HOLD -> milestones(measuredMs ?: 0)
         Exercise.BRAKE_REACTION -> milestones(score as? ReactionSeries ?: ReactionSeries())
         Exercise.ACCEL_HOLD -> emptyList()
+        Exercise.STEERING -> milestones(score as? SteeringScore ?: SteeringScore())
     }
     findViewById<MilestonesView>(R.id.result_marks).apply {
         this.stones = stones
-        contentDescription = (score as? ReactionSeries)?.let { seriesProgress(it) }
+        contentDescription = when (score) {
+            is ReactionSeries -> seriesProgress(score)
+            is SteeringScore -> steeringProgress(score)
+            else -> null
+        }
         visibility = if (stones.isEmpty()) View.GONE else View.VISIBLE
     }
     val pattern = (score as? AccelScore)?.pattern.orEmpty()

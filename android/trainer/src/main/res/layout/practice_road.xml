@@ -16,5 +16,7 @@
             android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginEnd="24dp" />
         <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/practice_accel"
             android:layout_width="wrap_content" android:layout_height="match_parent" />
+        <com.obdpi.trainer.SteeringWheelView android:id="@+id/practice_wheel"
+            android:layout_width="wrap_content" android:layout_height="match_parent" android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

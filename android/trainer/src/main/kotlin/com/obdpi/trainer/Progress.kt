@@ -51,14 +51,19 @@ internal fun progress(exercise: Exercise, attempts: List<AttemptSummary>): Progr
             val step = ceil(highest / 4).coerceAtLeast(1.0)
             Progress(points, step, (ceil(highest / step) * step).coerceAtLeast(2.0), null)
         }
+        Exercise.STEERING -> {
+            val step = ceil(highest / 4).coerceAtLeast(1.0)
+            Progress(points, step, ceil(highest / step) * step, null)
+        }
     }
 }
 
-/** Seconds for reactions, percent of the time in the band for the accelerator, early releases for the brake hold. */
+/** Seconds for reactions and for all steering positions, percent of the time in the band for the accelerator, early releases for the brake hold. */
 private fun progressValue(exercise: Exercise, attempt: AttemptSummary): Double? = when (val score = attempt.score) {
     is ReactionSeries -> score.averageMs?.let { shownMs(exercise, it) / 1000.0 }
     // A hold cut short by high engine speed covers less time, so its share means something else.
     is AccelScore -> score.bandPercent.toDouble().takeIf { score.scoredMs >= ACCEL_SCORED_MS }
     is BrakeHoldScore -> score.releases.toDouble()
+    is SteeringScore -> if (score.passed) shownMs(exercise, score.totalMs) / 1000.0 else null
     null -> null
 }

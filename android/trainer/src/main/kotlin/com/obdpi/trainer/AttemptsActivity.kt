@@ -51,6 +51,7 @@ class AttemptsActivity : SavedActivity() {
             Exercise.BRAKE_HOLD -> R.string.progress_brake_hold
             Exercise.BRAKE_REACTION -> R.string.progress_brake_reaction
             Exercise.ACCEL_HOLD -> R.string.progress_accel_hold
+            Exercise.STEERING -> R.string.progress_steering
         })
         findViewById<TextView>(R.id.progress_title).text = title
         showOptional(R.id.progress_goal, progress.goal?.let { getString(R.string.progress_goal, it.toInt()) })

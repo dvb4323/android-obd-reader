@@ -73,6 +73,7 @@ class RoadSceneView(context: Context, attrs: AttributeSet?) : View(context, attr
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val picture = Paint(Paint.FILTER_BITMAP_FLAG)
     private val sky = Paint()
+    private val wheelLine = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 8f
@@ -133,13 +134,16 @@ class RoadSceneView(context: Context, attrs: AttributeSet?) : View(context, attr
     private var verge = 0f
     private val bottom get() = BOTTOM + verge
     private val middle get() = when {
-        !closeUp || exercise == Exercise.BRAKE_REACTION -> CENTER
+        !closeUp || exercise == Exercise.BRAKE_REACTION || exercise == Exercise.STEERING -> CENTER
         exercise == Exercise.BRAKE_HOLD -> 735f
         else -> 730f
     }
 
     /** Pedal position in percent. */
     var accel = 0.0
+        set(value) { if (field != value) { field = value; invalidate() } }
+    /** Steering angle in degrees, positive to the left. Only the small picture of the steering exercise shows it. */
+    var steer = 0.0
         set(value) { if (field != value) { field = value; invalidate() } }
     var braking = false
         set(value) { if (field != value) { field = value; invalidate() } }
@@ -222,7 +226,9 @@ class RoadSceneView(context: Context, attrs: AttributeSet?) : View(context, attr
 
         if (exercise == Exercise.ACCEL_HOLD) drawTruck(canvas)
         if (exercise == Exercise.BRAKE_HOLD) drawWalker(canvas)
-        drawCar(canvas)
+        // From the side a car doesn't show how it is steered.
+        if (closeUp && exercise == Exercise.STEERING) context.drawSteeringWheel(canvas, wheelLine, CENTER, 648f, 82f, steer, null)
+        else drawCar(canvas)
 
         band(canvas, R.color.scene_grass, left, 744f, right, bottom)
         draw(canvas, grass, left, right)
