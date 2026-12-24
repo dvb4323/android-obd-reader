@@ -20,7 +20,23 @@ data class LinkInfo(val type: String?, val state: String?, val detail: String?) 
     val isUp: Boolean get() = state == "up"
 }
 
-data class InterlockInfo(val ok: Boolean, val reasons: List<String>, val warnings: List<String>)
+/**
+ * Mục người hướng dẫn xác nhận tay khi xe không báo ("gear" = đang ở số N, "parking_brake" = đã kéo phanh tay).
+ * Gửi bằng `request("confirm_manual", mapOf("item" to "gear", "on" to true))`; gateway tự hủy khi xe đổi trạng thái.
+ */
+data class ManualInfo(
+    /** Các mục đang được phép xác nhận hoặc rút lại. Trống = xe này không dùng, hoặc điều kiện tự động chưa đạt. */
+    val canConfirm: List<String> = emptyList(),
+    val confirmed: List<String> = emptyList(),
+    val expiresInS: Long? = null,
+)
+
+data class InterlockInfo(
+    val ok: Boolean,
+    val reasons: List<String>,
+    val warnings: List<String>,
+    val manual: ManualInfo = ManualInfo(),
+)
 
 /** Một bản tin `state` (30 Hz). Giá trị null = chưa từng nhận / xe chưa map tín hiệu đó. */
 class VehicleSnapshot(val raw: JsonObject, val receivedAtMs: Long) {
@@ -52,7 +68,10 @@ class VehicleSnapshot(val raw: JsonObject, val receivedAtMs: Long) {
         raw.obj("extra_valid")?.mapValues { (it.value as? JsonPrimitive)?.booleanOrNull == true } ?: emptyMap()
     val link: LinkInfo = raw.obj("link").let { LinkInfo(it?.str("type"), it?.str("state"), it?.str("detail")) }
     val interlock: InterlockInfo = raw.obj("interlock").let {
-        InterlockInfo(it?.bool("ok") == true, it?.strList("reasons") ?: emptyList(), it?.strList("warnings") ?: emptyList())
+        InterlockInfo(it?.bool("ok") == true, it?.strList("reasons") ?: emptyList(), it?.strList("warnings") ?: emptyList(),
+            it?.obj("manual").let { m ->
+                ManualInfo(m?.strList("can_confirm") ?: emptyList(), m?.strList("confirmed") ?: emptyList(), m?.long("expires_in_s"))
+            })
     }
 
     /** QUY TẮC 1 của hợp đồng: kiểm tra valid trước khi dùng giá trị. */

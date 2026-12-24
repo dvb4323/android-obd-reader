@@ -77,6 +77,10 @@ interlock:
   require_parking_brake: true
   recover_s: 1.0            # fail ngay, phục hồi sau 1 s ổn định -> không nhấp nháy dừng/chạy qua Bluetooth
   warn_rpm: 3000
+  # Xe không báo số N và phanh tay: người hướng dẫn xác nhận từng mục trên màn hình (lệnh confirm_manual). Chỉ cho xe đã
+  # kiểm bit "đang ở D/R" trên xe thật. Gateway KHÔNG biết phanh tay bị nhả -> chỉ tập trên mặt đường bằng phẳng.
+  manual_confirm_vehicles: ["toyota_vios_obd"]
+  manual_confirm_s: 600     # quá 10 phút, hoặc xe vào D/R, lăn bánh, tắt máy, mất kết nối -> phải xác nhận lại
 
 publisher:
   host: 0.0.0.0             # Android: UI cùng máy dùng ws://127.0.0.1:8765

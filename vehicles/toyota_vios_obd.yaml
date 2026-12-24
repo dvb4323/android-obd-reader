@@ -4,7 +4,7 @@
 # số / phanh / vô-lăng như toyota_vios.yaml. Hồ sơ này chỉ HỎI ECU (poll), không monitor.
 #
 # Có: rpm, tốc độ, bàn đạp ga, "đang vào số" (PID 65), công tắc phanh và góc vô-lăng (module phanh). CHƯA có: N hay P,
-# phanh tay, xi-nhan, dây an toàn, cửa -> interlock báo gear_unknown / parking_brake_unknown (đúng: fail-safe).
+# phanh tay, xi-nhan, dây an toàn, cửa -> interlock khóa tới khi người hướng dẫn xác nhận tay số N và phanh tay.
 
 vehicle:
   name: "Toyota Vios (có gateway, chỉ hỏi OBD)"
@@ -25,7 +25,8 @@ transport:
       - { pid: "4A", every: 8 }                                      # bàn đạp ga E (raw), đối chiếu
       # PID 65: byte 0 = mục nào được hỗ trợ, byte 1 = trạng thái; bit 1 = "tự động: 1 = D/R, 0 = P/N".
       # KHÔNG map sang `gear`: P và N giống hệt nhau ở đây, interlock cần đúng N.
-      - { request: "0165", name: aux_status, byte: 1, every: 4 }
+      # Interlock dùng in_drive để chặn D/R và để giữ/hủy xác nhận tay (interlock.manual_confirm_vehicles). Đã kiểm trên xe.
+      - { request: "0165", name: in_drive, byte: 1, bit: 1, every: 4 }
       - { pid: "11", every: 16 }
       - { pid: "05", every: 40 }
       - { pid: "42", every: 40 }

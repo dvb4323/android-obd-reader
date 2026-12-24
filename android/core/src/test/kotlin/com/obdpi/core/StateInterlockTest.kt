@@ -199,4 +199,117 @@ class StateInterlockTest {
         assertEquals("HAZARD", SimulatorTransport.demoScenario(48.0)["turn_signal"])
         assertTrue("clutch_on" !in SimulatorTransport.demoScenario(10.0))
     }
+
+    // ------------------------------------------------------------------ xác nhận tay (xe không báo N / phanh tay)
+
+    /** Như xe Vios thật: không báo cần số và phanh tay, chỉ báo đang ở D/R hay không. */
+    private fun viosSnap(inDrive: Boolean? = false, inDriveValid: Boolean = true, link: String = "up",
+        over: Map<String, Any?> = emptyMap(), valid: Map<String, Boolean> = emptyMap()): Map<String, Any?> =
+        goodSnap(mapOf("gear" to false, "parking_brake" to false) + valid,
+            mapOf<String, Any?>("gear" to null, "parking_brake" to null) + over) +
+            mapOf("link" to mapOf("state" to link), "extra" to mapOf("in_drive" to inDrive),
+                "extra_valid" to mapOf("in_drive" to inDriveValid))
+
+    private val vios = "toyota_vios_obd"
+
+    private fun viosLock(vehicle: String = vios, listed: List<String> = listOf(vios), clock: () -> Double = { 0.0 }) = SafetyInterlock(
+        InterlockConfig(recoverS = 0.0, requireParkingBrake = true, manualConfirmVehicles = listed), clock, vehicle)
+
+    private fun confirmedLock(clock: () -> Double = { 0.0 }) = viosLock(clock = clock).also {
+        it.evaluate(viosSnap())
+        it.confirm("gear", true)
+        it.confirm("parking_brake", true)
+        assertTrue(it.evaluate(viosSnap()).ok)
+    }
+
+    private fun assertRefused(block: () -> Unit) {
+        val refused = try {
+            block()
+            false
+        } catch (_: IllegalArgumentException) {
+            true
+        }
+        assertTrue(refused)
+    }
+
+    @Test
+    fun manualConfirmationNeedsBothItems() {
+        val il = viosLock()
+        assertEquals(listOf("gear_unknown", "parking_brake_unknown"), il.evaluate(viosSnap()).reasons)
+        assertEquals(mapOf("can_confirm" to listOf("gear", "parking_brake"), "confirmed" to emptyList<String>(), "expires_in_s" to null), il.manual())
+        il.confirm("gear", true)
+        assertEquals(listOf("parking_brake_unknown"), il.evaluate(viosSnap()).reasons)
+        assertEquals(mapOf("can_confirm" to listOf("gear", "parking_brake"), "confirmed" to listOf("gear", "parking_brake"),
+            "expires_in_s" to 600L), il.confirm("parking_brake", true))
+        assertTrue(il.evaluate(viosSnap()).ok)
+        il.confirm("gear", false) // rút lại -> khóa ngay
+        assertEquals(listOf("gear_unknown"), il.evaluate(viosSnap()).reasons)
+    }
+
+    @Test
+    fun manualConfirmationIsCancelledWhenTheCarChanges() {
+        val changes = listOf(
+            viosSnap(inDrive = true), viosSnap(inDrive = null), viosSnap(inDriveValid = false), viosSnap(link = "down"),
+            viosSnap(over = mapOf("speed_kph" to 2.0)), viosSnap(over = mapOf("speed_kph" to null)),
+            viosSnap(valid = mapOf("speed_kph" to false)),
+            viosSnap(over = mapOf("engine_running" to false)), viosSnap(over = mapOf("engine_running" to null)),
+        )
+        for (changed in changes) {
+            val il = confirmedLock()
+            assertFalse(il.evaluate(changed).ok)
+            assertEquals(mapOf("can_confirm" to emptyList<String>(), "confirmed" to emptyList<String>(), "expires_in_s" to null), il.manual())
+            assertRefused { il.confirm("gear", true) }
+            assertRefused { il.confirm("parking_brake", true) }
+            // Tốt lại vẫn phải xác nhận lại.
+            assertEquals(listOf("gear_unknown", "parking_brake_unknown"), il.evaluate(viosSnap()).reasons)
+        }
+    }
+
+    @Test
+    fun manualConfirmationNeverReliesOnDisabledChecks() {
+        val il = SafetyInterlock(InterlockConfig(recoverS = 0.0, requireSpeed = false, requireEngineRunning = false,
+            requireLink = false, manualConfirmVehicles = listOf(vios)), { 0.0 }, vios)
+        il.evaluate(viosSnap(over = mapOf("speed_kph" to null)))
+        assertRefused { il.confirm("gear", true) }
+    }
+
+    @Test
+    fun manualConfirmationExpires() {
+        var now = 0.0
+        val il = confirmedLock { now }
+        now = 599.5
+        assertTrue(il.evaluate(viosSnap()).ok)
+        assertEquals(1L, il.manual()["expires_in_s"])
+        now = 600.0
+        assertEquals(listOf("gear_unknown", "parking_brake_unknown"), il.evaluate(viosSnap()).reasons)
+    }
+
+    @Test
+    fun manualConfirmationOnlyForListedVehicles() {
+        for (il in listOf(viosLock(vehicle = ""), viosLock(vehicle = "toyota_vios"), viosLock(listed = emptyList()))) {
+            il.evaluate(viosSnap())
+            assertEquals(emptyList<String>(), il.manual()["can_confirm"])
+            assertRefused { il.confirm("gear", true) }
+        }
+    }
+
+    @Test
+    fun manualConfirmationNeverOverridesWhatTheCarReports() {
+        val il = confirmedLock()
+        val reported = viosSnap(over = mapOf("gear" to "P", "parking_brake" to false), valid = mapOf("gear" to true, "parking_brake" to true))
+        assertEquals(listOf("gear_not_allowed:P", "parking_brake_off"), il.evaluate(reported).reasons)
+        assertRefused { il.confirm("gear", true) }
+        assertEquals(listOf("gear_not_allowed:D/R", "parking_brake_unknown"), viosLock().evaluate(viosSnap(inDrive = true)).reasons)
+    }
+
+    @Test
+    fun manualConfirmationRejectsBadInput() {
+        val il = viosLock()
+        assertRefused { il.confirm("gear", true) } // chưa có dữ liệu nào từ xe
+        il.evaluate(viosSnap())
+        assertRefused { il.confirm("speed", true) }
+        assertRefused { il.confirm(null, true) }
+        assertRefused { il.confirm("gear", null) }
+        assertEquals(emptyList<String>(), il.manual()["confirmed"])
+    }
 }

@@ -1,7 +1,7 @@
 """WebSocket server — cửa giao tiếp DUY NHẤT với UI của teammate (hợp đồng: docs/CONTRACT.md).
 
 Server -> client:  hello (1 lần) | state (rate_hz) | event (khi xảy ra) | reply (trả lời lệnh)
-Client -> server:  {"cmd": "ping" | "get_status" | "get_vehicle_info" | "mark" | "sim_set" | "sim_reset", "id": ...}
+Client -> server:  {"cmd": "ping" | "get_status" | "get_vehicle_info" | "mark" | "confirm_manual" | "sim_set" | "sim_reset", "id": ...}
 Bản Kotlin chạy trên Android (android/core/.../Gateway.kt) phát ĐÚNG các bản tin này.
 """
 

@@ -105,7 +105,7 @@ Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
 |---|---|---|---|
 | `bmw_fg` | BMW có D-CAN (~2008+, ví dụ X3 F25/G01) | WMI `WBA WBS WBX WBY 5UX 5YM 4US LBV`, năm 2008–2035 | Chỉ PID chuẩn, protocol 6 cố định. Cần dò DID cho cần số / phanh / phanh tay / góc lái |
 | `toyota_vios` | Toyota Vios XP150 số tự động (2014–2023) | Chưa bật (chỉ chọn tay). Điền `vin_pattern` sau khi đọc VIN | Đủ 8 tín hiệu + 2 tín hiệu đối chiếu, `dbc/toyota_vios.dbc`. **Tổng hợp từ tài liệu Toyota khác, chưa kiểm chứng trên Vios** (mục dưới) |
-| `toyota_vios_obd` | Toyota Vios số tự động có gateway chặn CAN ở cổng OBD | Chưa bật (chỉ chọn tay) | Chỉ hỏi (poll): rpm, tốc độ, bàn đạp ga (raw), phanh, góc vô-lăng. Chưa có: cần số N/P, phanh tay, xi-nhan, dây an toàn, cửa |
+| `toyota_vios_obd` | Toyota Vios số tự động có gateway chặn CAN ở cổng OBD | Chưa bật (chỉ chọn tay) | Chỉ hỏi (poll): rpm, tốc độ, bàn đạp ga (raw), phanh, góc vô-lăng, đang ở D/R hay không. Số N và phanh tay do người hướng dẫn xác nhận. Chưa có: xi-nhan, dây an toàn, cửa |
 
 Xe không khớp hồ sơ nào thì chạy **OBD chung** (đúng hồ sơ adapter): PID chuẩn chạy được trên mọi xe từ khoảng năm 2008. Interlock báo `gear_unknown` / `parking_brake_unknown` cho tới khi xe có hồ sơ đầy đủ. Đây là đúng thiết kế fail-safe.
 
@@ -142,6 +142,8 @@ Hai lưu ý khi viết mapping (đã áp dụng trong `toyota_vios.yaml`):
 | `brake_on` | `211F` | byte 0, bit 7 (`40` = nhả, `C0` = đạp) | Lần 1: thấy 7 lần đạp, từ 0,2 s tới 7,4 s. Lần 2: đạp 5, thấy 5. `215A` byte 0 bit 3 đổi cùng lúc |
 | `steer_deg` | `2106` | (byte 1–2 − `0x8000`) × 0,1 độ, bước 1,5 độ | Quay trái -> dương (tới +115), quay phải -> âm (tới −94). Trả lái bằng tay về giữa: đọc được từ −3 tới +6. Điểm 0 lúc chạy thẳng và độ chính xác của góc: chưa đo |
 
+- `in_drive` (PID `65`, byte 1 bit 1): 1 khi ở D/R, 0 khi ở P/N. Lần thử cần số lúc đỗ: thấy đủ 3 lần vào D/R. **P và N giống nhau.**
+- Số N và phanh tay: người hướng dẫn xác nhận tay (`interlock.manual`, xem [CONTRACT.md](CONTRACT.md)). Thêm xe khác vào `manual_confirm_vehicles` chỉ khi đã kiểm `in_drive` trên chính xe đó.
 - `brake_on` là công tắc đèn phanh: chỉ có đạp / không đạp, không có lực đạp.
 - Service `21` vẫn bị chặn, trừ đúng hai request trên (`READ_ONLY_EXACT`). Mỗi request mới phải có bằng chứng từ xe thật.
 - Mỗi vòng hỏi khoảng 0,12 s, nên một lần đạp được ghi nhận trễ tối đa cỡ đó (chưa kể Bluetooth). Phải tính tới khi chấm bài phản xạ phanh.

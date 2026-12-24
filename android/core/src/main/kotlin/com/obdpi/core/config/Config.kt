@@ -144,6 +144,9 @@ data class InterlockConfig(
     var requireParkingBrake: Boolean = false,
     var warnRpm: Double = 3000.0,
     var recoverS: Double = 1.0,
+    /** Hồ sơ xe được phép xác nhận tay số N / phanh tay. Ở hồ sơ adapter: file xe nhập vào không tự mở được quyền này. */
+    var manualConfirmVehicles: List<String> = emptyList(),
+    var manualConfirmS: Double = 600.0,
 )
 
 data class PublisherConfig(var host: String = "0.0.0.0", var port: Int = 8765, var rateHz: Double = 30.0)
@@ -479,6 +482,8 @@ private fun Node.toApp(): AppConfig {
             requireParkingBrake = n.bool("require_parking_brake", d.requireParkingBrake),
             warnRpm = n.double("warn_rpm", d.warnRpm),
             recoverS = n.double("recover_s", d.recoverS),
+            manualConfirmVehicles = n.strList("manual_confirm_vehicles", d.manualConfirmVehicles),
+            manualConfirmS = n.double("manual_confirm_s", d.manualConfirmS),
         ).also { n.done() }
     } ?: InterlockConfig()
     val publisher = child("publisher")?.let { n ->
@@ -725,6 +730,7 @@ object ConfigLoader {
             throw ConfigError("interlock.allowed_gears không hợp lệ: ${il.allowedGears} (chọn trong P R N D S L M)")
         }
         positive("interlock.recover_s", il.recoverS, allowZero = true)
+        positive("interlock.manual_confirm_s", il.manualConfirmS)
         if (cfg.publisher.rateHz <= 0 || cfg.publisher.rateHz > 200) throw ConfigError("publisher.rate_hz phải trong (0, 200]")
         if (cfg.publisher.port !in 0..65535) throw ConfigError("publisher.port phải trong [0, 65535]")
         positive("logging.rotate_mb", cfg.logging.rotateMb)

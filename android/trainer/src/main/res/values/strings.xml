@@ -103,6 +103,9 @@
     <string name="prep_engine_off">Nổ máy xe.</string>
     <string name="prep_park_unknown">Chưa đọc được phanh tay.</string>
     <string name="prep_park_off">Kéo phanh tay.</string>
+    <string name="prep_confirm">Cần người hướng dẫn xác nhận.</string>
+    <string name="prep_confirm_how">Người hướng dẫn kiểm tra xe rồi chạm từng ô để xác nhận.</string>
+    <string name="prep_confirm_failed">Chưa xác nhận được. Kiểm tra lại xe rồi thử lại.</string>
 
     <!-- Preparation checklist -->
     <string name="check_engine">Nổ máy</string>
@@ -114,10 +117,14 @@
     <string name="check_met">%1$s, đạt</string>
     <string name="check_not_met">%1$s, chưa đạt</string>
     <string name="check_unknown">%1$s, chưa có dữ liệu</string>
+    <string name="check_to_confirm">%1$s, chạm để người hướng dẫn xác nhận</string>
+    <string name="check_confirmed">%1$s, người hướng dẫn đã xác nhận, chạm để hủy</string>
+    <string name="confirmed_by_instructor">Người hướng dẫn xác nhận · %1$s</string>
 
     <!-- During practice -->
     <string name="practice_end">Kết thúc</string>
     <string name="practice_connecting">Đang kết nối…</string>
+    <string name="practice_confirm_again">Kết thúc lượt này để xác nhận lại.</string>
     <string name="practice_await">Chờ hiệu lệnh</string>
     <string name="practice_foot_ready">Để sẵn chân cạnh phanh.</string>
     <string name="practice_cue_hold">Đạp và giữ phanh</string>

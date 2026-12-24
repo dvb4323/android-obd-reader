@@ -72,7 +72,8 @@ EVENT_NAMES = (
 INTERLOCK_REASONS = (
     "link_down",  # adapter mất kết nối / bus im lặng
     "gear_unknown",  # chưa đọc được cần số (chưa reverse-engineer xong hoặc dữ liệu cũ)
-    "gear_not_allowed:<G>",  # cần số không nằm trong interlock.allowed_gears (mặc định chỉ N — theo đề tài)
+    "gear_not_allowed:<G>",  # cần số không nằm trong interlock.allowed_gears (mặc định chỉ N — theo đề tài);
+    # "D/R" = xe chỉ báo đang vào số, không rõ số nào
     "speed_unknown",
     "vehicle_moving",
     "rpm_unknown",
@@ -84,7 +85,7 @@ INTERLOCK_REASONS = (
 
 INTERLOCK_WARNINGS = ("rpm_high",)  # vòng tua > interlock.warn_rpm
 
-COMMANDS = ("ping", "get_status", "get_vehicle_info", "mark", "sim_set", "sim_reset")
+COMMANDS = ("ping", "get_status", "get_vehicle_info", "mark", "confirm_manual", "sim_set", "sim_reset")
 
 
 def coerce(name: str, value: Any) -> Any:

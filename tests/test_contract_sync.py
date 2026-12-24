@@ -30,4 +30,5 @@ def test_real_messages_have_exactly_the_contract_keys(root, mock_config_path):
     assert list(snap) == shared["state_keys"]
     assert set(snap["valid"]) == {s["name"] for s in shared["core_signals"]} | {"engine_running"}
     assert list(app.publisher.hello()) == shared["hello_keys"]
-    assert set(snap["interlock"]) == {"ok", "reasons", "warnings"}
+    assert set(snap["interlock"]) == {"ok", "reasons", "warnings", "manual"}
+    assert set(snap["interlock"]["manual"]) == {"can_confirm", "confirmed", "expires_in_s"}

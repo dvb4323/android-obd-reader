@@ -2,9 +2,16 @@ package com.obdpi.trainer
 
 import com.obdpi.client.VehicleSnapshot
 
-internal enum class CheckState { MET, NOT_MET, UNKNOWN }
+/** The car doesn't report a [TO_CONFIRM] or [CONFIRMED] condition: the instructor looks and says so by tapping it. */
+internal enum class CheckState { MET, NOT_MET, UNKNOWN, TO_CONFIRM, CONFIRMED }
 
-internal data class PreparationCheck(val label: Int, val icon: Int, val state: CheckState)
+internal data class PreparationCheck(
+    val label: Int,
+    val icon: Int,
+    val state: CheckState,
+    /** The item of the gateway's `confirm_manual` command, null when tapping does nothing. */
+    val manual: String? = null,
+)
 
 /** Every starting condition at once, so the instructor can fix them together instead of one after another. */
 internal fun preparationChecks(
@@ -19,16 +26,22 @@ internal fun preparationChecks(
         notMet in reasons -> CheckState.NOT_MET
         else -> CheckState.MET
     }
+    val manual = live?.interlock?.manual?.takeIf { status.accepted }
+    fun PreparationCheck.orConfirmed(item: String) = when {
+        manual == null || item !in manual.canConfirm -> this
+        item in manual.confirmed -> copy(state = CheckState.CONFIRMED, manual = item)
+        else -> copy(state = CheckState.TO_CONFIRM, manual = item)
+    }
 
     return buildList {
         add(PreparationCheck(R.string.check_engine, R.drawable.ic_need_engine, condition("engine_off", "rpm_unknown")))
         add(PreparationCheck(R.string.check_still, R.drawable.ic_need_still, condition("vehicle_moving", "speed_unknown")))
-        add(PreparationCheck(R.string.check_gear, R.drawable.ic_need_neutral, condition("gear_not_allowed", "gear_unknown")))
+        add(PreparationCheck(R.string.check_gear, R.drawable.ic_need_neutral, condition("gear_not_allowed", "gear_unknown"))
+            .orConfirmed("gear"))
         // The gateway only reports the parking brake as a reason when its profile requires it.
-        val parking = condition("parking_brake_off", "parking_brake_unknown")
-        if (parking != CheckState.MET || live?.parkingBrake == true) {
-            add(PreparationCheck(R.string.check_park, R.drawable.ic_need_park, parking))
-        }
+        val parking = PreparationCheck(R.string.check_park, R.drawable.ic_need_park,
+            condition("parking_brake_off", "parking_brake_unknown")).orConfirmed("parking_brake")
+        if (parking.state != CheckState.MET || live?.parkingBrake == true) add(parking)
         add(if (exercise == Exercise.ACCEL_HOLD) {
             PreparationCheck(R.string.check_accel, R.drawable.ic_need_accel, when {
                 live == null || status.accel == null -> CheckState.UNKNOWN

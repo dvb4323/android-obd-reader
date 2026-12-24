@@ -41,7 +41,11 @@ class ResultActivity : TrainerActivity() {
         findViewById<TextView>(R.id.result_title).setText(attempt.exercise.title)
         scope.launch {
             findViewById<TextView>(R.id.result_meta).text =
-                currentLearnerName() + getString(R.string.separator) + getString(sourceNames[attempt.source] ?: R.string.source_unknown)
+                listOfNotNull(
+                    currentLearnerName() + getString(R.string.separator) +
+                        getString(sourceNames[attempt.source] ?: R.string.source_unknown),
+                    confirmedText(attempt.confirmed),
+                ).joinToString("\n")
         }
         val outcome = findViewById<TextView>(R.id.result_outcome)
         outcome.setText(when (attempt.outcome) {

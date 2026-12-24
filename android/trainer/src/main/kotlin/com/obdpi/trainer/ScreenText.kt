@@ -26,6 +26,12 @@ internal fun Context.measuredSeconds(exercise: Exercise, ms: Long): String =
 
 internal fun Context.fixedSeconds(ms: Long): String = decimals(2, 2).format(ms / 1000.0)
 
+/** Says which conditions rest on the instructor's word. Null when the car reported them all. */
+internal fun Context.confirmedText(items: Collection<String>): String? =
+    listOfNotNull(
+        R.string.check_gear.takeIf { "gear" in items }, R.string.check_park.takeIf { "parking_brake" in items },
+    ).ifEmpty { null }?.let { labels -> getString(R.string.confirmed_by_instructor, labels.joinToString { getString(it) }) }
+
 /** Limits and targets, without trailing zeros. */
 internal fun Context.plainSeconds(ms: Long): String = decimals(0, 2).format(ms / 1000.0)
 

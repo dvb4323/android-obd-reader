@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.VehicleClient
 import kotlinx.coroutines.CoroutineScope
@@ -138,7 +139,7 @@ class PreparationActivity : TrainerActivity() {
         displayed = status
         if (previous?.source != status.source || previous.linkDown != status.linkDown) renderSource(status)
         if (previous == null || previous.blocker != status.blocker || checks != displayedChecks) {
-            renderNextStep(status, checks.count { it.state == CheckState.NOT_MET })
+            renderNextStep(status, checks.count { it.state == CheckState.NOT_MET || it.state == CheckState.TO_CONFIRM })
         }
         if (checks != displayedChecks) renderChecks(checks)
         startPractice.isEnabled = status.blocker == null
@@ -176,6 +177,7 @@ class PreparationActivity : TrainerActivity() {
             }
             action != null -> getString(R.string.prep_left, left)
             blocker == R.string.prep_settling -> null
+            blocker == R.string.prep_confirm -> getString(R.string.prep_confirm_how)
             else -> getString(blocker!!)
         }
     }
@@ -189,10 +191,17 @@ class PreparationActivity : TrainerActivity() {
                 CheckState.MET -> Triple(R.drawable.ic_check_met, R.color.ink, R.string.check_met)
                 CheckState.NOT_MET -> Triple(R.drawable.ic_check_not_met, R.color.warm, R.string.check_not_met)
                 CheckState.UNKNOWN -> Triple(R.drawable.ic_check_unknown, R.color.muted, R.string.check_unknown)
+                CheckState.TO_CONFIRM -> Triple(R.drawable.ic_check_unknown, R.color.warm, R.string.check_to_confirm)
+                CheckState.CONFIRMED -> Triple(R.drawable.ic_check_met, R.color.accent, R.string.check_confirmed)
             }
             val tile = checkList.getChildAt(index)
             tile.contentDescription = getString(description, getString(check.label))
-            tile.setBackgroundResource(if (check.state == CheckState.NOT_MET) R.drawable.tile_to_do else R.drawable.tile)
+            tile.setBackgroundResource(when (check.state) {
+                CheckState.NOT_MET, CheckState.TO_CONFIRM -> R.drawable.tile_to_do
+                else -> R.drawable.tile
+            })
+            tile.setOnClickListener(check.manual?.let { item -> View.OnClickListener { confirm(item, check.state == CheckState.TO_CONFIRM) } })
+            tile.isClickable = check.manual != null
             tile.findViewById<ImageView>(R.id.tile_mark).setImageResource(mark)
             tile.findViewById<ImageView>(R.id.tile_icon).apply {
                 setImageResource(check.icon)
@@ -202,6 +211,15 @@ class PreparationActivity : TrainerActivity() {
                 setText(check.label)
                 setTextColor(getColor(color))
             }
+        }
+    }
+
+    /** The gateway decides. The tile follows its next state, so nothing here pretends the answer. */
+    private fun confirm(item: String, on: Boolean) {
+        val gateway = client ?: return
+        scope.launch {
+            val reply = gateway.request("confirm_manual", mapOf("item" to item, "on" to on))
+            if (!reply.ok) Toast.makeText(this@PreparationActivity, R.string.prep_confirm_failed, Toast.LENGTH_LONG).show()
         }
     }
 

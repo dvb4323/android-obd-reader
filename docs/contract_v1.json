@@ -163,6 +163,7 @@
     "get_status",
     "get_vehicle_info",
     "mark",
+    "confirm_manual",
     "sim_set",
     "sim_reset"
   ],

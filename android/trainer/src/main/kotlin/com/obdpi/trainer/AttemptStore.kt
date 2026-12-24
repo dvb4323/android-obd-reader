@@ -6,7 +6,11 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
 import org.json.JSONObject
+
+/** In params_json, only when there was something the car did not report. */
+internal const val CONFIRMED_BY_INSTRUCTOR = "confirmed_by_instructor"
 
 internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "trainer.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -140,7 +144,9 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             put("rule_version", ruleVersion(result.exercise))
             put("score_json", result.score?.encode())
             put("learner_id", result.learnerId)
-            put("params_json", parameters(result.exercise).toString())
+            put("params_json", parameters(result.exercise).apply {
+                if (result.confirmed.isNotEmpty()) put(CONFIRMED_BY_INSTRUCTOR, JSONArray(result.confirmed.sorted()))
+            }.toString())
         }
         val db = writableDatabase
         db.beginTransaction()

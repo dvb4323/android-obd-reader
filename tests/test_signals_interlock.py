@@ -154,6 +154,116 @@ def test_status_reports_automatic_car_settings():
     assert st == {"allowed_gears": ["N"], "require_parking_brake": True, "max_speed_kph": 1.0, "recover_s": 1.0}
 
 
+# --------------------------------------------------------------------------- xác nhận tay (xe không báo N / phanh tay)
+
+VIOS = "toyota_vios_obd"
+
+
+def vios_snap(in_drive=False, in_drive_valid=True, link="up", **over):
+    """Như xe Vios thật: không báo cần số và phanh tay, chỉ báo đang ở D/R hay không."""
+    valid = {"gear": False, "parking_brake": False, **over.pop("valid", {})}
+    snap = good_snap(valid=valid, **{"gear": None, "parking_brake": None, **over})
+    return {**snap, "link": {"state": link}, "extra": {"in_drive": in_drive}, "extra_valid": {"in_drive": in_drive_valid}}
+
+
+def vios_lock(clock=None, vehicle=VIOS, **kw):
+    cfg = InterlockConfig(**{"recover_s": 0, "require_parking_brake": True, "manual_confirm_vehicles": [VIOS], **kw})
+    return SafetyInterlock(cfg, clock=clock or Clock(), vehicle_id=vehicle)
+
+
+def confirmed_lock(clock=None, **kw):
+    il = vios_lock(clock, **kw)
+    il.evaluate(vios_snap())
+    il.confirm("gear")
+    il.confirm("parking_brake")
+    assert il.evaluate(vios_snap())[0] is True
+    return il
+
+
+def test_manual_confirmation_needs_both_items():
+    il = vios_lock()
+    assert il.evaluate(vios_snap())[1] == ["gear_unknown", "parking_brake_unknown"]
+    assert il.manual() == {"can_confirm": ["gear", "parking_brake"], "confirmed": [], "expires_in_s": None}
+    il.confirm("gear")
+    assert il.evaluate(vios_snap())[1] == ["parking_brake_unknown"]
+    assert il.confirm("parking_brake") == {"can_confirm": ["gear", "parking_brake"],
+                                           "confirmed": ["gear", "parking_brake"], "expires_in_s": 600}
+    assert il.evaluate(vios_snap()) == (True, [], [])
+    il.confirm("gear", False)  # rút lại -> khóa ngay
+    assert il.evaluate(vios_snap())[:2] == (False, ["gear_unknown"])
+
+
+@pytest.mark.parametrize("bad", [
+    {"in_drive": True}, {"in_drive": None}, {"in_drive_valid": False}, {"link": "down"},
+    {"speed_kph": 2.0}, {"speed_kph": None}, {"valid": {"speed_kph": False}},
+    {"engine_running": False}, {"engine_running": None},
+])
+def test_manual_confirmation_is_cancelled_when_the_car_changes(bad):
+    il = confirmed_lock()
+    assert il.evaluate(vios_snap(**bad))[0] is False
+    assert il.manual() == {"can_confirm": [], "confirmed": [], "expires_in_s": None}
+    for item in ("gear", "parking_brake"):
+        with pytest.raises(ValueError):
+            il.confirm(item)
+    assert il.evaluate(vios_snap())[1] == ["gear_unknown", "parking_brake_unknown"]  # tốt lại vẫn phải xác nhận lại
+
+
+def test_manual_confirmation_never_relies_on_disabled_checks():
+    il = vios_lock(require_speed=False, require_engine_running=False, require_link=False)
+    il.evaluate(vios_snap(speed_kph=None))
+    with pytest.raises(ValueError):
+        il.confirm("gear")
+
+
+def test_manual_confirmation_expires():
+    clock = Clock()
+    il = confirmed_lock(clock, manual_confirm_s=600)
+    clock.t = 599.5
+    assert il.evaluate(vios_snap())[0] is True
+    assert il.manual()["expires_in_s"] == 1
+    clock.t = 600
+    assert il.evaluate(vios_snap())[:2] == (False, ["gear_unknown", "parking_brake_unknown"])
+
+
+def test_manual_confirmation_only_for_listed_vehicles():
+    for il in (vios_lock(vehicle=""), vios_lock(vehicle="toyota_vios"), vios_lock(manual_confirm_vehicles=[])):
+        il.evaluate(vios_snap())
+        assert il.manual()["can_confirm"] == []
+        with pytest.raises(ValueError):
+            il.confirm("gear")
+
+
+def test_manual_confirmation_never_overrides_what_the_car_reports():
+    il = confirmed_lock()
+    seen = {"gear": True, "parking_brake": True}
+    assert il.evaluate(vios_snap(gear="P", parking_brake=False, valid=seen))[1] == ["gear_not_allowed:P", "parking_brake_off"]
+    with pytest.raises(ValueError):
+        il.confirm("gear")
+    assert vios_lock().evaluate(vios_snap(in_drive=True))[1] == ["gear_not_allowed:D/R", "parking_brake_unknown"]
+
+
+def test_manual_confirmation_rejects_bad_input():
+    il = vios_lock()
+    with pytest.raises(ValueError):
+        il.confirm("gear")  # chưa có dữ liệu nào từ xe
+    il.evaluate(vios_snap())
+    for item, on in (("speed", True), (None, True), (["gear"], True), ("gear", "true"), ("gear", None), ("gear", 1)):
+        with pytest.raises(ValueError):
+            il.confirm(item, on)
+    assert il.manual()["confirmed"] == []
+
+
+def test_shipped_config_allows_manual_confirmation_only_for_the_checked_vios(root):
+    base = root / "config" / "vgate_icar_pro_2s.yaml"
+    app = App(load_config(base, root / "vehicles" / f"{VIOS}.yaml"))
+    assert app.cfg.interlock.manual_confirm_vehicles == [VIOS]
+    assert app.state.snapshot()["interlock"]["manual"]["can_confirm"] == []  # chưa có dữ liệu xe
+    with pytest.raises(ValueError):
+        app.handle_command({"cmd": "confirm_manual", "item": "gear"})
+    app.interlock.evaluate(vios_snap())
+    assert app.handle_command({"cmd": "confirm_manual", "item": "gear"})["manual"]["confirmed"] == ["gear"]
+
+
 # --------------------------------------------------------------------------- kịch bản giả lập + app
 
 

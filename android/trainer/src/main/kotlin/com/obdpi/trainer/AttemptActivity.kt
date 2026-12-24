@@ -51,6 +51,9 @@ class AttemptActivity : SavedActivity() {
             parameters.duration("attempt_ms")?.let { getString(R.string.history_attempt_limit, plainSeconds(it)) },
             (parameters.opt("rpm_max") as? Int)?.takeIf { it > 0 }
                 ?.let { getString(R.string.history_rpm_limit, decimals(0, 0).format(it)) },
+            parameters.optJSONArray(CONFIRMED_BY_INSTRUCTOR)?.let { items ->
+                confirmedText((0 until items.length()).map(items::getString))
+            },
         ).joinToString("\n").ifEmpty { null })
         findViewById<View>(R.id.history_attempt).visibility = View.VISIBLE
     }

@@ -109,7 +109,8 @@ def test_interlock_rules():
     store.set_link(LinkStatus(LinkState.UP))
     feed(store, gear="N", speed_kph=0.0, rpm=800.0)
     snap = store.snapshot()
-    assert snap["interlock"] == {"ok": True, "reasons": [], "warnings": []}
+    assert snap["interlock"] == {"ok": True, "reasons": [], "warnings": [],
+                                 "manual": {"can_confirm": [], "confirmed": [], "expires_in_s": None}}
 
     feed(store, gear="D")
     assert store.snapshot()["interlock"]["reasons"] == ["gear_not_allowed:D"]

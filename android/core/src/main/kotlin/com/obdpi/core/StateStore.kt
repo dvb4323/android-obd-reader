@@ -183,7 +183,7 @@ class VehicleStateStore(
         out["link"] = link
 
         val res = interlock.evaluate(out)
-        out["interlock"] = res.toMap()
+        out["interlock"] = res.toMap() + ("manual" to interlock.manual())
         if (res.ok != lastInterlock) {
             lastInterlock = res.ok
             emit("interlock_changed", linkedMapOf("ok" to res.ok, "reasons" to res.reasons))

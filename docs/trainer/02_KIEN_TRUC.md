@@ -33,6 +33,7 @@ Gateway tiếp tục đọc OBD/CAN, giải mã DBC, kiểm tra độ hợp lệ
 | `raw["v"]`, `link.type`, `link.state` | Dùng phiên bản 1, yêu cầu link hoạt động. Hiện “Mô phỏng” cho simulator, “Phát lại” cho replay, “Adapter ELM” cho elm. Ghi thêm môi trường đo khi xác nhận đang dùng xe thật. Mỗi lượt lưu đúng nguồn lúc bắt đầu, biểu đồ chỉ so các lượt cùng nguồn |
 | `hello.vehicle.profile.id` | Với nguồn elm, chỉ nhận hồ sơ xe có công tắc phanh đã kiểm trên xe thật (`acceptsSource`, hiện có `toyota_vios_obd`) và chỉ cho hai bài phanh. Bài ga vẫn chỉ chạy với mô phỏng |
 | `interlockOk`, `interlock.reasons`, `interlock.warnings` | Dùng quyết định của gateway. Ví dụ, `gear_unknown` hiển thị “Chưa xác định vị trí cần số”, `gear_not_allowed:D` hiển thị “Cần số đang ở D”, `parking_brake_unknown` hiển thị “Chưa có tín hiệu phanh tay”. Hiện cảnh báo vòng tua riêng |
+| `interlock.manual`, lệnh `confirm_manual` | Chỉ mời xác nhận mục có trong `can_confirm` và khi xe dùng được cho bài đang chọn. Không tự giữ trạng thái xác nhận: ô đổi theo `confirmed` của gateway. Lượt tập lưu `confirmed_by_instructor` trong `params_json` |
 | `brakeOn` / `brake_on` | Hai bài phanh cần giá trị boolean khác null và `isValid("brake_on")` |
 | `accelPct` / `accel_pct`, `rpm` | Bài ga cần cả hai giá trị hợp lệ. Đơn vị là % bàn đạp và vòng/phút. `throttle_pct` biểu thị bướm ga và có nghĩa khác |
 | `events`, `hello` | Hỗ trợ quan sát và chẩn đoán. Danh sách trường trong hello cho biết giao thức hỗ trợ gì. Mỗi bài xét giá trị và độ hợp lệ thực tế của từng tín hiệu |

@@ -40,6 +40,7 @@ private val reasons = mapOf(
     "park_unknown" to R.string.prep_park_unknown,
     "park_off" to R.string.prep_park_off,
     "settling" to R.string.prep_settling,
+    "confirm" to R.string.prep_confirm,
     "interlock" to R.string.prep_interlock_blocked,
 )
 

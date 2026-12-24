@@ -176,7 +176,8 @@ class VehicleStateStore:
         out["link"] = link
 
         ok, reasons, warnings = self.interlock.evaluate(out)
-        out["interlock"] = {"ok": ok, "reasons": reasons, "warnings": warnings}
+        out["interlock"] = {"ok": ok, "reasons": reasons, "warnings": warnings,
+                            "manual": self.interlock.manual()}
         if ok != self._last_interlock:
             self._last_interlock = ok
             self._emit("interlock_changed", {"ok": ok, "reasons": reasons})

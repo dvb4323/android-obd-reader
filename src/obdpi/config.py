@@ -185,6 +185,10 @@ class InterlockConfig:
     # "Fail nhanh, phục hồi chậm": báo KHÔNG an toàn ngay lập tức, nhưng chỉ báo an toàn trở lại khi mọi điều kiện
     # đạt liên tục recover_s giây -> tránh thử thách bị dừng/chạy liên tục khi tín hiệu chập chờn qua Bluetooth.
     recover_s: float = 1.0
+    # Hồ sơ xe (id = tên file) được phép để người hướng dẫn xác nhận tay số N / phanh tay khi xe không báo. Trống = không
+    # xe nào. Nằm ở hồ sơ adapter chứ không ở hồ sơ xe: file xe nhập vào không tự mở được quyền này.
+    manual_confirm_vehicles: list[str] = field(default_factory=list)
+    manual_confirm_s: float = 600.0  # hết hạn -> khóa lại, phải xác nhận lại
 
 
 @dataclass
@@ -486,6 +490,7 @@ def validate(cfg: AppConfig) -> None:
     if bad or not il.allowed_gears:
         raise ConfigError(f"interlock.allowed_gears không hợp lệ: {il.allowed_gears} (chọn trong P R N D S L M)")
     _positive("interlock.recover_s", il.recover_s, allow_zero=True)
+    _positive("interlock.manual_confirm_s", il.manual_confirm_s)
     if cfg.publisher.rate_hz <= 0 or cfg.publisher.rate_hz > 200:
         raise ConfigError("publisher.rate_hz phải trong (0, 200]")
     if not 0 <= cfg.publisher.port <= 65535:

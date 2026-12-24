@@ -100,6 +100,9 @@
     <string name="prep_engine_off">Start the engine.</string>
     <string name="prep_park_unknown">Can\'t read the parking brake yet.</string>
     <string name="prep_park_off">Pull the parking brake.</string>
+    <string name="prep_confirm">The instructor needs to confirm.</string>
+    <string name="prep_confirm_how">Instructor: check the car, then tap each tile to confirm.</string>
+    <string name="prep_confirm_failed">Couldn\'t confirm. Check the car and try again.</string>
 
     <!-- Preparation checklist -->
     <string name="check_engine">Engine on</string>
@@ -111,10 +114,14 @@
     <string name="check_met">%1$s, done</string>
     <string name="check_not_met">%1$s, not done</string>
     <string name="check_unknown">%1$s, no data yet</string>
+    <string name="check_to_confirm">%1$s, tap for the instructor to confirm</string>
+    <string name="check_confirmed">%1$s, confirmed by the instructor, tap to undo</string>
+    <string name="confirmed_by_instructor">Confirmed by the instructor · %1$s</string>
 
     <!-- During practice -->
     <string name="practice_end">End</string>
     <string name="practice_connecting">Connecting…</string>
+    <string name="practice_confirm_again">End this attempt to confirm again.</string>
     <string name="practice_await">Wait for the signal</string>
     <string name="practice_foot_ready">Keep your foot next to the brake.</string>
     <string name="practice_cue_hold">Press and hold the brake</string>

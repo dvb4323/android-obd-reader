@@ -2,6 +2,7 @@ package com.obdpi.trainer
 
 import com.obdpi.client.ConnectionState
 import com.obdpi.client.Hello
+import com.obdpi.client.InterlockInfo
 import com.obdpi.client.VehicleSnapshot
 
 internal data class PreparationStatus(
@@ -44,12 +45,16 @@ internal fun preparationStatus(
     val brake = sample.brakeOn?.takeIf { sample.isValid("brake_on") }
 
     val blocker = when {
-        !sample.interlockOk -> interlockBlocker(sample.interlock.reasons.firstOrNull())
+        !sample.interlockOk -> interlockBlocker(sample.interlock).let {
+            // No point in asking the instructor to confirm for an exercise this car can't run.
+            if (it == R.string.prep_confirm && !accepted) R.string.prep_profile_unconfirmed else it
+        }
+        // Before the pedals: waiting for a signal would never end on a car that doesn't send it.
+        !accepted -> R.string.prep_profile_unconfirmed
         signal != R.string.signal_ok -> if (signal == R.string.signal_wait) {
             if (accelerator) R.string.prep_accel_wait else R.string.prep_brake_wait
         } else signal
         !accelerator && brake == true -> R.string.prep_release_brake
-        !accepted -> R.string.prep_profile_unconfirmed
         accelerator -> when {
             accel == null -> R.string.prep_accel_wait
             rpm == null -> R.string.prep_accel_wait
@@ -82,7 +87,7 @@ internal fun blockerIcon(blocker: Int): Int? = when (blocker) {
     R.string.prep_settling -> null
     R.string.prep_release_brake -> R.drawable.ic_need_brake
     R.string.prep_release_accel, R.string.prep_high_rpm -> R.drawable.ic_need_accel
-    R.string.prep_gear_neutral, R.string.prep_gear_unknown -> R.drawable.ic_need_neutral
+    R.string.prep_gear_neutral, R.string.prep_gear_unknown, R.string.prep_confirm -> R.drawable.ic_need_neutral
     R.string.prep_stop_vehicle, R.string.prep_speed_unknown -> R.drawable.ic_need_still
     R.string.prep_engine_off, R.string.prep_rpm_unknown -> R.drawable.ic_need_engine
     R.string.prep_park_off, R.string.prep_park_unknown -> R.drawable.ic_need_park
@@ -93,7 +98,16 @@ private val unavailableSources = setOf(
     R.string.source_incompatible, R.string.source_unknown,
 )
 
-private fun interlockBlocker(reason: String?) = when (reason?.substringBefore(':')) {
+/** What the car doesn't report, and the item of the gateway's `confirm_manual` that stands in for it. */
+private val confirmable = mapOf("gear_unknown" to "gear", "parking_brake_unknown" to "parking_brake")
+
+private fun interlockBlocker(interlock: InterlockInfo): Int {
+    // Whatever the car does report comes first: the gateway takes a confirmation only once the rest is in order.
+    val reason = interlock.reasons.firstOrNull { it !in confirmable } ?: interlock.reasons.firstOrNull()
+    return if (confirmable[reason] in interlock.manual.canConfirm) R.string.prep_confirm else reasonBlocker(reason)
+}
+
+private fun reasonBlocker(reason: String?) = when (reason?.substringBefore(':')) {
     "link_down" -> R.string.prep_link_down
     "gear_unknown" -> R.string.prep_gear_unknown
     "gear_not_allowed" -> R.string.prep_gear_neutral

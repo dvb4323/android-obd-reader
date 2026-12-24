@@ -100,7 +100,7 @@ class App:
                 log.info("decoder.signals trống -> chưa giải mã CAN (chỉ PID). Điền sau Phase 2 (reverse-engineer).")
         wanted = self.decoder.wanted_ids if self.decoder else []
         self.transport = transport or build_transport(cfg, wanted)
-        self.interlock = SafetyInterlock(cfg.interlock)
+        self.interlock = SafetyInterlock(cfg.interlock, vehicle_id=cfg.vehicle_id)
         self.state = VehicleStateStore(cfg.state, self.interlock, link_type=self.transport.kind)
         self.state.set_vehicle_profile(profile_info(cfg))
 
@@ -161,6 +161,8 @@ class App:
             path = self.logger.mark(label)
             log.info("MARK %s", label)
             return {"marked": label, "file": str(path)}
+        if cmd == "confirm_manual":
+            return {"manual": self.interlock.confirm(msg.get("item"), msg.get("on", True))}
         if cmd in ("sim_set", "sim_reset"):
             return self.transport.control(msg)
         raise UnknownCommand(cmd)

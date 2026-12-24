@@ -15,6 +15,7 @@ import com.obdpi.core.vehicle.Vehicles
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.io.IOException
@@ -43,7 +44,7 @@ class Gateway(
 ) {
     val decoder: CanDecoder?
     val transport: Transport
-    val interlock = SafetyInterlock(cfg.interlock)
+    val interlock = SafetyInterlock(cfg.interlock, vehicleId = cfg.vehicleId)
     val state: VehicleStateStore
     private val server: WsServer
     private val engine: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
@@ -331,6 +332,10 @@ class Gateway(
             Log.i(TAG, "MARK $label")
             mapOf("marked" to label, "file" to f.path)
         }
+        "confirm_manual" -> mapOf("manual" to interlock.confirm(
+            (msg["item"] as? JsonPrimitive)?.contentOrNull,
+            if ("on" in msg) (msg["on"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull else true,
+        ))
         "sim_set", "sim_reset" -> transport.control(cmd, msg)
         else -> null
     }

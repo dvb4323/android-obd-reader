@@ -78,7 +78,7 @@ object Contract {
 
     val INTERLOCK_WARNINGS = listOf("rpm_high")
 
-    val COMMANDS = listOf("ping", "get_status", "get_vehicle_info", "mark", "sim_set", "sim_reset")
+    val COMMANDS = listOf("ping", "get_status", "get_vehicle_info", "mark", "confirm_manual", "sim_set", "sim_reset")
 
     private val TRUE_STRINGS = setOf("1", "true", "on", "yes")
 

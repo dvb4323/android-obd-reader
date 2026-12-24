@@ -18,6 +18,8 @@ internal data class PracticeResult(
     val score: PracticeScore? = null,
     /** Null for the guest. */
     val learnerId: String? = null,
+    /** Conditions the car did not report and the instructor vouched for, as `confirm_manual` items. */
+    val confirmed: Set<String> = emptySet(),
 ) {
     fun toBundle() = Bundle().apply {
         putString("attemptId", attemptId)
@@ -32,6 +34,7 @@ internal data class PracticeResult(
         putString("source", source)
         putString("score", score?.encode())
         putString("learnerId", learnerId)
+        putStringArrayList("confirmed", ArrayList(confirmed))
     }
 
     companion object {
@@ -48,6 +51,7 @@ internal data class PracticeResult(
                 bundle.getLong("startedAtMs"), bundle.getLong("endedAtMs"),
                 bundle.getString("source") ?: UNKNOWN_SOURCE,
                 decodeScore(exercise, bundle.getString("score")), bundle.getString("learnerId"),
+                bundle.getStringArrayList("confirmed").orEmpty().toSet(),
             )
         }
     }

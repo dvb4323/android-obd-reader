@@ -59,7 +59,8 @@ Cả hai phát cùng một kịch bản xe số tự động.
           "turn_signal":true,"seatbelt_on":true,"door_open":true,"engine_running":true},
  "extra":{"coolant_c":88.0,"battery_v":12.4},"extra_valid":{"coolant_c":true,"battery_v":true},
  "link":{"type":"elm","state":"up","detail":"bt://AA:BB:... (Android-Vlink) ELM327 v2.3"},
- "interlock":{"ok":true,"reasons":[],"warnings":[]}}
+ "interlock":{"ok":true,"reasons":[],"warnings":[],
+              "manual":{"can_confirm":[],"confirmed":[],"expires_in_s":null}}}
 ```
 
 | Trường            | Kiểu            | Đơn vị | Quy ước |
@@ -102,6 +103,23 @@ Interlock **fail nhanh, phục hồi chậm**: một điều kiện hỏng thì 
 
 `interlock.warnings` (chỉ cảnh báo, không chặn): `rpm_high` (vòng tua vượt `interlock.warn_rpm`, mặc định 3000).
 
+`gear_not_allowed:D/R` nghĩa là xe chỉ báo "đang vào số", không rõ số nào (tín hiệu phụ `in_drive`).
+
+### `interlock.manual` (người hướng dẫn xác nhận tay)
+Dành cho xe **không báo** số N và phanh tay. Chỉ các hồ sơ xe có trong `interlock.manual_confirm_vehicles` của hồ sơ adapter mới dùng được (hiện có `toyota_vios_obd`).
+
+| Key | Ý nghĩa |
+|---|---|
+| `can_confirm` | Các mục đang được phép xác nhận hoặc rút lại: `gear` (đang ở số N), `parking_brake` (đã kéo phanh tay). Trống khi xe không dùng tính năng này hoặc điều kiện tự động chưa đạt |
+| `confirmed` | Các mục người hướng dẫn đã xác nhận |
+| `expires_in_s` | Số giây còn lại của xác nhận hết hạn sớm nhất, `null` nếu chưa có |
+
+- UI gửi `confirm_manual` cho **từng mục**, chỉ sau khi người hướng dẫn đã nhìn xe. Không tự gửi, không gộp hai mục vào một nút.
+- Gateway chỉ nhận khi có kết nối, máy nổ, xe đứng yên và xe báo không ở D/R. Mất **một** điều kiện là hủy hết ngay, phải xác nhận lại. Hết hạn sau `manual_confirm_s` (600 s).
+- Xác nhận không ghi đè dữ liệu xe có báo. `gear`, `parking_brake` trong `state` vẫn là `null` và `valid=false`.
+- **Giới hạn:** gateway không biết phanh tay bị nhả hay cần số chuyển từ N sang P sau khi đã xác nhận. Ở N xe có thể trôi khi nhả phanh, và khóa chỉ đóng khi xe đã lăn bánh. Chỉ tập trên mặt đường bằng phẳng, có người hướng dẫn trong xe.
+- Cổng WebSocket không có đăng nhập: máy khác trong cùng mạng cũng gửi được lệnh này.
+
 ### `event` (khi có thay đổi; không phát cho giá trị đầu tiên nhận được)
 ```json
 {"v":1,"type":"event","name":"gear_changed","from":"N","to":"D","ts":...}
@@ -126,6 +144,7 @@ Gửi `{"cmd": "...", "id": "tuỳ chọn"}`. Server trả về `{"v":1,"type":"
 | `get_status`          |                                                                                            | `status`: phiên bản, nền tảng, fps, transport, link, ID nhiều nhất, tuổi tín hiệu, lỗi log, interlock, `vehicle_profile`... (Android có thêm `android`: hồ sơ, lựa chọn xe, thiết bị Bluetooth, số lần tự khởi động lại) | Dùng cho màn hình chẩn đoán |
 | `get_vehicle_info`    |                                                                                            | `vehicle` (VIN, DTC, protocol, adapter, `profile`)       | |
 | `mark`                | `label`                                                                                    | `marked`, `file`                                         | Ghi mốc vào log CAN, ví dụ `"challenge_3_start"` |
+| `confirm_manual`      | `item`: `gear` hoặc `parking_brake`; `on`: `true` (mặc định) hoặc `false` để rút lại        | `manual` (như `interlock.manual`)                        | Xem `interlock.manual`. Không đủ điều kiện thì trả `ok:false` |
 | `sim_set`             | `steer_deg`, `accel_pct`, `brake_on`, `brake_pct`, `gear`, `parking_brake`, `speed_kph`, `turn_signal`, `seatbelt_on`, `door_open` | `overrides` | **Chỉ dùng với xe giả lập**, để test các ca biên. Giá trị sai kiểu hoặc ngoài khoảng bị từ chối, không đổi gì |
 | `sim_reset`           |                                                                                            |                                                          | Bỏ các giá trị ghi đè |
 
@@ -164,3 +183,4 @@ File [`src/obdpi/client.py`](../src/obdpi/client.py) chỉ phụ thuộc thư vi
 | 1 | 2026-11-26 | **Bổ sung, tương thích ngược**: tín hiệu `turn_signal`, `seatbelt_on`, `door_open`; event `turn_signal_changed`, `parking_brake_changed`, `seatbelt_changed`, `door_changed`; lý do `settling`, `parking_brake_*`. Sửa lỗi hiển thị bảng (`brake_pct`, `parking_brake`, `engine_running` là kiểu `... \| null`) |
 | 1 | 2026-11-26 (0.3.0) | **Nền Android + xe số tự động**: thêm key `platform` trong `hello`; số cho phép mặc định chỉ còn **N** (theo đề tài). Bỏ các phần cho xe số sàn chưa từng phát hành cho UI (`clutch_on`, `clutch_pressed/released`, `confirm_gear`, `cancel_gear_confirm`, cảnh báo `gear_operator_confirmed`). Thêm `docs/contract_v1.json` và SDK Kotlin |
 | 1 | 2026-12-24 (0.4.0) | **Bổ sung, tương thích ngược**: `vehicle.profile` = `{"id","name"}` (hồ sơ xe đang dùng) trong `hello`, event `vehicle_info` và `get_vehicle_info`; `vehicle_profile` trong `get_status`. Không đổi key nào của `state`/`hello` |
+| 1 | 2026-12-24 (0.4.0) | **Bổ sung, tương thích ngược**: `interlock.manual`, lệnh `confirm_manual` (người hướng dẫn xác nhận số N và phanh tay), lý do `gear_not_allowed:D/R` |

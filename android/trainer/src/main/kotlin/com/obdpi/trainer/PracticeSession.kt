@@ -26,6 +26,8 @@ internal class PracticeSession(
     /** The contract's link type the attempt began with, null until there is one. An attempt never mixes sources. */
     var source: String? = null,
 ) {
+    /** What the instructor had vouched for at any point of the attempt, because the car does not report it. */
+    val confirmed: MutableSet<String> = mutableSetOf()
     var phase = PracticePhase.CONNECTING
         private set
     var pauseReason: Int? = null

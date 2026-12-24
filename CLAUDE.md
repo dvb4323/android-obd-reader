@@ -35,7 +35,7 @@ On Windows, Vietnamese characters in the path break the Gradle/JVM classpath, so
 ```bat
 set "JAVA_HOME=D:\Android Studio\Android\jbr"
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test                                   :: 91 JVM tests, no device needed
+gradlew :core:test :client:test                                   :: 98 JVM tests, no device needed
 gradlew :core:test --tests "com.obdpi.core.ElmTest"                :: one class
 gradlew :core:test --tests "com.obdpi.core.ElmTest.queryRefusesWriteServices"
 gradlew :gateway:assembleDebug                                    :: gateway/build/outputs/apk/debug/gateway-debug.apk
@@ -107,6 +107,7 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 ### Safety invariants (covered by tests; do not weaken)
 - **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,22}` in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation. Only exception: `READ_ONLY_EXACT`, exact (header, request) pairs of service 21 that a real car answered (Vios brake module: `7B0` + `211F` / `2106`). Never open the whole service; adding a pair is a safety decision for the user.
 - **Fail-safe interlock.** Missing or stale data counts as unsafe. It fails immediately and recovers only after `recover_s` of continuous OK (reason `settling`). By default `allowed_gears: ["N"]`, and the real-car and mock profiles set `require_parking_brake: true` (in N an automatic has no mechanical lock).
+- **Manual confirmation** (`confirm_manual`, state in `interlock.manual`): for cars that do not report N / parking brake, the instructor confirms each item. Only vehicle ids in the adapter profile's `interlock.manual_confirm_vehicles`; accepted and kept only while link up, engine running, standing still and `in_drive` is false; cancelled at once otherwise, and after `manual_confirm_s`. It never overrides a reported signal. Adding a vehicle is a safety decision for the user.
 - **Freshness.** CAN signals go stale after `stale_s` (0.5 s), polled PIDs after `max(poll_stale_s, max_age)`. The ELM transport sets `max_age` from each PID's `every` and the measured round time.
 
 ### ELM327 driver details worth knowing

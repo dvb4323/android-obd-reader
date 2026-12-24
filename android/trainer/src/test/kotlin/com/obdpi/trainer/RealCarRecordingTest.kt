@@ -56,10 +56,14 @@ class RealCarRecordingTest {
     @Test fun safetyLockNeverOpensOnTheRealCar() {
         for (name in listOf("vios_five_presses.csv", "vios_presses_and_taps.csv")) {
             val rows = recording(name)
+            assertTrue(rows.count { it.reasons.size == 2 } > rows.size * 0.8)
             for (exercise in Exercise.entries) for (row in rows) {
                 val status = preparationStatus(exercise, CONNECTED, hello("toyota_vios_obd"), row.snapshot())
                 assertNotNull("$name ${row.ms} ms $exercise", status.blocker)
-                if (row.brake != null) assertEquals(R.string.prep_gear_unknown, status.blocker)
+                // At the start of a recording the speed and engine speed are still on their way.
+                if (row.reasons == listOf("gear_unknown", "parking_brake_unknown")) {
+                    assertEquals(R.string.prep_gear_unknown, status.blocker)
+                }
             }
         }
     }

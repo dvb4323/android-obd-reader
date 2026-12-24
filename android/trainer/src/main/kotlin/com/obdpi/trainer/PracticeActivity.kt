@@ -75,6 +75,7 @@ class PracticeActivity : TrainerActivity() {
             initialScore = decodeScore(exercise, savedInstanceState?.getString(SCORE)),
             source = savedInstanceState?.getString(SOURCE),
         )
+        savedInstanceState?.getStringArrayList(CONFIRMED)?.let(session.confirmed::addAll)
         if (retained == null && savedInstanceState != null) {
             val savedOutcome = PracticeOutcome.entries.find { it.name == savedInstanceState.getString(OUTCOME) }
             session.finish(
@@ -165,6 +166,7 @@ class PracticeActivity : TrainerActivity() {
             outState.putInt(PAUSE_COUNT, session.pauseCount)
             outState.putString(SCORE, session.score?.encode())
             outState.putString(SOURCE, session.source)
+            outState.putStringArrayList(CONFIRMED, ArrayList(session.confirmed))
         }
     }
 
@@ -192,6 +194,7 @@ class PracticeActivity : TrainerActivity() {
         val blocker = status.blocker
         val needsInitialPosition = blocker == R.string.prep_release_brake || blocker == R.string.prep_release_accel
         if (session.source == null) session.source = sourceNames.entries.find { it.value == status.source }?.key
+        sample?.interlock?.manual?.confirmed?.let(session.confirmed::addAll)
         val sourceChanged = isOtherSource(status)
         when {
             sourceChanged -> session.finish(PracticeOutcome.INTERRUPTED, reason = R.string.result_source_changed, now = now)
@@ -358,6 +361,7 @@ class PracticeActivity : TrainerActivity() {
             active && !reaction -> getString(R.string.practice_let_cross)
             resumeReady -> getString(R.string.practice_resume_ready)
             paused && status.blocker == R.string.prep_reconnecting -> getString(R.string.source_reconnecting)
+            paused && status.blocker == R.string.prep_confirm -> getString(R.string.practice_confirm_again)
             paused && status.blocker == R.string.prep_link_down -> getString(R.string.practice_check_source)
             paused && waitingForData && session.pauseReason in recoveryPauseReasons -> getString(R.string.source_stale)
             between && status.blocker == R.string.prep_release_brake -> getString(R.string.practice_release_and_wait)
@@ -443,7 +447,7 @@ class PracticeActivity : TrainerActivity() {
             session.measuredMs.takeIf { it > 0 }, session.activeDurationMs(SystemClock.elapsedRealtime()),
             session.pauseCount, session.startedAtMs, System.currentTimeMillis(),
             session.source ?: PracticeResult.UNKNOWN_SOURCE,
-            session.score, intent.getStringExtra(PreparationActivity.EXTRA_LEARNER),
+            session.score, intent.getStringExtra(PreparationActivity.EXTRA_LEARNER), session.confirmed.toSet(),
         )
         startActivity(Intent(this, ResultActivity::class.java).putExtra(ResultActivity.EXTRA_RESULT, result.toBundle()))
         finish()
@@ -459,6 +463,7 @@ class PracticeActivity : TrainerActivity() {
         private const val PAUSE_COUNT = "practicePauseCount"
         private const val SCORE = "practiceScore"
         private const val SOURCE = "practiceSource"
+        private const val CONFIRMED = "practiceConfirmed"
         private const val DONE_MS = 900L
         /** The attempt is about to run out, which matters more than the story on the road. */
         private const val HURRY_MS = 5_000L

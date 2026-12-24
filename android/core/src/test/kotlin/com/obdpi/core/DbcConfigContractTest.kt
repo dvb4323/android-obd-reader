@@ -124,6 +124,9 @@ class ConfigTest {
         assertEquals(20, vgate.transport.elm.poll.last().every)
         assertEquals(listOf("N"), vgate.interlock.allowedGears)
         assertTrue(vgate.interlock.requireParkingBrake)
+        assertEquals(listOf("toyota_vios_obd"), vgate.interlock.manualConfirmVehicles)
+        assertEquals(600.0, vgate.interlock.manualConfirmS)
+        assertEquals(emptyList(), mock.interlock.manualConfirmVehicles)
         assertEquals(2000.0, vgate.logging.keepMb)
 
         ConfigLoader.load(Repo.file("config/re_capture.yaml"))
@@ -147,6 +150,7 @@ class ConfigTest {
         bad("publisher: [1, 2\n", "YAML sai cú pháp")
         bad("transport:\n  tipe: elm\n", "key không hợp lệ [tipe]")
         bad("interlock:\n  require_gear: 1\n", "true/false")
+        bad("interlock:\n  manual_confirm_s: 0\n", "manual_confirm_s")
         bad("state:\n  stale_s: 0\n", "state.stale_s")
     }
 }
@@ -183,7 +187,9 @@ class ContractSyncTest {
         val snap = store.snapshot()
         assertEquals(strings("state_keys"), snap.keys.toList())
         assertEquals(Contract.CORE_NAMES.toSet() + "engine_running", (snap["valid"] as Map<*, *>).keys)
-        assertEquals(setOf("ok", "reasons", "warnings"), (snap["interlock"] as Map<*, *>).keys)
+        val interlock = snap["interlock"] as Map<*, *>
+        assertEquals(setOf("ok", "reasons", "warnings", "manual"), interlock.keys)
+        assertEquals(setOf("can_confirm", "confirmed", "expires_in_s"), (interlock["manual"] as Map<*, *>).keys)
         assertEquals(mapOf("coolant_c" to 88.0), snap["extra"])
     }
 

@@ -2,7 +2,7 @@
 
 ## 0.4.0 (chưa phát hành): AOSP 16 trên Pi 4 + nhiều hãng xe (hồ sơ xe) + dò DID trên BMW
 
-Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tương thích ngược).
+Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, `interlock.manual`, lệnh `confirm_manual`, tương thích ngược).
 
 ### Nền AOSP 16 trên Raspberry Pi 4
 - Pi 4 chuyển từ LineageOS 23.2 sang **AOSP 16 (KonstaKANG)**. Cả hai đều là Android 16 (API 36).
@@ -29,7 +29,14 @@ Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tư
 - Xe này có gateway chặn CAN ở cổng OBD -> thêm hồ sơ `vehicles/toyota_vios_obd.yaml` (chỉ hỏi).
 - **Phanh và góc vô-lăng** đọc từ module phanh. Service `21` chỉ mở đúng 2 request (`READ_ONLY_EXACT`: `7B0` + `211F`, `2106`) ở cả 2 bản; mọi request `21` khác vẫn bị chặn, có test.
 - Đã thử trên xe lúc đỗ: rpm, tốc độ, bàn đạp ga, "đang vào số", phanh, vô-lăng. **Chưa thử**: khoá điện bật muộn trên xe thật, lúc xe chạy, trên Pi.
-- **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Khóa an toàn giữ nguyên, nên trên xe thật vẫn chưa bắt đầu được bài nào (thiếu số N, phanh tay). Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
+- **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
+
+### Người hướng dẫn xác nhận số N và phanh tay (cả 2 bản + trainer)
+- Vios đã đo không báo số N và phanh tay. Hồ sơ adapter liệt kê xe được phép (`interlock.manual_confirm_vehicles`), người hướng dẫn xác nhận **từng mục** bằng lệnh `confirm_manual`. Xe khác vẫn khóa như cũ, file xe nhập vào không tự mở được quyền này.
+- Chỉ nhận khi có kết nối, máy nổ, xe đứng yên và không ở D/R (tín hiệu mới `in_drive`, thay `aux_status`). Mất một điều kiện, hoặc quá 10 phút, thì hủy ngay.
+- Trainer: hai ô "Số N" và "Phanh tay" ở màn chuẩn bị chạm được. Lượt tập lưu rõ mục nào do người xác nhận.
+- **Giới hạn**: không phát hiện được phanh tay bị nhả. Chỉ tập trên đường bằng phẳng, có người hướng dẫn trong xe.
+- Đã thử bằng test, và trên điện thoại với bản ghi từ xe thật phát lại từ laptop (gateway Python): xác nhận, rút lại, vào D thì hủy. **Chưa thử trên xe.**
 
 ### Khoá điện bật muộn, mất VIN, CSV tín hiệu (cả 2 bản)
 - **Khoá điện bật SAU khi gateway chạy** (trường hợp thường gặp khi Pi tự chạy lúc có điện):
