@@ -39,6 +39,7 @@ class VehicleStateStore:
         self.link_state = LinkState.DOWN
         self.link_detail = ""
         self.vehicle_info: dict[str, Any] = {}
+        self.vehicle_profile: dict[str, Any] = {}  # hồ sơ xe đang dùng {"id", "name"} — kèm trong vehicle_info
         self._vals: dict[str, _Entry] = {}
         self._listeners: list[EventListener] = []
         self._seq = 0
@@ -115,8 +116,14 @@ class VehicleStateStore:
         if changed:
             self._emit("link_changed", {"state": st.state.value, "detail": st.detail})
 
+    def set_vehicle_profile(self, profile: dict[str, Any]) -> None:
+        self.vehicle_profile = dict(profile)
+        self.vehicle_info = {**self.vehicle_info, "profile": self.vehicle_profile}
+
     def set_vehicle_info(self, info: VehicleInfo) -> None:
         self.vehicle_info = info.to_dict()
+        if self.vehicle_profile:
+            self.vehicle_info["profile"] = self.vehicle_profile
         self._emit("vehicle_info", {"vehicle": self.vehicle_info})
 
     # ------------------------------------------------------------------ outputs

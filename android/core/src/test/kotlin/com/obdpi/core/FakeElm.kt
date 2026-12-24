@@ -8,7 +8,7 @@ import java.io.File
  * ELM327 giả lập ở mức byte — port của tests/fake_elm.py (đủ hành vi để test driver không cần adapter thật).
  * Định dạng giống ELM327 v2.3 với ATE0 ATL0 ATS0 ATH1: mỗi dòng "<ID><PCI><data>", kết thúc "\r\r>".
  */
-class FakeElm(
+open class FakeElm(
     responses: Map<String, List<String>> = emptyMap(),
     monitorFrames: List<String>? = null,
     private val bufferFullEvery: Int? = null,
@@ -87,7 +87,7 @@ class FakeElm(
         return ByteArray(0)
     }
 
-    private fun handle(cmd: String) {
+    protected open fun handle(cmd: String) {
         sent += cmd
         val norm = cmd.replace(" ", "")
         var out = if (echo) mutableListOf(cmd) else mutableListOf()
@@ -117,12 +117,14 @@ class FakeElm(
             norm == "STI" -> out += if (st) "STN2255 v5.10.3" else "?"
             norm.startsWith("ST") -> out += if (st) "OK" else "?"
             norm.startsWith("AT") -> out += "OK"
-            else -> {
-                val key = if (norm in responses || norm.length % 2 == 0) norm else norm.dropLast(1) // bỏ "response count"
-                out += responses[key] ?: listOf("NO DATA")
-            }
+            else -> out += respond(norm)
         }
         rx.append(out.joinToString("\r")).append("\r\r>")
+    }
+
+    protected open fun respond(norm: String): List<String> {
+        val key = if (norm in responses || norm.length % 2 == 0) norm else norm.dropLast(1) // bỏ "response count"
+        return responses[key] ?: listOf("NO DATA")
     }
 
     companion object {

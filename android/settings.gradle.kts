@@ -19,5 +19,5 @@ rootProject.name = "obdpi-android"
 
 include(":core")     // lõi Kotlin thuần (JVM): ELM327, DBC, state, interlock, WebSocket server — chạy test trên PC
 include(":client")   // thư viện cho UI của teammate: kết nối WebSocket hợp đồng v1
-include(":gateway")  // app Android chạy trên Raspberry Pi 4 (LineageOS): foreground service + Bluetooth Vgate
+include(":gateway")  // app Android chạy trên Raspberry Pi 4 (AOSP 16 / LineageOS): foreground service + Bluetooth Vgate
 include(":trainer")

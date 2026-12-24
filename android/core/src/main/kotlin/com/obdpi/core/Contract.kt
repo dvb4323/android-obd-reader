@@ -8,7 +8,7 @@ package com.obdpi.core
  * Đổi gì ở đây phải cập nhật docs/CONTRACT.md, và tăng CONTRACT_VERSION nếu phá vỡ tương thích.
  */
 const val CONTRACT_VERSION = 1
-const val GATEWAY_VERSION = "0.3.0"
+const val GATEWAY_VERSION = "0.4.0"
 
 enum class SignalType(val wire: String) { FLOAT("float"), BOOL("bool"), STR("str") }
 

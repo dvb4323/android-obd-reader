@@ -10,9 +10,9 @@
 
 | # | Yêu cầu (đề tài) | Diễn giải kỹ thuật | Hiện trạng (0.3.0) | Còn hở |
 |---|---|---|---|---|
-| R1 | "Xây dựng trên nền **Android**" | Chương trình là app Android chạy trên Android | ✅ App **OBD Gateway** (Kotlin): foreground service + màn hình chẩn đoán ([android/](../android/README.md)). Đã chạy trên máy ảo **Android 16**, cùng API level với LineageOS 23.2 | ⏳ Chạy trên Pi4 thật |
-| R2 | "Hoạt động trên **Raspberry Pi 4**" | Android trên Pi4 | ✅ Dùng image dựng sẵn LineageOS 23.2 (Android 16) cho Pi4, hướng dẫn ở [ANDROID_SETUP.md](ANDROID_SETUP.md). App không phụ thuộc Google Play | ⏳ Flash và chạy thử |
-| R3 | "Kết nối **Bluetooth** với **Vgate iCar Pro 2S**" | Bluetooth Classic SPP, PIN 1234, lệnh ELM327 v2.3 | ✅ `BluetoothRfcommLink`: SPP secure → insecure → kênh cố định, có timeout, tự kết nối lại. Driver ELM327 đã kiểm chứng trên Android qua TCP với ELM327-emulator | ⏳ **Rủi ro số 1**: chưa thử với Vgate thật trên LineageOS (K1) |
+| R1 | "Xây dựng trên nền **Android**" | Chương trình là app Android chạy trên Android | ✅ App **OBD Gateway** (Kotlin): foreground service + màn hình chẩn đoán ([android/](../android/README.md)). Đã chạy trên máy ảo **Android 16**, cùng API level với AOSP 16 / LineageOS 23.2 | ⏳ Chạy trên Pi4 thật |
+| R2 | "Hoạt động trên **Raspberry Pi 4**" | Android trên Pi4 | ✅ Dùng image dựng sẵn AOSP 16 (KonstaKANG, Android 16) cho Pi4 — đã flash; LineageOS 23.2 là phương án thay thế. Hướng dẫn ở [ANDROID_SETUP.md](ANDROID_SETUP.md). App là APK thường, không phụ thuộc Google Play, không cần quyền hệ thống | ⏳ Chạy thử app trên Pi |
+| R3 | "Kết nối **Bluetooth** với **Vgate iCar Pro 2S**" | Bluetooth Classic SPP, PIN 1234, lệnh ELM327 v2.3 | ✅ `BluetoothRfcommLink`: SPP secure → insecure → kênh cố định, có timeout, tự kết nối lại. Driver ELM327 đã kiểm chứng trên Android qua TCP với ELM327-emulator | ⏳ **Rủi ro số 1**: chưa thử với Vgate thật trên Pi Android (K1) |
 | R4 | "Phân tích data **vô-lăng, phanh**", "đọc tín hiệu CAN... xác định logic thao tác" | Nghe CAN (hoặc UDS), giải mã DBC, phát event | ✅ Pipeline + bộ giải mã DBC Kotlin (khớp cantools) + event. Công cụ dò tín hiệu trên laptop (`probe`, `record`, `analyze --rank`), có thêm **bộ xếp hạng cần số** cho xe số tự động | ⚠️ **Chưa có DBC của xe thật**: Phase 0/2 trên xe là đường găng |
 | R5 | "Hoạt động khi xe **đang nổ máy** và cài ở **số N**" | Khóa an toàn | ✅ Interlock: rpm ≥ 350, **chỉ số N** (mặc định, đúng câu chữ đề tài), đứng yên, **phanh tay kéo** (xe số tự động), fail nhanh / phục hồi chậm | Cần tìm được cần số và phanh tay trên CAN của xe |
 | R6 | "Đưa ra **thử thách**... quyết định **pass/fail**" | Logic bài tập + chấm điểm | Phần của **teammate**. Lớp dưới cung cấp: tín hiệu có `valid`, event, `mark`, **SDK Kotlin** + ví dụ chấm thử thách | |
@@ -34,7 +34,7 @@
 
 | Hạng mục | Bạn | Teammate |
 |---|---|---|
-| Pi4: LineageOS, cài app, tự khởi động, nguồn điện | ✔ | |
+| Pi4: AOSP 16, cài app, tự khởi động, nguồn điện | ✔ | |
 | Bluetooth/Vgate, ELM327, reconnect | ✔ | |
 | Dò tín hiệu (Phase 0/2), DBC, mapping | ✔ | |
 | Tín hiệu chuẩn + `valid` + event thao tác | ✔ | |
@@ -54,7 +54,7 @@ Ba phương án đã cân nhắc:
 
 GVHD yêu cầu bắt buộc Android, nên chọn **B**:
 
-- **Kiến trúc**: Pi4 chạy LineageOS 23.2. Lớp dưới là app Android gồm 3 module:
+- **Kiến trúc**: Pi4 chạy AOSP 16 (hoặc LineageOS 23.2). Lớp dưới là app Android gồm 3 module:
   - `core`: Kotlin thuần, test được trên PC;
   - `client`: SDK cho UI;
   - `gateway`: service + Bluetooth.
@@ -87,7 +87,7 @@ GVHD yêu cầu bắt buộc Android, nên chọn **B**:
 
 | # | Rủi ro | Khả năng | Ảnh hưởng | Giảm thiểu |
 |---|---|---|---|---|
-| K1 | **Bluetooth SPP tới Vgate trên LineageOS/Pi4** chưa thử thật | TB | Cao | Ba cách mở socket (secure / insecure / kênh). Thử ngay buổi đầu flash (ANDROID_SETUP §5–6). Dự phòng: phương án A (Pi OS, đã có sẵn) |
+| K1 | **Bluetooth SPP tới Vgate trên Android/Pi4** chưa thử thật | TB | Cao | Ba cách mở socket (secure / insecure / kênh). Thử ngay buổi đầu flash (ANDROID_SETUP §5–6). Dự phòng: phương án A (Pi OS, đã có sẵn) |
 | K2 | Xe có **gateway**: cổng OBD không có broadcast vô-lăng/phanh | TB | Cao | `probe` báo `NO_BROADCAST` → Path B (UDS 0x22, cấu hình được trong `poll`) hoặc Path C (đấu dây, chỉ ở bản Python/Pi OS) |
 | K3 | Vgate nghe CAN có lọc không ổn định (`BUFFER FULL`) | TB | TB | Filter theo DBC, `hybrid`, thống kê `buffer_full`; đổi adapter chỉ cần đổi config |
 | K4 | **Phanh tay không có trên CAN** (xe đời cũ dùng dây cứng vào đồng hồ) | TB | TB | Interlock sẽ chặn với `parking_brake_unknown`. Khi đó đặt `require_parking_brake: false` và đưa "kéo phanh tay" vào quy trình người hướng dẫn |
@@ -95,7 +95,7 @@ GVHD yêu cầu bắt buộc Android, nên chọn **B**:
 | K6 | Dữ liệu hỏng qua Bluetooth làm chấm điểm sai | TB | TB | Parser kiểm tra cấu trúc + độ rộng ID theo protocol; decoder loại frame thiếu byte; `valid`/stale |
 | K7 | Nguồn điện trên xe làm hỏng thẻ SD | TB | TB | Bộ hạ áp tốt, boot từ SSD USB, tự xoá log cũ |
 | K8 | Học viên đạp ga mạnh ở số N | TB | TB | Cảnh báo `rpm_high`, bài tập giới hạn rpm, luôn có người hướng dẫn |
-| K9 | LineageOS 23.2 cho Pi4 là bản **không chính thức, đã ngừng phát triển** (05/2026) | Chắc chắn | Thấp | Image cố định, đủ cho đồ án; app chỉ dùng API chuẩn (targetSdk 34) nên chạy được trên Android/Pi khác |
+| K9 | Android cho Pi4 chỉ có bản **không chính thức** (KonstaKANG): AOSP 16 (đang dùng), LineageOS 23.2 (đã ngừng phát triển 05/2026) | Chắc chắn | Thấp | Image cố định, đủ cho đồ án; app chỉ dùng API chuẩn (targetSdk 34), đã chuyển từ LineageOS sang AOSP không phải sửa mã |
 | K10 | Máy dev Windows có **đường dẫn tiếng Việt**: Gradle/test lỗi | Chắc chắn (máy hiện tại) | Thấp | Clone vào thư mục không dấu hoặc tạo junction (android/README.md) |
 
 ## 6. Lộ trình phần của bạn
@@ -103,7 +103,7 @@ GVHD yêu cầu bắt buộc Android, nên chọn **B**:
 | Bước | Việc | Đầu ra / tiêu chí xong |
 |---|---|---|
 | 1 | **Phase 0** trên xe: `python main.py probe --serial COMx` (laptop) | `probe_*.json`; kết luận Path A/B/C |
-| 2 | Flash LineageOS lên Pi4, cài OBD Gateway, ghép đôi Vgate, chạy hồ sơ `vgate_icar_pro_2s.yaml` | rpm/tốc độ/ga hiện trên app → **gỡ rủi ro K1** |
+| 2 | Flash AOSP 16 lên Pi4 (đã xong), cài OBD Gateway (`scripts\pi_install.bat`), ghép đôi Vgate, chạy hồ sơ `vgate_icar_pro_2s.yaml` | rpm/tốc độ/ga hiện trên app → **gỡ rủi ro K1** |
 | 3 | **Phase 2**: ghi log có nhãn (gồm `gear_P/R/N/D`, `parking_brake`) → `analyze --rank` → `dbc/vehicle.dbc` + `decoder.signals` | Vô-lăng, phanh, số, phanh tay chạy đúng khi phát lại log; thêm test hồi quy |
 | 4 | Đo trên Pi4: `soak --minutes 60`, `fps`, độ trễ bằng camera | Bảng số liệu cho chương Thực nghiệm |
 | 5 | Tích hợp với app UI teammate trên Pi (kiosk); chạy kịch bản nghiệm thu | Video demo + log có `mark` của từng bài |

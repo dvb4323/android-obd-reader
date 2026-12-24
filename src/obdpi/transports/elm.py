@@ -30,6 +30,7 @@ from ..elm.protocol import (
     ElmNoData,
     ElmTimeout,
     ElmUnsupported,
+    IncompleteResponse,
     NegativeResponse,
     parse_monitor_line,
 )
@@ -51,6 +52,8 @@ class PollRequest:
         self.failures = 0
         self.disabled_until = 0.0
         self.unsupported = False
+        self.multi_frame = False  # phản hồi dài hơn 1 frame -> không dùng "response count = 1" nữa
+        self.ext_addr = int(cfg.ext_addr, 16) if cfg.ext_addr else None
         if cfg.pid is not None:
             self.pid: int | None = int(cfg.pid, 16)
             if self.pid not in PIDS:
@@ -71,24 +74,35 @@ class PollRequest:
             self.signal = cfg.signal or cfg.name or self.request
             default_prefix = bytes([raw[0] + 0x40]) + raw[1:]
             self.prefix = bytes.fromhex(cfg.response_prefix) if cfg.response_prefix else default_prefix
-            self.label = f"uds:{cfg.header or 'default'}:{self.request}"
+            ext = f":{self.ext_addr:02X}" if self.ext_addr is not None else ""
+            self.label = f"uds:{cfg.header or 'default'}{ext}:{self.request}"
+
+    def _query(self, elm: Elm327, fast: bool) -> dict[int, bytes]:
+        # Mỗi request tự đặt bộ lọc nhận của mình (driver nhớ giá trị cũ nên poll liên tiếp cùng ECU không tốn lệnh AT).
+        c = self.cfg
+        elm.set_receive_address(c.rx if self.pid is None else None)
+        header = c.header if self.pid is None else None
+        count = 1 if fast and not self.multi_frame else None
+        try:
+            return elm.query(self.request, header=header, response_count=count, ext_addr=self.ext_addr)
+        except IncompleteResponse:
+            if count is None:
+                raise
+            # "response count = 1" cắt mất phần sau của phản hồi nhiều frame -> nhớ lại và đọc đầy đủ
+            self.multi_frame = True
+            elm.drain(0.1)
+            return elm.query(self.request, header=header, ext_addr=self.ext_addr)
 
     def execute(self, elm: Elm327, fast: bool) -> list[SignalUpdate]:
         ts = time.time()
         if self.pid is not None:
-            resp = elm.query(self.request, response_count=1 if fast else None)
+            resp = self._query(elm, fast)
             payload = self._pick(resp)
             value: Any = rescale(decode_pid_response(self.pid, payload), self.cfg.calib)
             return [SignalUpdate(self.signal, value, ts, self.label)]
 
         c = self.cfg
-        if c.rx:
-            elm.set_receive_address(c.rx)
-        try:
-            resp = elm.query(self.request, header=c.header, response_count=1 if fast else None)
-        finally:
-            if c.rx:
-                elm.set_receive_address(None)
+        resp = self._query(elm, fast)
         payload = next((p for p in resp.values() if p.startswith(self.prefix)), None)
         if payload is None:
             raise ElmNoData(f"{self.label}: không có payload bắt đầu bằng {self.prefix.hex()}")
@@ -181,6 +195,8 @@ class ElmTransport(Transport):
             elm: Elm327 | None = None
             try:
                 link.open()
+                if self.stopping:  # open() xong đúng lúc dừng -> finally đóng ngay, không giữ adapter
+                    break
                 elm = Elm327(link)
                 info = elm.initialize(self.cfg.protocol, self.cfg.timeout_ms, self.cfg.adaptive_timing)
                 elm.ensure_protocol()

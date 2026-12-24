@@ -18,6 +18,7 @@ import com.obdpi.core.elm.ElmNoData
 import com.obdpi.core.elm.ElmProtocol
 import com.obdpi.core.elm.ElmTimeout
 import com.obdpi.core.elm.ElmUnsupported
+import com.obdpi.core.elm.IncompleteResponse
 import com.obdpi.core.elm.LinkFactory
 import com.obdpi.core.elm.NegativeResponse
 import com.obdpi.core.obd.DtcDatabase
@@ -33,6 +34,9 @@ class PollRequest(val cfg: PollRequestConfig) {
     var failures = 0
     var disabledUntil = 0.0
     var unsupported = false
+    var multiFrame = false // phản hồi dài hơn 1 frame -> không dùng "response count = 1" nữa
+        private set
+    val extAddr: Int? = cfg.extAddr?.toIntOrNull(16)
     val pid: Int?
     val signal: String
     val request: String
@@ -58,25 +62,36 @@ class PollRequest(val cfg: PollRequestConfig) {
             signal = cfg.signal ?: cfg.name ?: request
             val defaultPrefix = byteArrayOf(((raw[0].toInt() and 0xFF) + 0x40).toByte()) + raw.copyOfRange(1, raw.size)
             prefix = cfg.responsePrefix?.let { parseHex(it.replace(" ", "")) } ?: defaultPrefix
-            label = "uds:${cfg.header ?: "default"}:$request"
+            val ext = extAddr?.let { ":%02X".format(it) } ?: ""
+            label = "uds:${cfg.header ?: "default"}$ext:$request"
+        }
+    }
+
+    // Mỗi request tự đặt bộ lọc nhận của mình (driver nhớ giá trị cũ nên poll liên tiếp cùng ECU không tốn lệnh AT).
+    private fun query(elm: Elm327, fast: Boolean): Map<Int, ByteArray> {
+        elm.setReceiveAddress(if (pid == null) cfg.rx else null)
+        val header = if (pid == null) cfg.header else null
+        val count = if (fast && !multiFrame) 1 else null
+        return try {
+            elm.query(request, header = header, responseCount = count, extAddr = extAddr)
+        } catch (e: IncompleteResponse) {
+            if (count == null) throw e
+            // "response count = 1" cắt mất phần sau của phản hồi nhiều frame -> nhớ lại và đọc đầy đủ
+            multiFrame = true
+            elm.drain(0.1)
+            elm.query(request, header = header, extAddr = extAddr)
         }
     }
 
     fun execute(elm: Elm327, fast: Boolean): List<SignalUpdate> {
         val ts = Clock.epoch()
-        val count = if (fast) 1 else null
         if (pid != null) {
-            val resp = elm.query(request, responseCount = count)
+            val resp = query(elm, fast)
             val value = Pids.rescale(Pids.decodeResponse(pid, pick(resp)), cfg.calib)
             return listOf(SignalUpdate(signal, value, ts, label))
         }
         val c = cfg
-        if (c.rx != null) elm.setReceiveAddress(c.rx)
-        val resp = try {
-            elm.query(request, header = c.header, responseCount = count)
-        } finally {
-            if (c.rx != null) elm.setReceiveAddress(null)
-        }
+        val resp = query(elm, fast)
         val payload = resp.values.firstOrNull { it.size >= prefix.size && it.copyOfRange(0, prefix.size).contentEquals(prefix) }
             ?: throw ElmNoData("$label: không có payload bắt đầu bằng ${prefix.toHex()}")
         val data = payload.copyOfRange(prefix.size, payload.size)

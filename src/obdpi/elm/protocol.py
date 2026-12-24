@@ -14,6 +14,11 @@ Hai chế độ:
   * Query (CAF1): gửi request OBD/UDS, gom phản hồi ISO-TP nhiều frame theo từng ECU.
   * Monitor (CAF0 + ATMA/STMA): nghe thụ động bus CAN, có filter để không tràn buffer.
 
+CAN Extended Addressing (BMW F/G qua D-CAN, có từ ELM327 v1.4): tester gửi ở ID 6F1, byte dữ liệu ĐẦU TIÊN
+là địa chỉ ECU (ví dụ 0x18 = hộp số), ECU trả lời ở ID 0x600 + địa chỉ với byte đầu = địa chỉ tester F1.
+`query(..., ext_addr=0x18)` bật ATCEA và tự định nghĩa flow control (ATFCSH/ATFCSD/ATFCSM1) vì flow control
+mặc định của ELM không kèm byte địa chỉ — theo mục "Using CAN Extended Addresses" trong datasheet ELM327.
+
 AN TOÀN: query() chỉ cho phép các service ĐỌC (whitelist). Clear DTC (0x04), session (0x10),
 security (0x27), write DID (0x2E), IO control (0x2F), routine (0x31)... đều bị từ chối.
 """
@@ -54,6 +59,7 @@ ERROR_MARKERS = (
 CAN_PROTOCOLS = frozenset("6789ABC")
 EXTENDED_PROTOCOLS = frozenset("79A")
 STANDARD_PROTOCOLS = frozenset("68")  # 11-bit chắc chắn; B/C (user CAN) có thể là cả hai -> không ép độ rộng
+TESTER_ADDRESS = 0xF1  # địa chỉ máy chẩn đoán mặc định của ELM (AT TA) — ECU trả lời về địa chỉ này
 
 
 class ElmError(Exception):
@@ -66,6 +72,10 @@ class ElmTimeout(ElmError):
 
 class ElmNoData(ElmError):
     pass
+
+
+class IncompleteResponse(ElmNoData):
+    """Phản hồi ISO-TP nhiều frame bị cắt (ví dụ đặt response count = 1, hoặc rơi frame qua Bluetooth)."""
 
 
 class ElmUnsupported(ElmError):
@@ -168,32 +178,67 @@ def parse_monitor_line(line: str, ts: float, id_len: int | None = None) -> CanFr
     return CanFrame(ts, arb_id, data, extended=extended)
 
 
-def _reassemble_isotp(chunks: list[bytes]) -> bytes:
+def _reassemble_isotp_ex(chunks: list[bytes]) -> tuple[bytes, bool]:
+    """Ghép ISO-TP -> (payload, đủ_dữ_liệu). Thiếu Consecutive Frame thì đủ_dữ_liệu = False."""
     first = chunks[0]
     if not first:
-        return b""
+        return b"", True
     pci_type, low = first[0] >> 4, first[0] & 0xF
     if pci_type == 0 and 1 <= low <= len(first) - 1:
-        return first[1 : 1 + low]
+        return first[1 : 1 + low], True
     if pci_type == 1 and len(first) >= 2:
         total = (low << 8) | first[1]
         buf = bytearray(first[2:])
         for c in chunks[1:]:
             if c and c[0] >> 4 == 2:
                 buf += c[1:]
-        return bytes(buf[:total])
-    return b"".join(chunks)  # adapter không hiển thị PCI
+        return bytes(buf[:total]), len(buf) >= total
+    return b"".join(chunks), True  # adapter không hiển thị PCI
 
 
-def parse_response_lines(lines: Iterable[str], id_len: int | None = None) -> dict[int, bytes]:
-    """Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}."""
+def _reassemble_isotp(chunks: list[bytes]) -> bytes:
+    return _reassemble_isotp_ex(chunks)[0]
+
+
+def _is_response_pending(frame: bytes) -> bool:
+    """Single Frame '03 7F <service> 78' = NRC responsePending."""
+    return len(frame) >= 4 and frame[0] == 0x03 and frame[1] == 0x7F and frame[3] == 0x78
+
+
+def parse_response_lines(
+    lines: Iterable[str],
+    id_len: int | None = None,
+    ext_addr: bool = False,
+    incomplete: set[int] | None = None,
+) -> dict[int, bytes]:
+    """Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}.
+
+    * `ext_addr`: CAN Extended Addressing — byte đầu mỗi frame là địa chỉ tester (F1), bỏ đi trước khi ghép
+      ISO-TP. F1 không thể là byte PCI hợp lệ (loại F không tồn tại) nên adapter nào đã tự bỏ byte địa chỉ thì
+      frame vẫn được giữ nguyên.
+    * `incomplete`: nếu truyền vào, thêm ID của ECU có phản hồi nhiều frame bị thiếu Consecutive Frame.
+    * ECU trả "7F xx 78" (đang xử lý, chờ) rồi mới gửi phản hồi thật: bỏ các frame 0x78 đứng trước.
+    """
     frames: dict[int, list[bytes]] = {}
     for line in lines:
         parsed = split_header_data(line, id_len)
         if parsed is None or not parsed[1]:
             continue
-        frames.setdefault(parsed[0], []).append(parsed[1])
-    return {ecu: _reassemble_isotp(chunks) for ecu, chunks in frames.items()}
+        data = parsed[1]
+        if ext_addr and data[0] == TESTER_ADDRESS:
+            if len(data) < 2:
+                continue
+            data = data[1:]
+        frames.setdefault(parsed[0], []).append(data)
+    out: dict[int, bytes] = {}
+    for ecu, chunks in frames.items():
+        while len(chunks) > 1 and _is_response_pending(chunks[0]):
+            chunks = chunks[1:]
+        payload, complete = _reassemble_isotp_ex(chunks)
+        out[ecu] = payload
+        if not complete and incomplete is not None:
+            incomplete.add(ecu)
+    return out
 
 
 def compute_mask_filter(ids: list[int], extended: bool = False) -> tuple[int, int]:
@@ -222,6 +267,9 @@ class Elm327:
         self.monitor_cmd = "ATMA"
         self._header: str | None = None
         self._caf = True
+        self._cea: int | None = None  # địa chỉ ECU đang bật CAN Extended Addressing (None = tắt)
+        self._fc_header: str | None = None
+        self._rx: str | None = None  # ATCRA đang đặt cho query (None = ELM tự lọc)
         self._elm_filters = False
         self._st_filters = False
         self._st_clear_cmd: str | None = None
@@ -313,6 +361,8 @@ class Elm327:
         except ElmTimeout:
             self.drain()
         self._header = None
+        self._cea = self._fc_header = self._rx = None  # ATZ đã đưa mọi thiết lập về mặc định
+        self._elm_filters = False
         log.info("ELM init xong: %s", self.info)
         return self.info
 
@@ -369,14 +419,46 @@ class Elm327:
         self._header = h
 
     def set_receive_address(self, rx: str | None) -> None:
-        """ATCRA <rx> cho request tuỳ biến (ECU trả lời ở ID không theo quy ước +8); None = về tự động."""
+        """ATCRA <rx> cho request tuỳ biến (ECU trả lời ở ID không theo quy ước +8); None = về tự động.
+
+        Nhớ giá trị đang đặt -> gọi lại với cùng rx không gửi lệnh AT nữa (poll nhiều DID của cùng ECU).
+        """
         if rx:
-            self.at_ok(f"CRA{rx.upper()}")
+            rx = rx.upper()
+            if rx == self._rx:
+                return
+            self.at_ok(f"CRA{rx}")
+            self._rx = rx
             self._elm_filters = True
         elif self._elm_filters:
             self.at_ok("CRA")
             self.at_ok("AR")
             self._elm_filters = False
+            self._rx = None
+
+    def set_extended_address(self, target: int | None, fc_header: str | None = None) -> None:
+        """Bật/tắt CAN Extended Addressing cho các query tiếp theo.
+
+        target = địa chỉ ECU (byte đầu mọi frame gửi đi, ví dụ 0x18); None = tắt (về OBD chuẩn).
+        Flow control phải tự định nghĩa: ID = header tester (fc_header, ví dụ 6F1), dữ liệu = <ECU> 30 00 00 —
+        thiếu bước này thì ECU chỉ gửi First Frame của phản hồi dài rồi dừng.
+        """
+        if target is None:
+            if self._cea is not None:
+                self.at_ok("CEA")
+                self.at_ok("FCSM0")
+                self._cea = self._fc_header = None
+            return
+        if not 0 <= target <= 0xFF:
+            raise ValueError(f"Địa chỉ ECU phải trong 00..FF: {target}")
+        fc = (fc_header or self._header or self._default_header()).upper()
+        if target == self._cea and fc == self._fc_header:
+            return
+        if not (self.at_ok(f"FCSH{fc}") and self.at_ok(f"FCSD{target:02X}300000") and self.at_ok("FCSM1")):
+            raise ElmUnsupported("Adapter không nhận lệnh flow control tuỳ biến (AT FC SH/SD/SM)")
+        if not self.at_ok(f"CEA{target:02X}"):
+            raise ElmUnsupported("Adapter không hỗ trợ AT CEA (CAN extended addressing, cần ELM327 v1.4 trở lên)")
+        self._cea, self._fc_header = target, fc
 
     def set_caf(self, on: bool) -> None:
         if on != self._caf:
@@ -389,7 +471,9 @@ class Elm327:
         header: str | None = None,
         timeout: float = 2.0,
         response_count: int | None = None,
+        ext_addr: int | None = None,
     ) -> dict[int, bytes]:
+        """Gửi 1 request ĐỌC. `ext_addr` = địa chỉ ECU khi dùng CAN Extended Addressing (BMW), None = OBD chuẩn."""
         req = _norm(request)
         if not req or len(req) % 2 or not HEX_RE.fullmatch(req):
             raise ValueError(f"Request không hợp lệ: {request!r}")
@@ -398,6 +482,7 @@ class Elm327:
             raise PermissionError(f"Từ chối service 0x{service:02X}: obdpi chỉ cho phép đọc (read-only)")
         self.set_caf(True)
         self.set_header(header)
+        self.set_extended_address(ext_addr, fc_header=header)
         cmd = req + (f"{response_count:X}" if response_count else "")
         lines = self.command(cmd, timeout)
         return self._parse_or_raise(lines, req, service)
@@ -407,12 +492,16 @@ class Elm327:
             raise ElmNoData(f"{req}: không có phản hồi")
         if lines[-1].strip() == "?":
             raise ElmUnsupported(req)
-        responses = parse_response_lines(lines, self.id_len)
+        incomplete: set[int] = set()
+        responses = parse_response_lines(lines, self.id_len, ext_addr=self._cea is not None, incomplete=incomplete)
         if not responses:
             raise ElmNoData(f"{req}: {' | '.join(lines)}")
         positives = {ecu: p for ecu, p in responses.items() if p and p[0] == service + 0x40}
         if positives:
-            return positives
+            complete = {ecu: p for ecu, p in positives.items() if ecu not in incomplete}
+            if not complete:
+                raise IncompleteResponse(f"{req}: phản hồi nhiều frame bị thiếu ({' | '.join(lines)})")
+            return complete
         neg = next((p for p in responses.values() if len(p) >= 3 and p[0] == 0x7F), None)
         if neg is not None:
             raise NegativeResponse(neg[1], neg[2])
@@ -487,6 +576,7 @@ class Elm327:
             self.at_ok("CRA")
             self.at_ok("AR")
             self._elm_filters = False
+        self._rx = None
 
     def _set_st_filters(self, ids: list[int]) -> bool:
         width = 8 if self.extended_ids else 3
@@ -513,6 +603,7 @@ class Elm327:
 
     def start_monitor(self, ids: list[int] | None = None, use_st: str = "auto") -> None:
         """Bắt đầu nghe bus. ids=None -> không lọc (bắt mọi frame, dễ BUFFER FULL trên bus 500k)."""
+        self.set_extended_address(None)  # CEA còn bật thì ELM chỉ cho qua frame có byte đầu = F1
         self.set_caf(False)
         self._clear_filters()
         cmd = "ATMA"

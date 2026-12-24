@@ -1,6 +1,6 @@
 # OBD Gateway cho Android (nền chính của đề tài)
 
-Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry Pi 4 cài LineageOS 23.2, Android 16):
+Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry Pi 4 cài AOSP 16 của KonstaKANG, Android 16; LineageOS 23.2 cũng được):
 
 ```
  Xe ── OBD-II ── Vgate iCar Pro 2S ── Bluetooth SPP ──┐
@@ -11,7 +11,7 @@ Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry
 │       transport: ElmTransport (Bluetooth RFCOMM | TCP) · Simulator · Replay        │
 │       → CanDecoder (DBC) → VehicleStateStore + SafetyInterlock → candump log       │
 │       → WebSocket ws://0.0.0.0:8765 — hợp đồng v1 (docs/CONTRACT.md), 30 Hz        │
-│ MainActivity: chọn hồ sơ, chọn Vgate, Start/Stop, dữ liệu sống, đánh dấu log        │
+│ MainActivity: chọn hồ sơ + xe, chọn Vgate, Start/Stop, dữ liệu sống, đánh dấu log   │
 └────────────────────────────────────────────────────────────────────────────────────┘
                                                       ▼  ws://127.0.0.1:8765
              App UI luyện tập + thử thách — TEAMMATE (dùng SDK :client)
@@ -21,14 +21,15 @@ Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry
 |---|---|---|
 | [`core`](core/src/main/kotlin/com/obdpi/core) | Kotlin/JVM thuần (không phụ thuộc Android) | Hợp đồng, config YAML, DBC, decoder, state, interlock, driver ELM327, transport, logger, WebSocket server, `Gateway`. Test chạy trên PC |
 | [`client`](client/src/main/kotlin/com/obdpi/client) | Kotlin/JVM thuần | **SDK cho UI của teammate**: `VehicleClient` (OkHttp + coroutines Flow), model hợp đồng v1, ví dụ chấm thử thách |
-| [`gateway`](gateway/src/main) | App Android | Foreground service, Bluetooth RFCOMM tới Vgate, đồng bộ config/DBC, khởi động cùng máy, màn hình chẩn đoán |
+| [`gateway`](gateway/src/main) | App Android | Foreground service, Bluetooth RFCOMM tới Vgate, đồng bộ config/hồ sơ xe/DBC, tự nhận xe theo VIN, nhập hồ sơ xe, khởi động cùng máy, màn hình chẩn đoán |
 
-`core` là bản Kotlin của các file trong `src/obdpi/` (Python), giữ nguyên thuật toán. Hai bản đọc **cùng** file `config/*.yaml`, `dbc/*.dbc` và dữ liệu VIN/DTC, ghi **cùng** định dạng log candump. Hợp đồng được test đối chiếu với [`docs/contract_v1.json`](../docs/contract_v1.json).
+`core` là bản Kotlin của các file trong `src/obdpi/` (Python), giữ nguyên thuật toán. Hai bản đọc **cùng** file `config/*.yaml`, `vehicles/*.yaml`, `dbc/*.dbc` và dữ liệu VIN/DTC, ghi **cùng** định dạng log candump. Hợp đồng được test đối chiếu với [`docs/contract_v1.json`](../docs/contract_v1.json).
 
 | Python (`src/obdpi/`) | Kotlin (`core/`, `gateway/`) |
 |---|---|
 | `contract.py` · `models.py` | `Contract.kt` · `Models.kt` |
-| `config.py` | `config/Config.kt` (snakeyaml-engine, cũng báo lỗi key lạ) |
+| `config.py` | `config/Config.kt` (snakeyaml-engine, cũng báo lỗi key lạ; ghép hồ sơ xe) |
+| `vehicles.py` | `vehicle/Vehicles.kt` (thư viện hồ sơ xe, chấm điểm VIN) |
 | `decoder.py` (cantools) | `dbc/Dbc.kt` (bộ đọc DBC riêng, cho kết quả khớp cantools) + `Decoder.kt` |
 | `state.py` · `interlock.py` | `StateStore.kt` · `Interlock.kt` |
 | `elm/protocol.py` · `elm/link.py` | `elm/Elm327.kt` · `elm/Link.kt` + `gateway/BluetoothRfcommLink.kt` |
@@ -45,12 +46,12 @@ Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry
 - Android SDK Platform 34.
 - **Đường dẫn project phải không có dấu tiếng Việt** (xem mục bên dưới).
 
-### ⚠ Đường dẫn có dấu ("D:\Đồ Án\...") trên Windows
+### ⚠ Đường dẫn có dấu tiếng Việt trên Windows
 Java trên Windows không nạp được classpath có ký tự ngoài bảng mã hệ thống. Vì vậy `gradlew` báo `Could not find or load main class org.gradle.wrapper.GradleWrapperMain`, và test báo `ClassNotFoundException`. Chọn **một** trong hai cách:
 ```bat
-:: Cách 1: clone repo vào thư mục không dấu, ví dụ D:\DoAn\ODB_Pi
+:: Cách 1: để repo trong thư mục không dấu, ví dụ D:\Thesis\Final_Thesis\ODB_Pi
 :: Cách 2: tạo "lối tắt" (junction) không dấu trỏ vào thư mục hiện tại, rồi mở D:\obdpi\android bằng Android Studio
-mklink /J D:\obdpi "D:\Đồ Án\ĐAKS\ODB_Pi"
+mklink /J D:\obdpi "D:\<thư mục có dấu>\ODB_Pi"
 ```
 
 ## Build, test
@@ -90,8 +91,8 @@ Hai tệp chữ xếp cùng thứ tự và chia nhóm theo từng màn, nên có
 Thêm ngôn ngữ mới: chép `values-en` thành `values-xx` rồi dịch, thêm một dòng vào `Language` trong [`DisplaySettings.kt`](trainer/src/main/kotlin/com/obdpi/trainer/DisplaySettings.kt) và một nút trong `settings.xml`.
 
 ```bat
-cd D:\obdpi\android
-gradlew :core:test :client:test          :: 51 test JVM, ~15 s, không cần thiết bị
+cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
+gradlew :core:test :client:test          :: 79 test JVM, ~15 s, không cần thiết bị
 gradlew :gateway:assembleDebug           :: -> gateway\build\outputs\apk\debug\gateway-debug.apk (~2,5 MB)
 ```
 Hoặc mở thư mục `android/` bằng Android Studio, rồi Run `gateway`.
@@ -130,7 +131,7 @@ Bộ test gồm:
    - chạy `python examples/trainer_console.py`, hoặc
    - đo độ ổn định: `python main.py soak --url ws://127.0.0.1:8765 --minutes 5`.
 
-Đã kiểm chứng trên máy ảo **Android 16 (API 36)**, cùng API level với LineageOS 23.2 cho Pi 4:
+Đã kiểm chứng trên máy ảo **Android 16 (API 36)**, cùng API level với AOSP 16 / LineageOS 23.2 cho Pi 4:
 - Service chạy foreground loại `connectedDevice`.
 - `soak` 90 s: **29,85 Hz**, 0 seq bị nhảy, 0 lần kết nối lại, mọi tín hiệu `valid` 100%, đủ 8 loại event của kịch bản.
 - Với hồ sơ ELM qua TCP tới [ELM327-emulator](https://github.com/Ircama/ELM327-emulator) trên PC (`10.0.2.2:35000`): khởi tạo AT, dò protocol CAN 11/500, đọc VIN (ISO-TP nhiều frame), bitmap PID, poll 20 171 lần không lỗi.
@@ -148,7 +149,7 @@ App UI của teammate cũng có thể bật gateway khi đang ở foreground. T�
 startForegroundService(Intent("com.obdpi.gateway.START").setClassName("com.obdpi.gateway", "com.obdpi.gateway.GatewayService"))
 ```
 
-Thư mục làm việc trên máy: `/sdcard/Android/data/com.obdpi.gateway/files/obdpi/`. Trong đó có `config/`, `dbc/` (chép từ APK) và `logs/`. Bạn có thể sửa hoặc thêm file bằng `adb push` mà không cần build lại. Khi cài APK mới:
+Thư mục làm việc trên máy: `/sdcard/Android/data/com.obdpi.gateway/files/obdpi/`. Trong đó có `config/`, `vehicles/`, `dbc/` (chép từ APK) và `logs/`. Bạn có thể sửa hoặc thêm file bằng `adb push` mà không cần build lại. Khi cài APK mới:
 - file **chưa sửa** được cập nhật theo APK;
 - file **đã sửa tay** được giữ nguyên.
 

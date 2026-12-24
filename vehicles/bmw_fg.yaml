@@ -1,0 +1,31 @@
+# HỒ SƠ XE: BMW có D-CAN (đời E cuối ~2008+, F, G — ví dụ X3 F25 2011–2017, X3 G01 2018+).
+#
+# Cổng OBD của BMW nằm sau gateway (ZGM/BDC): nghe thụ động không thấy gì. Hồ sơ này chỉ có PID chuẩn (rpm, tốc độ,
+# ga...). Cần số / phanh / phanh tay / góc lái phải tìm DID trên chính xe bằng màn hình "Dò DID BMW" (hoặc
+# `python main.py udsscan --save-vehicle "BMW X3 của tôi"`): kết quả được lưu thành MỘT hồ sơ xe riêng, nhận đúng
+# dòng xe của bạn theo VIN và được ưu tiên hơn hồ sơ chung này.
+#
+# Hồ sơ xe chỉ mô tả CÁCH ĐỌC tín hiệu. Bluetooth, WebSocket, log và interlock (an toàn) lấy từ hồ sơ adapter
+# (config/vgate_icar_pro_2s.yaml). Xem docs/VEHICLES.md.
+
+vehicle:
+  name: "BMW (D-CAN, đời ~2008+)"
+  make: BMW
+  wmi: ["WBA", "WBS", "WBX", "WBY", "5UX", "5YM", "4US", "LBV"]   # BMW AG, M, SUV, i, Mỹ, Trung Quốc
+  years: [2008, 2035]
+  notes: "Chỉ PID chuẩn. Dò DID trên xe để có cần số, phanh, phanh tay, góc lái."
+
+transport:
+  elm:
+    protocol: "6"           # D-CAN: ISO 15765-4 CAN 11-bit 500k — chốt luôn, khỏi dò protocol mỗi lần kết nối
+    mode: poll              # BMW không phát dữ liệu thân xe ra cổng OBD -> không có gì để nghe (monitor)
+    timeout_ms: 200
+    poll:
+      - { pid: "0C" }                               # rpm
+      - { pid: "0D" }                               # speed_kph
+      - { pid: "5A", signal: accel_pct }            # bàn đạp ga tương đối
+      - { pid: "11", every: 5 }                     # throttle_pct
+      - { pid: "05", every: 20 }                    # coolant_c
+      - { pid: "42", every: 20 }                    # battery_v
+      # Sau khi dò DID, dòng gợi ý có dạng (giá trị dưới đây CHỈ LÀ VÍ DỤ):
+      # - { name: gear, header: "6F1", ext_addr: "18", rx: "618", request: "22XXXX", byte: 0, length: 1, map: { 1: "P", 2: "R", 3: "N", 4: "D" } }

@@ -1,5 +1,81 @@
 # Lịch sử thay đổi
 
+## 0.4.0 (chưa phát hành): AOSP 16 trên Pi 4 + nhiều hãng xe (hồ sơ xe) + dò DID trên BMW
+
+Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tương thích ngược).
+
+### Nền AOSP 16 trên Raspberry Pi 4
+- Pi 4 chuyển từ LineageOS 23.2 sang **AOSP 16 (KonstaKANG)**. Cả hai đều là Android 16 (API 36).
+- **App không phải sửa mã**: APK thường (targetSdk 34), không cần ký bằng khoá hệ thống, không cần root. Chỉ cập nhật chú thích, tài liệu và phiên bản (0.4.0, versionCode 4).
+- `scripts/pi_install.bat`: chạy `adb connect`, cài gateway (và app UI nếu đã build `:trainer`), cấp quyền Bluetooth và thông báo, miễn tối ưu pin, rồi mở app một lần để `BootReceiver` tự chạy được.
+- `docs/ANDROID_SETUP.md` viết lại cho AOSP 16 (bật ADB ở Raspberry Pi settings, IP ở About tablet, các lỗi thường gặp). LineageOS là phương án thay thế.
+
+### Bluetooth: kết nối lại nhiều lần (Vgate chỉ nhận một kết nối)
+- Triệu chứng trên Pi: kết nối được một lần, sau đó Stop/Start (hoặc gateway tự khởi động lại) thì không vào được Vgate nữa.
+- Nguyên nhân tìm thấy trong code:
+  - `close()` chỉ đóng socket đã kết nối xong. Socket đang `connect()` dở (mỗi cách thử tối đa 10 s, 3 cách) không bị cắt, trong khi `Transport.stop()` chỉ chờ 5 s. Gateway mới vì thế kết nối song song với socket cũ, mà socket cũ có thể kết nối xong sau đó và giữ Vgate.
+  - Mở lại ngay sau khi đóng, adapter có thể chưa kịp nhả kết nối cũ.
+  - Màn hình Dò DID giữ Bluetooth nếu rời đi bằng Home, khiến gateway Start sau đó không kết nối được.
+- Sửa ở cả 2 bản (`BluetoothRfcommLink.kt`, `RfcommLink` trong `elm/link.py`):
+  - `close()` cắt cả socket đang kết nối dở và không thử cách tiếp theo.
+  - Lần mở lại chờ đủ 1 s kể từ lần đóng trước tới cùng MAC.
+  - Lỗi của từng cách kết nối được ghi ở mức INFO, để thấy trong `adb logcat -s obdpi`.
+- Gateway Start thì màn hình Dò DID tự trả Bluetooth (`UdsScanHolder.releaseLink`). Bản Python không mở adapter sau khi đã nhận lệnh dừng.
+- `docs/VGATE_ICAR_PRO_2S.md` §4b: ghép đôi một lần, app tự kết nối; bảng xử lý sự cố theo log.
+- Kiểm chứng: 2 test Python với socket Bluetooth giả (`connect()` treo bị `close()` cắt dưới 1 s và không thử kênh 2..5; mở lại chờ adapter nhả). **Chưa thử với Vgate thật trên Pi.**
+
+### Nhiều hãng xe: hồ sơ xe (`vehicles/<id>.yaml`, xem `docs/VEHICLES.md`)
+- Cấu hình tách hai lớp:
+  - **Hồ sơ adapter** (`config/`): Bluetooth, WebSocket, log, interlock.
+  - **Hồ sơ xe** (`vehicles/`): protocol, poll PID/DID, DBC + mapping, luật tự nhận theo VIN.
+- Hồ sơ xe được ghép đè lên hồ sơ adapter. Cả 2 bản dùng chung luật ghép và luật chấm điểm.
+- **An toàn không nới lỏng được**: file xe chỉ được có `vehicle` / `transport.elm` (trừ `link`) / `decoder`, mục khác bị loader từ chối. Interlock, state, publisher và logging luôn lấy từ hồ sơ adapter. Whitelist chỉ-đọc không đổi.
+- **Tự nhận theo VIN**:
+  - `vin_pattern` = 4 điểm (khi có pattern thì chỉ xét pattern), `wmi` = 2 điểm, `years` +1 hoặc loại.
+  - Hồ sơ riêng của một chiếc xe luôn thắng hồ sơ chung của cả hãng.
+- **Android**:
+  - Ô "Xe" có: Tự nhận theo VIN (mặc định), OBD chung, hoặc một hồ sơ cụ thể.
+  - Ở chế độ tự nhận, VIN khớp hồ sơ khác thì service chạy lại gateway với hồ sơ đó và nhớ lại cho lần sau. Hồ sơ lỗi bị bỏ qua tới lần Start sau.
+  - Nút **Nhập file** nhận `.yaml` và `.dbc` (từ USB hoặc Download). File được kiểm tra và ghép thử trước khi lưu.
+  - Màn hình Dò DID BMW thêm bước **5. Lưu thành hồ sơ xe**.
+  - `vehicles/` được đóng gói vào APK. File sửa tay trên máy được giữ nguyên như `config/`.
+- **Python**:
+  - `run/replay --vehicle auto|generic|<id>|<file.yaml>`.
+  - Lệnh mới `vehicles` (`--vin`, `--check`).
+  - `udsscan --save-vehicle "Tên xe"`.
+- **Hợp đồng**: `vehicle.profile` = `{"id","name"}` trong `hello` / `vehicle_info` / `get_vehicle_info`, và `vehicle_profile` trong `get_status`.
+- Hồ sơ có sẵn:
+  - `bmw_fg` (BMW D-CAN, ~2008+): chỉ có PID chuẩn, protocol 6 cố định; DID phải dò trên xe.
+  - `toyota_vios` (Vios XP150 số tự động, 2014–2023) + `dbc/toyota_vios.dbc`: đủ 8 tín hiệu (cần số, phanh tay, vô-lăng, ga, phanh, xi-nhan, dây an toàn, cửa) + `rpm_can` / `speed_can_kph` / `accel_pid_pct` để đối chiếu. Mode hybrid nghe 8 ID. Tổng hợp từ opendbc (MIT) và tài liệu Yaris/Highlander công khai (nguồn và danh sách kiểm chứng trong `docs/VEHICLES.md`). Chưa có `vin_pattern` nên chỉ chọn tay.
+- Màn hình chính có dòng "Xe đọc được: VIN · protocol · hồ sơ", để lấy VIN điền `vin_pattern`.
+- `vehicles` / ô "Xe": hồ sơ chỉ khai báo `years` (không có `wmi` / `vin_pattern`) giờ hiện "chỉ chọn tay", đúng với cách chấm điểm (trước đây hiện nhầm "tự nhận").
+- **Kiểm chứng**:
+  - Python có 12 test mới (`test_vehicles.py`, cùng 1 test lưu hồ sơ từ phiên dò), tổng 132 (134 với 2 test Bluetooth ở trên). Kotlin có 12 test mới (`VehicleTest`, `UdsScanTest.scanSavedAsVehicleProfile`), tổng 79.
+  - Hồ sơ Toyota: Python (cantools) và Kotlin (parser DBC riêng) giải mã 17 frame mẫu ra cùng giá trị: P/R/N/D, mã cần số lạ → UNKNOWN, bit thân xe, vô-lăng ±45°, tốc độ, rpm, ga.
+  - `gateway-debug.apk` build được và có `assets/obdpi/vehicles/bmw_fg.yaml`.
+  - **Chưa chạy trên Pi AOSP thật**: chưa thử chuyển hồ sơ tự động trên xe thật, chưa thử nút nhập file (DocumentsUI) và `pi_install.bat`.
+  - **Hồ sơ Toyota Vios chưa chạy trên Vios thật**. Còn bỏ ngỏ:
+    - Bản đồ bit đúng với Vios hay không.
+    - Vgate có lọc được 8 ID (lệnh STN) không; nếu không sẽ bị BUFFER FULL.
+    - Tần số message cần số / thân xe so với ngưỡng cũ 0.5 s của tín hiệu CAN.
+
+### Dò DID trên BMW (UDS, địa chỉ mở rộng)
+
+- **Driver ELM327 hỗ trợ CAN Extended Addressing** (cả 2 bản). Đây là kiểu địa chỉ của BMW F/G: gửi ở `6F1`, byte đầu là địa chỉ ECU, ECU trả lời ở `6xx` với byte đầu `F1`.
+  - `query(..., ext_addr)` bật `AT CEA` và tự đặt flow control (`AT FC SH/SD/SM1`). Lần gọi tiếp theo theo OBD chuẩn sẽ tắt CEA và trả lại `FCSM0`.
+  - Lọc nhận `AT CRA` được nhớ lại, nên poll liên tiếp cùng ECU không gửi thêm lệnh AT.
+  - Phản hồi nhiều frame bị cắt (do `response count = 1`) báo `IncompleteResponse`. Poll và scanner tự đọc lại đầy đủ và nhớ DID đó là nhiều frame.
+  - Phản hồi `7F xx 78` (ECU báo đang xử lý) đứng trước phản hồi thật thì được bỏ qua.
+- **Config**: `transport.elm.poll[].ext_addr`. Bắt buộc kèm `request`, `header` và `rx`; thiếu thì báo lỗi rõ ràng.
+- **Công cụ dò DID** (`src/obdpi/uds_scan.py`, `core/uds/UdsScan.kt`): tìm ECU → quét dải DID → chụp theo nhãn trạng thái → phân tích byte/bit/word → gợi ý dòng `poll` YAML. File phiên JSON dùng chung giữa 2 bản.
+  - Python: `python main.py udsscan` (tương tác, `--resume`, `--analyze`).
+  - Android: màn hình **Dò DID BMW** trong app OBD Gateway, chạy ngay trên Pi.
+- **Kiểm chứng**:
+  - Chỉ có test với ELM giả lập xe BMW (`BmwFakeElm`). Xe giả này chỉ trả lời khi `SH`/`CEA`/`CRA`/flow control đặt đúng.
+  - Python có 17 test mới, tổng 120. Kotlin có 16 test mới (`UdsScanTest`), tổng 67.
+  - Dòng YAML do công cụ gợi ý được nạp qua bộ kiểm tra config, rồi chạy thật qua `ElmTransport` xen kẽ với PID OBD.
+  - **Chưa chạy trên xe BMW thật hay Vgate thật.** Lệnh `AT CEA` cần ELM327 v1.4 trở lên; Vgate báo v2.3 nhưng chưa thử.
+
 ## 0.3.0 (2026-11-26): nền Android (bắt buộc theo GVHD) + xe số tự động
 
 Hợp đồng WebSocket vẫn là **v1**. UI viết theo CONTRACT.md chạy được với cả gateway Android lẫn gateway Python.
@@ -45,7 +121,7 @@ Hợp đồng WebSocket vẫn là **v1**. UI viết theo CONTRACT.md chạy đư
 - Python: 103 test, tất cả pass.
 
 ### D. Chưa kiểm chứng (cần phần cứng thật)
-- Bluetooth SPP tới Vgate thật trên LineageOS/Pi4 (rủi ro K1). Mới kiểm chứng qua máy ảo + TCP.
+- Bluetooth SPP tới Vgate thật trên Android/Pi4 (rủi ro K1). Mới kiểm chứng qua máy ảo + TCP.
 - Hiệu năng trên Pi4 (`fps`, `soak` 60 phút), độ trễ đầu-cuối.
 - DBC xe thật; cần số / phanh tay có trên bus OBD của xe hay không.
 - Build trong Android Studio trên máy có đường dẫn tiếng Việt: phải dùng thư mục không dấu hoặc junction (xem android/README.md). Trên máy hiện tại mình build bằng bản sao ở đường dẫn ASCII.

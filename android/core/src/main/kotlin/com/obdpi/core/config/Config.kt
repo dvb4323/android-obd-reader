@@ -12,6 +12,11 @@ import java.io.File
  * Cấu hình YAML -> data class có kiểu. Bản Kotlin của src/obdpi/config.py, đọc ĐÚNG CÙNG các file YAML trong thư mục config của repo.
  *  - Key lạ báo lỗi ngay (bắt lỗi gõ sai tên key thay vì âm thầm bỏ qua).
  *  - Đường dẫn tương đối (dbc, logging.dir, replay.path) tính theo thư mục chứa file config.
+ *
+ * Hai lớp (một app cho nhiều hãng xe):
+ *  - HỒ SƠ ADAPTER config/<x>.yaml: Bluetooth (link), WebSocket, log, interlock/state (an toàn).
+ *  - HỒ SƠ XE vehicles/<id>.yaml (tuỳ chọn): CHỈ `vehicle`, `transport.elm` (trừ link) và `decoder` — ghép đè lên
+ *    hồ sơ adapter. File xe không được chạm interlock/state -> nhập file xe lạ không thể nới lỏng an toàn.
  */
 class ConfigError(message: String) : IllegalArgumentException(message)
 
@@ -43,6 +48,9 @@ data class PollRequestConfig(
     var name: String? = null,
     var header: String? = null,
     var rx: String? = null,
+    // CAN Extended Addressing (BMW F/G): địa chỉ ECU ở byte đầu, ví dụ "18" = hộp số. Cần kèm header + rx:
+    //   { header: "6F1", ext_addr: "18", rx: "618", request: "22XXXX", ... }  — tìm DID bằng màn hình "Dò DID BMW"
+    var extAddr: String? = null,
     var request: String? = null,
     var responsePrefix: String? = null,
     var byte: Int = 0,
@@ -152,6 +160,17 @@ data class LoggingConfig(
     var level: String = "INFO",
 )
 
+/** Mô tả chiếc xe — có trong hồ sơ xe (vehicles/<id>.yaml). Dùng để hiển thị và TỰ NHẬN XE theo VIN. */
+data class VehicleConfig(
+    var name: String = "", // tên hiển thị, ví dụ "BMW (D-CAN, đời ~2008+)"
+    var make: String = "",
+    var model: String = "",
+    var years: List<Int> = emptyList(), // [từ, đến] năm model theo ký tự 10 của VIN; trống = mọi năm
+    var wmi: List<String> = emptyList(), // 3 ký tự đầu VIN (hãng), ví dụ ["WBA", "5UX"]
+    var vinPattern: String? = null, // regex trên VIN, cụ thể hơn wmi (đúng một dòng xe); có thì wmi bị bỏ qua
+    var notes: String = "",
+)
+
 data class AppConfig(
     var transport: TransportConfig = TransportConfig(),
     var decoder: DecoderConfig = DecoderConfig(),
@@ -159,7 +178,9 @@ data class AppConfig(
     var interlock: InterlockConfig = InterlockConfig(),
     var publisher: PublisherConfig = PublisherConfig(),
     var logging: LoggingConfig = LoggingConfig(),
-    var baseDir: String = ".",
+    var vehicle: VehicleConfig = VehicleConfig(),
+    var baseDir: String = ".", // được điền tự động = thư mục chứa file config
+    var vehicleId: String = "", // được điền tự động = tên file hồ sơ xe (không đuôi), "" = không dùng hồ sơ xe
 ) {
     fun resolvePath(p: String?): File? {
         if (p.isNullOrEmpty()) return null
@@ -220,6 +241,13 @@ private class Node(val where: String, val raw: Map<*, *>) {
         if (!has(key)) return default
         val v = get(key) as? List<*> ?: throw ConfigError("$where.$key: cần một list")
         return v.mapIndexed { i, x -> toStr("$where.$key[$i]", x) ?: throw ConfigError("$where.$key[$i]: cần chuỗi") }
+    }
+
+    fun intList(key: String, default: List<Int>): List<Int> {
+        if (!has(key)) return default
+        val v = get(key) ?: return default
+        val list = v as? List<*> ?: throw ConfigError("$where.$key: cần một list")
+        return list.mapIndexed { i, x -> toInt("$where.$key[$i]", x) ?: throw ConfigError("$where.$key[$i]: cần số nguyên") }
     }
 
     fun doubleList(key: String): List<Double>? {
@@ -347,6 +375,7 @@ private fun Node.toPoll() = PollRequestConfig(
     name = strOrNull("name", null),
     header = strOrNull("header", null),
     rx = strOrNull("rx", null),
+    extAddr = strOrNull("ext_addr", null),
     request = strOrNull("request", null),
     responsePrefix = strOrNull("response_prefix", null),
     byte = int("byte", 0),
@@ -414,6 +443,16 @@ private fun Node.toSignalMap(): SignalMapConfig {
     ).also { done() }
 }
 
+private fun Node.toVehicle() = VehicleConfig(
+    name = str("name", ""),
+    make = str("make", ""),
+    model = str("model", ""),
+    years = intList("years", emptyList()),
+    wmi = strList("wmi", emptyList()),
+    vinPattern = strOrNull("vin_pattern", null),
+    notes = str("notes", ""),
+).also { done() }
+
 private fun Node.toApp(): AppConfig {
     val decoder = child("decoder")?.let { n ->
         DecoderConfig(n.strOrNull("dbc", null), n.childMap("signals").mapValues { it.value.toSignalMap() }).also { n.done() }
@@ -460,40 +499,150 @@ private fun Node.toApp(): AppConfig {
         ).also { n.done() }
     } ?: LoggingConfig()
     val transport = child("transport")?.toTransport() ?: TransportConfig()
+    val vehicle = child("vehicle")?.toVehicle() ?: VehicleConfig()
     ignore("base_dir")
-    return AppConfig(transport, decoder, state, interlock, publisher, logging).also { done() }
+    ignore("vehicle_id")
+    return AppConfig(transport, decoder, state, interlock, publisher, logging, vehicle).also { done() }
 }
 
 // --------------------------------------------------------------------------- public API
 
 object ConfigLoader {
-    fun parse(text: String, baseDir: String, name: String = "config"): AppConfig {
+    /** Các mục được phép trong hồ sơ xe (vehicles/<id>.yaml) — giống VEHICLE_SECTIONS của bản Python. */
+    val VEHICLE_SECTIONS = listOf("vehicle", "transport", "decoder")
+
+    private fun parseYaml(text: String, name: String): Map<*, *> {
         val raw: Any? = try {
             // CoreSchema (YAML 1.2 core) gần với PyYAML nhất: true/false, số nguyên/thực, null, ~
             Load(LoadSettings.builder().setLabel(name).setSchema(CoreSchema()).build()).loadFromString(text)
         } catch (e: YamlEngineException) {
             throw ConfigError("$name: YAML sai cú pháp — ${e.message}")
         }
-        val map = when (raw) {
+        return when (raw) {
             null -> emptyMap<String, Any?>()
             is Map<*, *> -> raw
             else -> throw ConfigError("$name: nội dung gốc phải là mapping")
         }
+    }
+
+    private fun build(map: Map<*, *>, baseDir: String, vehicleId: String = ""): AppConfig {
         val cfg = Node("config", map).toApp()
         cfg.baseDir = baseDir
+        cfg.vehicleId = vehicleId
         validate(cfg)
         return cfg
     }
 
-    fun load(file: File): AppConfig {
+    fun parse(text: String, baseDir: String, name: String = "config"): AppConfig = build(parseYaml(text, name), baseDir)
+
+    fun readYaml(file: File, what: String = "config"): Map<*, *> {
         val f = file.absoluteFile
-        if (!f.isFile) throw ConfigError("Không tìm thấy file config: $f")
+        if (!f.isFile) throw ConfigError("Không tìm thấy file $what: $f")
         val text = try {
             f.readText(Charsets.UTF_8)
         } catch (e: Exception) {
             throw ConfigError("${f.name}: không đọc được (${e.message})")
         }
-        return parse(text, f.parentFile?.absolutePath ?: ".", f.name)
+        return parseYaml(text, f.name)
+    }
+
+    /** Đọc hồ sơ xe + kiểm tra phạm vi được phép. `decoder.dbc` tương đối -> tuyệt đối theo thư mục file xe. */
+    fun readVehicleOverlay(file: File): Map<Any?, Any?> {
+        val f = canonical(file)
+        val raw = LinkedHashMap<Any?, Any?>(readYaml(f, "hồ sơ xe"))
+        val extra = raw.keys.map { it.toString() }.filter { it !in VEHICLE_SECTIONS }.sorted()
+        if (extra.isNotEmpty()) {
+            throw ConfigError(
+                "${f.name}: hồ sơ xe chỉ được khai báo $VEHICLE_SECTIONS, không được có $extra " +
+                    "(interlock/state/publisher/logging do hồ sơ adapter quyết định — file xe không thể nới lỏng an toàn)",
+            )
+        }
+        val veh = raw["vehicle"]
+        if (veh !is Map<*, *> || (veh["name"]?.toString() ?: "").isBlank()) {
+            throw ConfigError("${f.name}: hồ sơ xe cần mục vehicle.name (tên hiển thị)")
+        }
+        val t = raw["transport"]
+        if (t != null) {
+            if (t !is Map<*, *> || t.keys.any { it != "elm" }) throw ConfigError("${f.name}: transport trong hồ sơ xe chỉ được có 'elm'")
+            val elm = t["elm"]
+            if (elm != null && (elm !is Map<*, *> || elm.containsKey("link"))) {
+                throw ConfigError("${f.name}: transport.elm.link thuộc về adapter, không khai báo trong hồ sơ xe")
+            }
+        }
+        val dec = raw["decoder"]
+        if (dec is Map<*, *>) {
+            val dbc = dec["dbc"]?.toString()
+            if (!dbc.isNullOrEmpty() && !File(dbc).isAbsolute) {
+                raw["decoder"] = LinkedHashMap<Any?, Any?>(dec).apply { put("dbc", canonical(File(f.parentFile, dbc)).path) }
+            }
+        }
+        return raw
+    }
+
+    /**
+     * Ghép hồ sơ xe lên config gốc: mapping ghép đệ quy, list/giá trị thay thế; `decoder` thay CẢ khối
+     * (mapping tín hiệu phải đi cùng đúng file DBC của nó).
+     */
+    fun mergeVehicle(base: Map<*, *>, overlay: Map<*, *>): Map<*, *> {
+        fun merge(a: Any?, b: Any?, path: List<String>): Any? {
+            if (a is Map<*, *> && b is Map<*, *> && path != listOf("decoder")) {
+                val out = LinkedHashMap<Any?, Any?>(a)
+                for ((k, v) in b) out[k] = if (a.containsKey(k)) merge(a[k], v, path + k.toString()) else v
+                return out
+            }
+            return b
+        }
+        return merge(base, overlay, emptyList()) as Map<*, *>
+    }
+
+    /** Phần `vehicle` của một hồ sơ xe (đã kiểm tra) — để liệt kê / tự nhận xe mà không cần ghép cả config. */
+    fun readVehicle(file: File): VehicleConfig {
+        val raw = readVehicleOverlay(file)
+        val v = Node("vehicle", raw["vehicle"] as Map<*, *>).toVehicle()
+        validateVehicle(v)
+        return v
+    }
+
+    /** Nạp hồ sơ adapter [file], ghép thêm hồ sơ xe [vehicle] (vehicles/<id>.yaml) nếu có. */
+    fun load(file: File, vehicle: File? = null): AppConfig {
+        val f = file.absoluteFile
+        var raw: Map<*, *> = readYaml(f)
+        var vehicleId = ""
+        if (vehicle != null) {
+            val vf = canonical(vehicle)
+            val overlay = readVehicleOverlay(vf)
+            val t = raw["transport"]
+            if (t is Map<*, *> && t["type"] == "simulator") {
+                throw ConfigError("${f.name}: xe giả lập dùng DBC riêng — không ghép được hồ sơ xe ${vf.name}")
+            }
+            raw = mergeVehicle(raw, overlay)
+            vehicleId = vf.nameWithoutExtension
+        }
+        return build(raw, f.parentFile?.absolutePath ?: ".", vehicleId)
+    }
+
+    private fun canonical(f: File): File = try {
+        f.canonicalFile
+    } catch (_: Exception) {
+        f.absoluteFile
+    }
+
+    private val WMI = Regex("^[A-HJ-NPR-Z0-9]{3}$") // ký tự VIN không có I, O, Q
+
+    fun validateVehicle(v: VehicleConfig, where: String = "vehicle") {
+        v.wmi.forEachIndexed { i, w ->
+            if (!WMI.matches(w.uppercase())) throw ConfigError("$where.wmi[$i]: '$w' phải là 3 ký tự VIN (chữ/số, không có I O Q)")
+        }
+        if (v.years.isNotEmpty() && (v.years.size != 2 || v.years[0] < 1980 || v.years[0] > v.years[1] || v.years[1] > 2100)) {
+            throw ConfigError("$where.years: cần [năm_đầu, năm_cuối] trong 1980..2100, nhận ${v.years}")
+        }
+        v.vinPattern?.let {
+            try {
+                Regex(it)
+            } catch (e: java.util.regex.PatternSyntaxException) {
+                throw ConfigError("$where.vin_pattern: regex sai — ${e.description}")
+            }
+        }
     }
 
     private val HEX = Regex("^[0-9A-Fa-f]+$")
@@ -515,6 +664,7 @@ object ConfigLoader {
     }
 
     fun validate(cfg: AppConfig) {
+        validateVehicle(cfg.vehicle)
         val t = cfg.transport
         if (t.type !in setOf("elm", "socketcan", "replay", "simulator")) throw ConfigError("transport.type không hợp lệ: ${t.type}")
         if (t.elm.mode !in setOf("monitor", "poll", "hybrid")) throw ConfigError("transport.elm.mode không hợp lệ: ${t.elm.mode}")
@@ -543,6 +693,15 @@ object ConfigLoader {
             }
             req.header?.let { hexField("$where.header", it, lengths = listOf(3, 6, 8)) }
             req.rx?.let { hexField("$where.rx", it, lengths = listOf(3, 8)) }
+            req.extAddr?.let {
+                hexField("$where.ext_addr", it, lengths = listOf(1, 2))
+                if (req.pid != null || req.header == null || req.rx == null) {
+                    throw ConfigError(
+                        "$where: ext_addr chỉ dùng với 'request' và cần kèm 'header' + 'rx' " +
+                            "(BMW: header 6F1, rx = 6 + địa chỉ ECU, ví dụ ext_addr 18 -> rx 618)",
+                    )
+                }
+            }
             req.responsePrefix?.let { hexField("$where.response_prefix", it, even = true) }
             if (req.every < 1) throw ConfigError("$where: every phải >= 1")
             if (req.length !in 1..8 || req.byte < 0) throw ConfigError("$where: cần byte >= 0 và 1 <= length <= 8")

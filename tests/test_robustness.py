@@ -285,3 +285,95 @@ def test_sim_set_rejects_out_of_range_and_parses_bools_strictly(mock_config_path
 def decoder(mock_config_path):
     cfg = load_config(mock_config_path)
     return CanDecoder(cfg.resolve_path(cfg.decoder.dbc), cfg.decoder.signals)
+
+
+# --------------------------------------------------------------------------- Bluetooth RFCOMM: Vgate chỉ nhận 1 kết nối
+
+
+class _FakeBtSocket:
+    """Socket AF_BLUETOOTH giả: connect() treo tới khi bị đóng (hang=True) hoặc thành công ngay."""
+
+    hang = True
+    made: list[_FakeBtSocket] = []
+    connected_at: list[float] = []
+
+    def __init__(self, *_args):
+        import threading
+
+        self.closed = False
+        self._wake = threading.Event()
+        _FakeBtSocket.made.append(self)
+
+    def settimeout(self, _t):
+        pass
+
+    def connect(self, _addr):
+        if _FakeBtSocket.hang:
+            self._wake.wait(5)
+        if self.closed:
+            raise OSError("socket đã đóng")
+        _FakeBtSocket.connected_at.append(time.monotonic())
+
+    def shutdown(self, _how):
+        self._wake.set()
+
+    def close(self):
+        self.closed = True
+        self._wake.set()
+
+
+@pytest.fixture
+def fake_bt(monkeypatch):
+    import socket
+
+    from obdpi.elm import link as link_mod
+
+    monkeypatch.setattr(socket, "AF_BLUETOOTH", 31, raising=False)
+    monkeypatch.setattr(socket, "BTPROTO_RFCOMM", 3, raising=False)
+    monkeypatch.setattr(socket, "socket", _FakeBtSocket)
+    monkeypatch.setattr(link_mod, "_rfcomm_last_closed", {})
+    _FakeBtSocket.made, _FakeBtSocket.connected_at, _FakeBtSocket.hang = [], [], True
+    return link_mod
+
+
+def test_rfcomm_close_aborts_hanging_connect(fake_bt):
+    """Dừng gateway lúc đang kết nối: close() phải cắt connect() dở và KHÔNG thử kênh tiếp theo (không giữ Vgate)."""
+    import threading
+
+    link = fake_bt.RfcommLink("AA:BB:CC:DD:EE:FF", channel="auto")
+    errors: list[Exception] = []
+    t = threading.Thread(target=lambda: _capture(link.open, errors))
+    t.start()
+    deadline = time.monotonic() + 2
+    while not _FakeBtSocket.made and time.monotonic() < deadline:
+        time.sleep(0.01)
+    started = time.monotonic()
+    link.close()
+    t.join(2)
+    assert not t.is_alive() and time.monotonic() - started < 1.0
+    assert len(errors) == 1 and "đã đóng" in str(errors[0])
+    assert len(_FakeBtSocket.made) == 1 and _FakeBtSocket.made[0].closed  # kênh 2..5 không được thử
+    assert not _FakeBtSocket.connected_at
+
+
+def test_rfcomm_reopen_waits_for_adapter_to_release(fake_bt, monkeypatch):
+    monkeypatch.setattr(fake_bt, "RFCOMM_SETTLE_S", 0.3)
+    _FakeBtSocket.hang = False
+    first = fake_bt.RfcommLink("aa:bb:cc:dd:ee:ff")
+    first.open()
+    first.close()
+    closed_at = time.monotonic()
+    second = fake_bt.RfcommLink("AA:BB:CC:DD:EE:FF")  # cùng adapter, khác chữ hoa/thường
+    second.open()
+    assert _FakeBtSocket.connected_at[-1] - closed_at >= 0.25
+    other = fake_bt.RfcommLink("11:22:33:44:55:66")  # adapter khác: không phải chờ
+    t0 = time.monotonic()
+    other.open()
+    assert time.monotonic() - t0 < 0.2
+
+
+def _capture(fn, errors: list[Exception]) -> None:
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - test ghi lại lỗi của thread
+        errors.append(exc)

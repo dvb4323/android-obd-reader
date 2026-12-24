@@ -1,6 +1,6 @@
 # Cài đặt trên Raspberry Pi 4 chạy Raspberry Pi OS (PHƯƠNG ÁN DỰ PHÒNG)
 
-> **Nền chính của đề tài là Android**: xem [ANDROID_SETUP.md](ANDROID_SETUP.md) (LineageOS 23.2 + app OBD Gateway).
+> **Nền chính của đề tài là Android**: xem [ANDROID_SETUP.md](ANDROID_SETUP.md) (AOSP 16 hoặc LineageOS 23.2 + app OBD Gateway).
 > Chỉ dùng tài liệu này khi Android trên Pi gặp sự cố không khắc phục được (ví dụ Bluetooth SPP), hoặc khi cần SocketCAN (Path C: đấu dây USB-CAN). Bản Python phát cùng hợp đồng v1, nên UI không phải sửa.
 
 ## 1. Hệ điều hành
