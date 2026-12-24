@@ -5,8 +5,18 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
 }
 
+// Xuất bytecode Java 17 nhưng build được bằng JDK 17 hoặc 21 (không dùng jvmToolchain(17): máy không có đúng JDK 17
+// thì Gradle báo "Cannot find a Java installation"). -Xjdk-release chặn gọi API mới hơn Java 17.
 kotlin {
-    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xjdk-release=17")
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 }
 
 // Dữ liệu tra cứu VIN/DTC dùng CHUNG với bản Python (src/obdpi/data) -> một nguồn duy nhất.
