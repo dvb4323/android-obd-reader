@@ -195,6 +195,8 @@ class ElmTransport(Transport):
             elm: Elm327 | None = None
             try:
                 link.open()
+                if self.stopping:  # open() xong đúng lúc dừng -> finally đóng ngay, không giữ adapter
+                    break
                 elm = Elm327(link)
                 info = elm.initialize(self.cfg.protocol, self.cfg.timeout_ms, self.cfg.adaptive_timing)
                 elm.ensure_protocol()

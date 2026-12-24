@@ -47,6 +47,38 @@
    - `NO_BROADCAST` → xe có gateway: Path B (UDS) hoặc Path C (đấu dây sau gateway bằng USB-CAN).
    - `PARTIAL` → thử lại, rồi quyết định.
 
+## 4b. Kết nối trên Android (Pi AOSP hoặc điện thoại): ghép đôi một lần, app tự kết nối
+
+App đi kèm Vgate cần hai bước "kết nối". Thực chất đó là hai việc khác nhau, và OBD Gateway cũng làm giống như vậy:
+
+| Bước | Ở đâu | Làm mấy lần | Ý nghĩa |
+|---|---|---|---|
+| 1. **Ghép đôi** (pair) | Cài đặt → Bluetooth → `Android-Vlink`, PIN `1234` | **Một lần duy nhất**. Android nhớ cả khi khởi động lại | Trao khóa. Chưa có dữ liệu đi qua |
+| 2. **Mở kênh dữ liệu** (RFCOMM/SPP) | Trong app: **Chọn thiết bị** → **Start** | **App tự làm** mỗi lần Start, khi mất kết nối, và khi Pi khởi động (nếu bật tự chạy) | Kênh để gửi lệnh ELM327 |
+
+Không cần bấm "Kết nối" ở Cài đặt Bluetooth. Vgate chỉ có SPP, nên Android không có cấu hình nào để kết nối ở đó. Danh sách Chọn thiết bị chỉ hiện thiết bị **đã ghép đôi**.
+
+**Vgate chỉ nhận một kết nối dữ liệu tại một thời điểm.** Trong lúc OBD Gateway đang giữ kết nối thì:
+- màn hình Dò DID không kết nối được (app sẽ hỏi có dừng gateway không);
+- app OBD khác, điện thoại hay laptop cũng không kết nối được.
+
+Ngược lại cũng vậy: tắt hoặc ngắt các app và thiết bị khác trước khi Start gateway.
+
+Gateway được thiết kế để kết nối lại nhiều lần mà không cần thao tác. Từ 0.4.0, khi dừng hoặc khởi động lại gateway trong lúc đang kết nối dở:
+- socket dở dang bị cắt ngay (trước đây nó có thể kết nối xong sau đó và giữ Vgate);
+- lần mở lại chờ đủ 1 s cho Vgate nhả kết nối cũ;
+- màn hình Dò DID tự trả Bluetooth khi gateway Start.
+
+**Kết nối được một lần rồi không vào được nữa**: xem log bằng `adb logcat -s obdpi`.
+
+| Log | Nguyên nhân, cách xử lý |
+|---|---|
+| `RFCOMM SPP ... lỗi: read failed, socket might closed or timeout` rồi `đã kết nối (SPP insecure / kênh 1)` | Bình thường: cách đầu bị từ chối, cách sau được |
+| `Không kết nối được Vgate ... (SPP, SPP insecure, kênh 1)` lặp lại | Vgate đang bị thiết bị hoặc app khác giữ, hoặc adapter kẹt phiên cũ. **Rút Vgate ra khoảng 10 s rồi cắm lại.** Nếu vẫn lỗi, tắt rồi bật Bluetooth trên Pi |
+| `Transport elm không dừng trong 5.0s` | Bản trước 0.4.0: kết nối dở chưa bị cắt khi dừng. Cài bản mới |
+| `Chưa cấp quyền Bluetooth` / `MAC ... không hợp lệ` | Bấm "Cấp quyền", hoặc "Chọn thiết bị" lại |
+| Kết nối được nhưng `NO DATA` / `UNABLE TO CONNECT` | Bluetooth đã thông, nhưng xe chưa bật khóa điện (ON) hoặc protocol sai. Không phải lỗi Bluetooth |
+
 ## 5. Khi nào mới cần adapter khác?
 
 | Triệu chứng sau khi probe hoặc chạy thử | Giải pháp |

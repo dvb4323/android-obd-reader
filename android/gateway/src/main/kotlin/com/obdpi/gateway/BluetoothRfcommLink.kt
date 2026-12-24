@@ -29,6 +29,9 @@ import java.util.concurrent.TimeUnit
  *  - thử lần lượt: SPP UUID (secure) -> SPP insecure -> kênh RFCOMM cố định (reflection); nhiều clone chỉ nhận 1 kiểu;
  *  - kết nối thất bại thì NÉM LỖI (bản gốc đánh dấu "đã kết nối" dù fail);
  *  - InputStream của BluetoothSocket không có timeout -> đọc ở thread riêng, [read] chờ trên hàng đợi có timeout.
+ *  - Vgate chỉ nhận MỘT kết nối RFCOMM. [close] cắt cả socket đang connect() dở: nếu không, socket đó có thể kết
+ *    nối xong SAU khi gateway đã dừng và giữ Vgate, làm lần Start / khởi động lại sau không kết nối được nữa.
+ *  - Mở lại ngay sau khi vừa đóng thì adapter có thể chưa kịp nhả kết nối cũ -> chờ đủ [SETTLE_MS] cho cùng MAC.
  */
 @SuppressLint("MissingPermission") // quyền BLUETOOTH_CONNECT được kiểm tra trong open()
 class BluetoothRfcommLink(
@@ -41,6 +44,12 @@ class BluetoothRfcommLink(
 
     @Volatile
     private var socket: BluetoothSocket? = null
+
+    @Volatile
+    private var connecting: BluetoothSocket? = null // socket đang connect() dở (close() phải cắt được)
+
+    @Volatile
+    private var closed = false // đã close(): open() dừng, không thử cách kết nối tiếp theo
     private var output: OutputStream? = null
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val eof = ByteArray(1) // đánh dấu "mất kết nối" (so sánh theo tham chiếu)
@@ -75,6 +84,7 @@ class BluetoothRfcommLink(
             adapter.cancelDiscovery() // đang quét thiết bị thì RFCOMM connect rất chậm / lỗi
         } catch (_: SecurityException) {
         }
+        waitSettle(addr)
 
         val channels = if (channel.equals("auto", true)) listOf(1, 2, 3) else listOfNotNull(channel.toIntOrNull())
         val attempts = buildList<Pair<String, () -> BluetoothSocket>> {
@@ -88,14 +98,18 @@ class BluetoothRfcommLink(
         }
         var last: Throwable? = null
         for ((name, make) in attempts) {
+            if (closed) throw LinkException(CLOSED_MSG)
             val s = try {
                 make()
             } catch (e: Throwable) {
                 last = e
                 continue
             }
+            connecting = s
             try {
+                if (closed) throw IOException(CLOSED_MSG) // close() chen vào giữa make() và connecting = s
                 connectWithTimeout(s)
+                if (closed) throw IOException(CLOSED_MSG) // kết nối xong đúng lúc bị đóng -> không giữ lại
                 socket = s
                 output = s.outputStream
                 startReader(s.inputStream)
@@ -103,17 +117,39 @@ class BluetoothRfcommLink(
                 return
             } catch (e: IOException) {
                 last = e
-                Log.d(TAG, "RFCOMM $name tới $addr lỗi: ${e.message}")
                 try {
                     s.close()
                 } catch (_: IOException) {
                 }
+                if (closed) throw LinkException(CLOSED_MSG, e)
+                Log.i(TAG, "RFCOMM $name tới $addr lỗi: ${e.message} -> thử cách tiếp theo")
+            } finally {
+                connecting = null
             }
         }
         throw LinkException(
             "Không kết nối được Vgate $addr (${attempts.joinToString { it.first }}): ${last?.message}. " +
                 "Vgate đã cắm vào xe, bật khoá điện, đã ghép đôi (PIN 1234), không app nào khác đang chiếm?",
         )
+    }
+
+    /** Vừa đóng kết nối tới [addr] (lần chạy trước / gateway vừa khởi động lại) -> chờ adapter nhả hẳn rồi mới mở. */
+    private fun waitSettle(addr: String) {
+        val last = lastClosedNs[addr] ?: return
+        var waitMs = SETTLE_MS - (System.nanoTime() - last) / 1_000_000
+        if (waitMs <= 0) return
+        Log.i(TAG, "Vừa đóng kết nối tới $addr -> chờ ${waitMs} ms cho Vgate nhả kết nối cũ")
+        try {
+            while (waitMs > 0 && !closed) {
+                val step = minOf(waitMs, 100L)
+                Thread.sleep(step)
+                waitMs -= step
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw LinkException("bluetooth: bị ngắt khi chờ Vgate", e)
+        }
+        if (closed) throw LinkException(CLOSED_MSG)
     }
 
     /** connect() của BluetoothSocket không có timeout -> đóng socket từ thread khác khi quá hạn. */
@@ -189,11 +225,17 @@ class BluetoothRfcommLink(
         }
     }
 
+    /** An toàn khi gọi từ thread khác (Transport.stop): cắt cả kết nối đang thành lập. */
     override fun close() {
-        try {
-            socket?.close()
-        } catch (_: IOException) {
+        closed = true
+        val open = listOfNotNull(connecting, socket)
+        for (s in open) {
+            try {
+                s.close()
+            } catch (_: IOException) {
+            }
         }
+        if (open.isNotEmpty()) lastClosedNs[mac.trim().uppercase()] = System.nanoTime()
         socket = null
         output = null
     }
@@ -202,7 +244,14 @@ class BluetoothRfcommLink(
 
     companion object {
         private const val TAG = "bluetooth"
+        private const val CLOSED_MSG = "bluetooth: đã đóng (gateway dừng / khởi động lại) trong lúc kết nối"
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
+        /** Thời gian tối thiểu giữa lần đóng và lần mở lại tới cùng một adapter. */
+        const val SETTLE_MS = 1000L
+
+        /** MAC -> lúc đóng kết nối gần nhất (System.nanoTime), dùng chung cho mọi link (gateway, màn hình dò DID). */
+        private val lastClosedNs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     }
 }
 

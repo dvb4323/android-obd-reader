@@ -87,6 +87,7 @@ class GatewayService : Service() {
 
     private fun startGateway(profile: String, replay: String?, vehicle: String) {
         stopGateway()
+        UdsScanHolder.releaseLink() // Vgate chỉ nhận 1 kết nối: màn hình dò DID (nếu còn giữ) phải nhả trước
         lastProfile = profile
         lastReplay = replay
         lastVehicle = vehicle

@@ -32,6 +32,7 @@ import com.obdpi.core.uds.UdsSession
 import com.obdpi.core.vehicle.Vehicles
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -280,8 +281,8 @@ object UdsScanHolder {
         private set
     @Volatile var selectedEcus: List<Int>? = null
 
-    private var link: BluetoothRfcommLink? = null
-    private var elm: Elm327? = null
+    @Volatile private var link: BluetoothRfcommLink? = null // gán TRƯỚC open() để releaseLink cắt được lúc đang kết nối
+    @Volatile private var elm: Elm327? = null
     private var scanner: UdsScanner? = null
     private lateinit var appContext: Context
 
@@ -334,6 +335,7 @@ object UdsScanHolder {
         val s = ensureSession()
         progress = Progress("kết nối", 0, 1, "Bluetooth $mac…")
         val l = BluetoothRfcommLink(appContext, mac)
+        link = l
         l.open()
         val e = Elm327(l)
         try {
@@ -350,6 +352,22 @@ object UdsScanHolder {
         )
         message = "Đã kết nối: ${s.adapter["elm"] ?: "?"} · protocol ${e.protocolNum ?: "?"}"
         Log.i(TAG, message)
+    }
+
+    /**
+     * Gateway sắp kết nối Vgate, mà Vgate chỉ nhận MỘT kết nối: dừng việc dò đang chạy và trả Bluetooth.
+     * Trường hợp hay gặp: dò DID xong bấm Home (không thoát màn hình) rồi Start gateway. Gọi từ thread gateway-control.
+     */
+    fun releaseLink(timeoutS: Long = 5) {
+        if (link == null && elm == null && !busy) return
+        Log.i(TAG, "Gateway sắp chạy -> dừng dò DID và trả kết nối Bluetooth cho gateway")
+        stop.set(true)
+        link?.close() // cắt cả lúc đang kết nối dở hoặc đang chờ ELM trả lời
+        try {
+            worker.submit { disconnect() }.get(timeoutS, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            Log.w(TAG, "Màn hình dò DID chưa trả Bluetooth sau ${timeoutS}s: ${e.message}")
+        }
     }
 
     fun disconnect() {

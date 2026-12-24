@@ -41,8 +41,17 @@ class ByteLink(ABC):
     def describe(self) -> str: ...
 
 
+RFCOMM_SETTLE_S = 1.0  # thời gian tối thiểu giữa lần đóng và lần mở lại tới cùng một adapter
+_rfcomm_last_closed: dict[str, float] = {}  # MAC -> time.monotonic() lúc đóng gần nhất
+
+
 class RfcommLink(ByteLink):
-    """Bluetooth Classic SPP qua socket AF_BLUETOOTH (Linux/BlueZ)."""
+    """Bluetooth Classic SPP qua socket AF_BLUETOOTH (Linux/BlueZ).
+
+    Vgate chỉ nhận MỘT kết nối RFCOMM. close() (gọi từ thread khác khi dừng) cắt cả socket đang connect() dở; nếu
+    không, socket đó có thể kết nối xong sau khi đã dừng và giữ Vgate. Mở lại ngay sau khi đóng thì chờ đủ
+    RFCOMM_SETTLE_S cho adapter nhả kết nối cũ. Giống BluetoothRfcommLink.kt (Android).
+    """
 
     def __init__(self, mac: str, channel: int | str = 1, connect_timeout_s: float = 10.0):
         if not mac:
@@ -51,17 +60,40 @@ class RfcommLink(ByteLink):
         self.channel = channel
         self.connect_timeout_s = connect_timeout_s
         self._sock: socket.socket | None = None
+        self._connecting: socket.socket | None = None  # socket đang connect() dở (close() phải cắt được)
+        self._closed = False  # đã close(): open() dừng, không thử kênh tiếp theo
+
+    _CLOSED_MSG = "rfcomm: đã đóng (gateway dừng / khởi động lại) trong lúc kết nối"
+
+    def _wait_settle(self) -> None:
+        last = _rfcomm_last_closed.get(self.mac.upper())
+        if last is None:
+            return
+        wait = RFCOMM_SETTLE_S - (time.monotonic() - last)
+        if wait > 0:
+            log.info("Vừa đóng kết nối tới %s -> chờ %.0f ms cho adapter nhả kết nối cũ", self.mac, wait * 1000)
+            sleep_interruptible(wait, lambda: self._closed)
+        if self._closed:
+            raise LinkError(self._CLOSED_MSG)
 
     def open(self) -> None:
         if not hasattr(socket, "AF_BLUETOOTH"):
             raise LinkError("Python trên máy này không hỗ trợ AF_BLUETOOTH; dùng link.type=serial (COM port)")
         channels = list(range(1, 6)) if str(self.channel).lower() == "auto" else [int(self.channel)]
+        self._wait_settle()
         last: Exception | None = None
         for ch in channels:
+            if self._closed:
+                raise LinkError(self._CLOSED_MSG)
             sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)  # type: ignore[attr-defined]
             sock.settimeout(self.connect_timeout_s)
+            self._connecting = sock
             try:
+                if self._closed:  # close() chen vào giữa lúc tạo socket và gán _connecting
+                    raise OSError(self._CLOSED_MSG)
                 sock.connect((self.mac, ch))
+                if self._closed:  # kết nối xong đúng lúc bị đóng -> không giữ lại
+                    raise OSError(self._CLOSED_MSG)
                 self._sock = sock
                 self.channel = ch
                 log.info("RFCOMM đã kết nối %s kênh %d", self.mac, ch)
@@ -69,14 +101,29 @@ class RfcommLink(ByteLink):
             except OSError as exc:
                 last = exc
                 sock.close()
+                if self._closed:
+                    raise LinkError(self._CLOSED_MSG) from exc
+                log.info("RFCOMM %s kênh %d lỗi: %s -> thử kênh tiếp theo", self.mac, ch, exc)
+            finally:
+                self._connecting = None
         raise LinkError(f"Không kết nối được RFCOMM {self.mac} (kênh {channels}): {last}")
 
     def close(self) -> None:
-        if self._sock is not None:
+        """An toàn khi gọi từ thread khác (transport dừng): cắt cả kết nối đang thành lập."""
+        self._closed = True
+        open_socks = [x for x in (self._connecting, self._sock) if x is not None]
+        for sock in open_socks:
             try:
-                self._sock.close()
-            finally:
-                self._sock = None
+                sock.shutdown(socket.SHUT_RDWR)  # đánh thức connect()/recv() đang chờ ở thread khác
+            except OSError:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if open_socks:
+            _rfcomm_last_closed[self.mac.upper()] = time.monotonic()
+        self._sock = None
 
     def write(self, data: bytes) -> None:
         if self._sock is None:
