@@ -4,8 +4,34 @@ import com.obdpi.client.ConnectionState
 import com.obdpi.client.Hello
 import com.obdpi.client.VehicleSnapshot
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+
+/** The contract's link types and their names on screen. Attempts are saved with the code, so never rename one. */
+internal val sourceNames = mapOf(
+    "simulator" to R.string.source_sim,
+    "replay" to R.string.source_replay,
+    "elm" to R.string.source_elm,
+    "socketcan" to R.string.source_can,
+)
+
+/** Vehicle profiles whose brake switch was checked against the pedal on the car itself, see docs/VEHICLES.md. */
+private val brakeConfirmed = setOf("toyota_vios_obd")
+
+/**
+ * Whether [exercise] may use readings from [source]. Says nothing about safety: the gateway's interlock decides
+ * that, for every source alike.
+ */
+internal fun acceptsSource(exercise: Exercise, source: Int, hello: Hello?): Boolean = when (source) {
+    R.string.source_sim -> true
+    R.string.source_elm -> exercise != Exercise.ACCEL_HOLD && hello?.vehicleProfile in brakeConfirmed
+    else -> false
+}
+
+private val Hello.vehicleProfile: String?
+    get() = (((raw["vehicle"] as? JsonObject)?.get("profile") as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
 
 internal data class ChooserStatus(
     val source: Int = R.string.source_wait,
@@ -20,13 +46,7 @@ internal fun chooserStatus(connection: ConnectionState, hello: Hello?, sample: V
         return ChooserStatus(R.string.source_incompatible, signals = Exercise.entries.associateWith { R.string.signal_unavailable })
     }
     if (sample == null) return ChooserStatus(R.string.source_stale)
-    val source = when (sample.link.type) {
-        "simulator" -> R.string.source_sim
-        "replay" -> R.string.source_replay
-        "elm" -> R.string.source_elm
-        "socketcan" -> R.string.source_can
-        else -> return ChooserStatus(R.string.source_unknown)
-    }
+    val source = sourceNames[sample.link.type] ?: return ChooserStatus(R.string.source_unknown)
     if (!sample.link.isUp) return ChooserStatus(source, linkDown = true)
 
     val advertised = hello?.takeIf { it.raw["signals"] is JsonArray }?.signals

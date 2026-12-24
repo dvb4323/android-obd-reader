@@ -8,7 +8,7 @@ class ProgressTest {
     private fun attempt(
         exercise: Exercise, score: PracticeScore?, outcome: PracticeOutcome = PracticeOutcome.PASSED,
         rule: Int = ruleVersion(exercise),
-    ) = AttemptSummary("id", exercise, outcome, 0L, PracticeResult.SOURCE, null, score, rule)
+    ) = AttemptSummary("id", exercise, outcome, 0L, "simulator", null, score, rule)
 
     private fun accel(inBandMs: Long, scoredMs: Long = 10_000L) = AccelScore(500L, scoredMs, inBandMs, 20.0, 1.0, 0)
 
@@ -28,6 +28,14 @@ class ProgressTest {
         assertEquals(listOf(1, 2, 3, 4), progress.points.map { it.number })
         assertEquals(listOf(false, false, false, true), progress.points.map { it.passed })
         assertEquals(80.0, progress.goal!!, 0.0)
+    }
+
+    @Test fun carAndSimulatorSessionsAreNotCompared() {
+        val exercise = Exercise.BRAKE_HOLD
+        val simulated = List(3) { attempt(exercise, BrakeHoldScore(it)) }
+        val onCar = List(2) { attempt(exercise, BrakeHoldScore(0)).copy(source = "elm") }
+        assertEquals(2, sessions(exercise, onCar + simulated).size)
+        assertEquals(3, sessions(exercise, simulated + onCar).size)
     }
 
     @Test fun oneMeasuredSessionIsNotProgress() {

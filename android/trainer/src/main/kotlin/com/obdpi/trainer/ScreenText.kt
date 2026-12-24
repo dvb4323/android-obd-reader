@@ -140,13 +140,7 @@ internal fun Context.sessionText(exercise: Exercise, session: ProgressPoint): St
 }
 
 internal fun Context.dateAndSource(attempt: AttemptSummary): String {
-    val source = when (attempt.source) {
-        PracticeResult.SOURCE -> R.string.source_sim
-        "replay" -> R.string.source_replay
-        "elm" -> R.string.source_elm
-        "socketcan" -> R.string.source_can
-        else -> R.string.source_unknown
-    }
+    val source = sourceNames[attempt.source] ?: R.string.source_unknown
     val time = SimpleDateFormat(getString(R.string.date_time), locale)
     return getString(R.string.history_date_source, time.format(Date(attempt.endedAtMs)), getString(source))
 }

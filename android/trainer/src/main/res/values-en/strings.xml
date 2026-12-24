@@ -84,7 +84,7 @@
     <string name="prep_connect_gateway">Open the OBD Gateway app to connect to the car.</string>
     <string name="prep_reconnecting">Lost connection to OBD Gateway.</string>
     <string name="prep_link_down">Lost connection to the car.</string>
-    <string name="prep_profile_unconfirmed">Practice currently works in simulation only.</string>
+    <string name="prep_profile_unconfirmed">This exercise has not been checked on the connected car. Use simulation instead.</string>
     <string name="prep_interlock_blocked">It isn\'t safe to practice yet.</string>
     <string name="prep_settling">One moment…</string>
     <string name="prep_brake_wait">Waiting for brake data from the car.</string>

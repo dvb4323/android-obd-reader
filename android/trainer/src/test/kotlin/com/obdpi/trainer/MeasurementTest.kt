@@ -8,7 +8,7 @@ class MeasurementTest {
     private fun attempt(
         exercise: Exercise, outcome: PracticeOutcome, measuredMs: Long? = null, score: PracticeScore? = null,
         rule: Int = ruleVersion(exercise),
-    ) = AttemptSummary("id", exercise, outcome, 0L, PracticeResult.SOURCE, measuredMs, score, rule)
+    ) = AttemptSummary("id", exercise, outcome, 0L, "simulator", measuredMs, score, rule)
 
     @Test fun roundingNeverMakesAFailedHoldLookLikeAPass() {
         assertEquals(2990L, shownMs(Exercise.BRAKE_HOLD, 2996L))

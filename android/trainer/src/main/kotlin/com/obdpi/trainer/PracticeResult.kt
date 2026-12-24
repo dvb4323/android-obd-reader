@@ -13,6 +13,8 @@ internal data class PracticeResult(
     val pauseCount: Int,
     val startedAtMs: Long,
     val endedAtMs: Long,
+    /** The contract's link type, or [UNKNOWN_SOURCE] when no data ever arrived. */
+    val source: String,
     val score: PracticeScore? = null,
     /** Null for the guest. */
     val learnerId: String? = null,
@@ -27,12 +29,13 @@ internal data class PracticeResult(
         putInt("pauseCount", pauseCount)
         putLong("startedAtMs", startedAtMs)
         putLong("endedAtMs", endedAtMs)
+        putString("source", source)
         putString("score", score?.encode())
         putString("learnerId", learnerId)
     }
 
     companion object {
-        const val SOURCE = "simulator"
+        const val UNKNOWN_SOURCE = "unknown"
 
         fun fromBundle(bundle: Bundle): PracticeResult? {
             val id = bundle.getString("attemptId") ?: return null
@@ -43,6 +46,7 @@ internal data class PracticeResult(
                 bundle.getLong("measuredMs").takeIf { bundle.containsKey("measuredMs") },
                 bundle.getLong("activeMs"), bundle.getInt("pauseCount"),
                 bundle.getLong("startedAtMs"), bundle.getLong("endedAtMs"),
+                bundle.getString("source") ?: UNKNOWN_SOURCE,
                 decodeScore(exercise, bundle.getString("score")), bundle.getString("learnerId"),
             )
         }

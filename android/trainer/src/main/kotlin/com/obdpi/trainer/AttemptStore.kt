@@ -136,7 +136,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
             put("pause_count", result.pauseCount)
             put("started_at_ms", result.startedAtMs)
             put("ended_at_ms", result.endedAtMs)
-            put("source", PracticeResult.SOURCE)
+            put("source", result.source)
             put("rule_version", ruleVersion(result.exercise))
             put("score_json", result.score?.encode())
             put("learner_id", result.learnerId)

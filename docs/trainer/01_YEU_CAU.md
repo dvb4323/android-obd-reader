@@ -29,4 +29,4 @@ Học viên chọn bài, thực hiện theo hiệu lệnh, xem nguyên nhân và
 | NFR01 | Thời gian và tính lặp lại | Đo bằng đồng hồ đơn điệu. Cùng chuỗi mẫu và mốc hiệu lệnh cho cùng kết quả kể cả khi giao diện vẽ lại |
 | NFR02 | Khả năng chạy và đo trên Pi | Cài hai APK lên image mục tiêu, ghi nhận khởi động, kết nối lại, nhịp trạng thái và độ trễ bàn đạp → màn hình theo kế hoạch thử hệ thống |
 
-Các thời gian và mức ga trong FR03–FR05 là tiêu chí chấp nhận cho chế độ mô phỏng. Bộ tham số xe thật phụ thuộc kết quả khảo sát. Cấu hình hiện tại chưa ánh xạ phanh chân, cần số và phanh tay. [Hồ sơ xe thực](../../config/vgate_icar_pro_2s.yaml) · [Yêu cầu cấp hệ thống](../REQUIREMENTS_ANALYSIS.md)
+Các thời gian và mức ga trong FR03–FR05 là tiêu chí chấp nhận cho chế độ mô phỏng. Bộ tham số xe thật phụ thuộc kết quả khảo sát. Hai bài phanh nhận dữ liệu thật từ hồ sơ `toyota_vios_obd` với cùng ngưỡng. Xe này chưa cho biết số N và phanh tay nên khóa an toàn của gateway vẫn chặn mọi bài trên xe thật. [Hồ sơ xe thực](../../config/vgate_icar_pro_2s.yaml) · [Yêu cầu cấp hệ thống](../REQUIREMENTS_ANALYSIS.md)

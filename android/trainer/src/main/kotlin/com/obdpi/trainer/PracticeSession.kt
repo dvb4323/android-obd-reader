@@ -23,6 +23,8 @@ internal class PracticeSession(
     initialActiveMs: Long = 0,
     initialPauseCount: Int = 0,
     initialScore: PracticeScore? = null,
+    /** The contract's link type the attempt began with, null until there is one. An attempt never mixes sources. */
+    var source: String? = null,
 ) {
     var phase = PracticePhase.CONNECTING
         private set

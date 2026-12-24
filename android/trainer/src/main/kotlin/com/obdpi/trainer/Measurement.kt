@@ -28,12 +28,16 @@ internal fun accelAdvice(score: AccelScore): Int = when {
 
 /**
  * The attempts that ran to an outcome under the current rules. Ended and interrupted ones say nothing about skill,
- * and older rules measured something else.
+ * and older rules measured something else. A car and the simulator differ in pedal and delay, so only attempts from
+ * the latest one's source count. [attempts] come newest first.
  */
-internal fun comparableAttempts(exercise: Exercise, attempts: List<AttemptSummary>) = attempts.filter {
-    it.exercise == exercise && it.ruleVersion == ruleVersion(exercise) && it.outcome in setOf(
-        PracticeOutcome.PASSED, PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS,
-    )
+internal fun comparableAttempts(exercise: Exercise, attempts: List<AttemptSummary>): List<AttemptSummary> {
+    val finished = attempts.filter {
+        it.exercise == exercise && it.ruleVersion == ruleVersion(exercise) && it.outcome in setOf(
+            PracticeOutcome.PASSED, PracticeOutcome.TIMED_OUT, PracticeOutcome.HIGH_RPM, PracticeOutcome.FALSE_STARTS,
+        )
+    }
+    return finished.filter { it.source == finished.first().source }
 }
 
 /**

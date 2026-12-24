@@ -73,6 +73,7 @@ class PracticeActivity : TrainerActivity() {
             initialActiveMs = savedInstanceState?.getLong(ACTIVE_TIME) ?: 0L,
             initialPauseCount = savedInstanceState?.getInt(PAUSE_COUNT) ?: 0,
             initialScore = decodeScore(exercise, savedInstanceState?.getString(SCORE)),
+            source = savedInstanceState?.getString(SOURCE),
         )
         if (retained == null && savedInstanceState != null) {
             val savedOutcome = PracticeOutcome.entries.find { it.name == savedInstanceState.getString(OUTCOME) }
@@ -163,6 +164,7 @@ class PracticeActivity : TrainerActivity() {
             outState.putLong(ACTIVE_TIME, session.activeDurationMs(SystemClock.elapsedRealtime()))
             outState.putInt(PAUSE_COUNT, session.pauseCount)
             outState.putString(SCORE, session.score?.encode())
+            outState.putString(SOURCE, session.source)
         }
     }
 
@@ -189,7 +191,8 @@ class PracticeActivity : TrainerActivity() {
         val status = readiness(gateway, sample)
         val blocker = status.blocker
         val needsInitialPosition = blocker == R.string.prep_release_brake || blocker == R.string.prep_release_accel
-        val sourceChanged = status.source in otherSources
+        if (session.source == null) session.source = sourceNames.entries.find { it.value == status.source }?.key
+        val sourceChanged = isOtherSource(status)
         when {
             sourceChanged -> session.finish(PracticeOutcome.INTERRUPTED, reason = R.string.result_source_changed, now = now)
             session.phase == PracticePhase.CONNECTING -> {
@@ -215,7 +218,7 @@ class PracticeActivity : TrainerActivity() {
                 if (sample != null && canMeasure(blocker)) {
                     if (packet != null && !session.hasProcessed(packet)) {
                         val packetStatus = readiness(gateway, packet)
-                        if (packetStatus.source in otherSources) {
+                        if (isOtherSource(packetStatus)) {
                             session.finish(
                                 PracticeOutcome.INTERRUPTED, reason = R.string.result_source_changed,
                                 now = packet.receivedAtMs,
@@ -250,6 +253,9 @@ class PracticeActivity : TrainerActivity() {
         render(now, sample, status, showCue)
         if (showCue && !cuePending) confirmCueAfterDraw()
     }
+
+    private fun isOtherSource(status: PreparationStatus) =
+        status.source in sourceNames.values && status.source != sourceNames[session.source]
 
     private fun canMeasure(blocker: Int?) =
         blocker == null || blocker == R.string.prep_release_brake ||
@@ -436,6 +442,7 @@ class PracticeActivity : TrainerActivity() {
             session.attemptId, session.exercise, outcome, reason,
             session.measuredMs.takeIf { it > 0 }, session.activeDurationMs(SystemClock.elapsedRealtime()),
             session.pauseCount, session.startedAtMs, System.currentTimeMillis(),
+            session.source ?: PracticeResult.UNKNOWN_SOURCE,
             session.score, intent.getStringExtra(PreparationActivity.EXTRA_LEARNER),
         )
         startActivity(Intent(this, ResultActivity::class.java).putExtra(ResultActivity.EXTRA_RESULT, result.toBundle()))
@@ -451,10 +458,10 @@ class PracticeActivity : TrainerActivity() {
         private const val ACTIVE_TIME = "practiceActiveTime"
         private const val PAUSE_COUNT = "practicePauseCount"
         private const val SCORE = "practiceScore"
+        private const val SOURCE = "practiceSource"
         private const val DONE_MS = 900L
         /** The attempt is about to run out, which matters more than the story on the road. */
         private const val HURRY_MS = 5_000L
-        private val otherSources = setOf(R.string.source_replay, R.string.source_elm, R.string.source_can)
         private val recoveryPauseReasons = setOf(R.string.practice_background, R.string.practice_sample_gap)
     }
 }

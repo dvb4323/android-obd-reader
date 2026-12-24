@@ -169,8 +169,8 @@ class PreparationActivity : TrainerActivity() {
         cue.setTextColor(getColor(if (blocker == null) R.color.accent else if (warmUp) R.color.ink else R.color.warm))
         detail.text = when {
             warmUp -> {
-                // The goal's limits belong to the simulator. Short screens have room for one line only.
-                val goal = if (status.source == R.string.source_sim) getString(exercise.simulatorGoal) else null
+                // Short screens have room for one line only.
+                val goal = if (status.accepted) getString(exercise.goal) else null
                 val hint = if (goal == null || resources.getBoolean(R.bool.prep_shows_hint)) getString(R.string.prep_warm_up) else null
                 listOfNotNull(goal, hint).joinToString("\n")
             }

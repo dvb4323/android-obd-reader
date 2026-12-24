@@ -2,7 +2,7 @@ package com.obdpi.trainer
 
 internal enum class Exercise(
     val title: Int, val summary: Int, val instructions: Int, val symbol: Int,
-    val requiredSignals: List<String>, val simulatorGoal: Int,
+    val requiredSignals: List<String>, val goal: Int,
 ) {
     BRAKE_HOLD(R.string.brake_hold, R.string.brake_hold_summary, R.string.brake_hold_help,
         R.drawable.ic_hold, listOf("brake_on"), R.string.prep_goal_brake_hold),

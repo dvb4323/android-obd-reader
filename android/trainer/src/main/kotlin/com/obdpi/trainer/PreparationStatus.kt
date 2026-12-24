@@ -7,6 +7,8 @@ import com.obdpi.client.VehicleSnapshot
 internal data class PreparationStatus(
     val source: Int,
     val linkDown: Boolean = false,
+    /** The exercise may use this source, so its goal applies. */
+    val accepted: Boolean = false,
     /** Pedal readings, null while there are none to trust. */
     val brake: Boolean? = null,
     val accel: Double? = null,
@@ -34,6 +36,7 @@ internal fun preparationStatus(
         return PreparationStatus(source, linkDown = true, blocker = R.string.prep_link_down)
     }
 
+    val accepted = acceptsSource(exercise, source, hello)
     val signal = gateway.signals[exercise] ?: R.string.signal_wait
     val accelerator = exercise == Exercise.ACCEL_HOLD
     val accel = sample.accelPct?.takeIf { sample.isValid("accel_pct") && it in 0.0..100.0 }
@@ -46,7 +49,7 @@ internal fun preparationStatus(
             if (accelerator) R.string.prep_accel_wait else R.string.prep_brake_wait
         } else signal
         !accelerator && brake == true -> R.string.prep_release_brake
-        source != R.string.source_sim -> R.string.prep_profile_unconfirmed
+        !accepted -> R.string.prep_profile_unconfirmed
         accelerator -> when {
             accel == null -> R.string.prep_accel_wait
             rpm == null -> R.string.prep_accel_wait
@@ -59,6 +62,7 @@ internal fun preparationStatus(
 
     return PreparationStatus(
         source = source,
+        accepted = accepted,
         brake = brake,
         accel = accel,
         blocker = blocker,

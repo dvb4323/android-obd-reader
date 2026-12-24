@@ -12,7 +12,7 @@ internal fun preparationChecks(
     status: PreparationStatus,
     sample: VehicleSnapshot?,
 ): List<PreparationCheck> {
-    val live = sample?.takeIf { !status.linkDown && status.source in liveSources }
+    val live = sample?.takeIf { !status.linkDown && status.source in sourceNames.values }
     val reasons = live?.interlock?.reasons?.map { it.substringBefore(':') }?.toSet().orEmpty()
     fun condition(notMet: String, unknown: String) = when {
         live == null || "link_down" in reasons || unknown in reasons -> CheckState.UNKNOWN
@@ -44,7 +44,3 @@ internal fun preparationChecks(
         })
     }
 }
-
-private val liveSources = setOf(
-    R.string.source_sim, R.string.source_replay, R.string.source_elm, R.string.source_can,
-)
