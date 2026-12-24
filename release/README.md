@@ -10,7 +10,7 @@ App UI (`:trainer`) kết nối tới địa chỉ mặc định đó (`VehicleC
 Thông số APK:
 - Bản debug tự ký, cần Android 8.0+ (minSdk 26).
 - Package `com.obdpi.gateway`, versionCode 4.
-- SHA-256 `3329c61f0e605329c6309e7c840955db59dcf3e70ad704e9b1c0fadd25eb4e58`.
+- SHA-256 `97035c5172ac4c8515086cacea617e831968dba0279d61c30e6a3cb41461d910`.
 
 ## 1. Cài đặt
 
