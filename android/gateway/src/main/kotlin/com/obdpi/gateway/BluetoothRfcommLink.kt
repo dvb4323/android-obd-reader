@@ -155,7 +155,7 @@ class BluetoothRfcommLink(
     /** connect() của BluetoothSocket không có timeout -> đóng socket từ thread khác khi quá hạn. */
     private fun connectWithTimeout(s: BluetoothSocket) {
         val done = java.util.concurrent.CountDownLatch(1)
-        val watchdog = Thread({
+        Thread({
             if (!done.await((connectTimeoutS * 1000).toLong(), TimeUnit.MILLISECONDS)) {
                 try {
                     s.close()
@@ -169,8 +169,9 @@ class BluetoothRfcommLink(
         try {
             s.connect()
         } finally {
+            // countDown() là đủ để watchdog thoát. KHÔNG interrupt(): ngắt trúng lúc đang await() -> InterruptedException
+            // không ai bắt -> chết cả app ngay sau khi kết nối thành công (gặp trên Vgate thật, 24-12-2026).
             done.countDown()
-            watchdog.interrupt()
         }
     }
 

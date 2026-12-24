@@ -22,7 +22,7 @@
 
 | Mã | Yêu cầu | Cách kiểm chứng | Trạng thái |
 |---|---|---|---|
-| N1 | **Chỉ đọc**, không bao giờ ghi lên bus xe | Whitelist service đọc ở cả 2 bản; test `queryRefusesWriteServices` (Kotlin) và `test_query_refuses_write_services` (Python) | ✅ |
+| N1 | **Chỉ đọc**, không bao giờ ghi lên bus xe | Whitelist service đọc ở cả 2 bản; test `queryRefusesWriteServices` (Kotlin) và `test_query_refuses_write_services` (Python). Service 21 chỉ mở đúng 2 request đọc tới module phanh `7B0` (`211F`, `2106`): `service21OnlyExactBrakeModuleReads`, `test_service_21_only_exact_brake_module_reads` | ✅ |
 | N2 | Fail-safe: thiếu dữ liệu thì dừng thử thách | `valid` + interlock; test của cả hai bản | ✅ |
 | N3 | State 30 Hz ổn định, khoảng trống tối đa < 100 ms | `soak` qua `adb forward` | ✅ Android 16 (máy ảo): **29,85 Hz** trong 90 s, 0 seq bị nhảy (khoảng trống tối đa 141 ms, 1 lần > 100 ms, có thể do adb forward); ⏳ Pi4, 60 phút |
 | N4 | Pipeline đủ năng lực cho bus 500k | Python `bench` trên laptop: ~100 000 frame/s. Android: `fps` trong `get_status` | ⏳ đo trên Pi4 |

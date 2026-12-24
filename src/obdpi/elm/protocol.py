@@ -40,6 +40,9 @@ log = logging.getLogger(__name__)
 
 HEX_RE = re.compile(r"^[0-9A-F]+$")
 READ_ONLY_SERVICES = frozenset({0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x22})
+# Service 0x21 (đọc theo Local ID, Toyota đời cũ) vẫn bị CHẶN, trừ đúng các cặp (header, request) đã thấy xe thật trả lời
+# bình thường. Thêm cặp mới = quyết định an toàn: phải có bằng chứng từ xe thật, không mở cả service.
+READ_ONLY_EXACT = frozenset({("7B0", "211F"), ("7B0", "2106")})
 ERROR_MARKERS = (
     "NO DATA",
     "UNABLE TO CONNECT",
@@ -123,6 +126,14 @@ class LineReader:
 
 def _norm(line: str) -> str:
     return line.replace(" ", "").upper()
+
+
+def is_read_only(request: str, header: str | None = None, ext_addr: int | None = None) -> bool:
+    """Request có được phép gửi không: service đọc, hoặc đúng một cặp trong READ_ONLY_EXACT (địa chỉ thường)."""
+    req = _norm(request)
+    if int(req[:2], 16) in READ_ONLY_SERVICES:
+        return True
+    return ext_addr is None and ((header or "").upper(), req) in READ_ONLY_EXACT
 
 
 def split_header_data(line: str, id_len: int | None = None) -> tuple[int, bytes, bool] | None:
@@ -262,7 +273,9 @@ class Elm327:
         self.info: dict[str, str] = {}
         self.st_supported = False
         self.st_monitor_ok: bool | None = None  # None = chưa thử; False = STFAP/STMA không chạy -> dùng filter ELM
-        self.protocol_num: str | None = None
+        self.protocol_num: str | None = None  # None = chưa biết (khoá điện chưa bật, ELM chưa dò được)
+        self.ecu_ok: bool | None = None  # lần ensure_protocol gần nhất có ECU trả lời không (None = chưa thử)
+        self._out_of_step = False  # vừa hết giờ chờ: câu trả lời cũ có thể còn tới -> phải đồng bộ lại trước lệnh sau
         self.monitoring = False
         self.monitor_cmd = "ATMA"
         self._header: str | None = None
@@ -299,15 +312,36 @@ class Elm327:
         while True:
             remaining = end - time.monotonic()
             if remaining <= 0:
+                self._out_of_step = True
                 raise ElmTimeout(f"Không nhận được prompt '>' sau {timeout:.1f}s (đã nhận: {lines})")
             new, prompt = self.reader.feed(self.link.read(min(remaining, 0.05)))
             lines.extend(new)
             if prompt:
                 return lines
 
+    def _resync(self) -> None:
+        """Sau khi hết giờ chờ: bỏ câu trả lời tới muộn, để lệnh sau không nhận nhầm nó (lệch 1 lệnh mãi mãi).
+
+        Gửi dấu cách: ELM đang bận (SEARCHING...) thì dừng và về prompt, đang rảnh thì bỏ qua dấu cách.
+        Không gửi CR vì CR trống = lặp lại lệnh trước. Adapter im hẳn -> ElmTimeout (transport sẽ kết nối lại).
+        """
+        if not self._out_of_step:
+            return
+        self.reader.clear()
+        self.link.write(b" ")
+        try:
+            self.read_until_prompt(1.0)
+        except ElmTimeout:  # prompt bị rơi mất trên Bluetooth mà ELM đang rảnh -> hỏi 1 lệnh vô hại
+            self.send_raw("ATI")
+            self.read_until_prompt(1.0)
+            time.sleep(0.2)
+        self.drain(0.1)
+        self._out_of_step = False
+
     def command(self, cmd: str, timeout: float = 2.0) -> list[str]:
         if self.monitoring:
             raise ElmError("Đang ở chế độ monitor — gọi stop_monitor() trước")
+        self._resync()
         self.send_raw(cmd)
         lines = self.read_until_prompt(timeout)
         echo = _norm(cmd)
@@ -335,6 +369,7 @@ class Elm327:
             reset = self.command("ATZ", timeout=5.0)
         except ElmTimeout:
             self.drain(1.0)
+            self._out_of_step = False  # ATZ khởi động lại adapter, không cần đồng bộ
             reset = self.command("ATZ", timeout=5.0)
         time.sleep(0.2)
         self.drain()
@@ -367,18 +402,26 @@ class Elm327:
         return self.info
 
     def ensure_protocol(self, timeout: float = 10.0) -> str | None:
-        """Gửi 0100 để ELM dò/khóa protocol, rồi đọc ATDPN (ví dụ 'A6' = auto, CAN 11-bit 500k)."""
+        """Gửi 0100 để ELM dò/khóa protocol, rồi đọc ATDPN (ví dụ 'A6' = auto, CAN 11-bit 500k).
+
+        `ecu_ok` cho biết ECU có trả lời không. Khoá điện chưa bật thì gọi lại sau: protocol "0" = CHƯA BIẾT.
+        """
+        level = logging.DEBUG if self.ecu_ok is False else logging.WARNING  # gọi lại nhiều lần khi chờ khoá điện
         try:
             self.query("0100", timeout=timeout)
+            self.ecu_ok = True
+        except (NegativeResponse, IncompleteResponse):
+            self.ecu_ok = True
         except ElmError as exc:
-            log.warning("0100 thất bại khi dò protocol: %s", exc)
+            self.ecu_ok = False
+            log.log(level, "0100 thất bại khi dò protocol: %s", exc)
         try:
             lines = self.at("DPN")
             num = _norm(lines[-1]) if lines else ""
             # "A6" = tự dò, đang dùng protocol 6. Protocol A (J1939) báo "A" hoặc "AA" -> chỉ bỏ tiền tố "A" khi dài 2.
             if len(num) == 2 and num[0] == "A":
                 num = num[1:]
-            self.protocol_num = num or None
+            self.protocol_num = num if len(num) == 1 and num in "123456789ABC" else None
             self.info["protocol"] = " ".join(self.at("DP"))
             self.info["protocol_num"] = self.protocol_num or ""
         except ElmUnsupported:
@@ -478,7 +521,7 @@ class Elm327:
         if not req or len(req) % 2 or not HEX_RE.fullmatch(req):
             raise ValueError(f"Request không hợp lệ: {request!r}")
         service = int(req[:2], 16)
-        if service not in READ_ONLY_SERVICES:
+        if not is_read_only(req, header, ext_addr):
             raise PermissionError(f"Từ chối service 0x{service:02X}: obdpi chỉ cho phép đọc (read-only)")
         self.set_caf(True)
         self.set_header(header)
@@ -603,6 +646,7 @@ class Elm327:
 
     def start_monitor(self, ids: list[int] | None = None, use_st: str = "auto") -> None:
         """Bắt đầu nghe bus. ids=None -> không lọc (bắt mọi frame, dễ BUFFER FULL trên bus 500k)."""
+        self._resync()
         self.set_extended_address(None)  # CEA còn bật thì ELM chỉ cho qua frame có byte đầu = F1
         self.set_caf(False)
         self._clear_filters()

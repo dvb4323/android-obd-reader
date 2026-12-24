@@ -24,6 +24,27 @@ Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tư
 - `docs/VGATE_ICAR_PRO_2S.md` §4b: ghép đôi một lần, app tự kết nối; bảng xử lý sự cố theo log.
 - Kiểm chứng: 2 test Python với socket Bluetooth giả (`connect()` treo bị `close()` cắt dưới 1 s và không thử kênh 2..5; mở lại chờ adapter nhả). **Chưa thử với Vgate thật trên Pi.**
 
+### Toyota Vios thật (24-12-2026, điện thoại Android + Vgate)
+- **Sửa app Android bị dừng đột ngột ngay sau khi Bluetooth kết nối xong**: `BluetoothRfcommLink.connectWithTimeout` ngắt (interrupt) thread canh giờ, gây `InterruptedException` không ai bắt. Giờ chỉ báo bằng `countDown()`.
+- Xe này có gateway chặn CAN ở cổng OBD -> thêm hồ sơ `vehicles/toyota_vios_obd.yaml` (chỉ hỏi).
+- **Phanh và góc vô-lăng** đọc từ module phanh. Service `21` chỉ mở đúng 2 request (`READ_ONLY_EXACT`: `7B0` + `211F`, `2106`) ở cả 2 bản; mọi request `21` khác vẫn bị chặn, có test.
+- Đã thử trên xe lúc đỗ: rpm, tốc độ, bàn đạp ga, "đang vào số", phanh, vô-lăng. **Chưa thử**: khoá điện bật muộn trên xe thật, lúc xe chạy, trên Pi.
+- **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Khóa an toàn giữ nguyên, nên trên xe thật vẫn chưa bắt đầu được bài nào (thiếu số N, phanh tay). Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
+
+### Khoá điện bật muộn, mất VIN, CSV tín hiệu (cả 2 bản)
+- **Khoá điện bật SAU khi gateway chạy** (trường hợp thường gặp khi Pi tự chạy lúc có điện):
+  - Trước đây protocol và VIN chỉ đọc một lần lúc kết nối. ECU chưa trả lời thì VIN trống mãi, hybrid kẹt ở `poll` (0 frame CAN), và các PID có thể bị "tạm bỏ qua 30 s".
+  - Giờ transport hỏi thử ECU đều đặn trên **cùng** kết nối Bluetooth. ECU trả lời thì đọc lại protocol + VIN, gửi `vehicle_info` mới (Android tự chọn hồ sơ xe theo VIN như bình thường) và chọn lại mode. `ATDPN` = `0` hoặc rác được hiểu là "chưa biết protocol", không phải "không phải CAN".
+  - Cả ECU im lặng (tắt máy, đang đề) không còn bị tính là lỗi của từng PID.
+  - Mode `monitor` chỉ ngắt ngắn để đọc VIN khi bus đã có frame, thưa dần tới 60 s nếu ECU không trả lời.
+- **Câu trả lời tới muộn**: sau khi một lệnh hết giờ chờ, driver đồng bộ lại với adapter trước khi gửi lệnh sau. Trước đây các câu trả lời có thể lệch 1 lệnh cho tới khi kết nối lại.
+- **Mất VIN**: ở bản Kotlin, xe từ chối đọc mã lỗi (`7F 03 xx`) làm mất luôn VIN vừa đọc. Giờ đọc riêng. Cả 2 bản: đọc mã lỗi hết giờ chờ không còn làm ngắt kết nối.
+- **CSV tín hiệu** (`*_signals.csv`):
+  - Thêm cột cho tín hiệu bổ sung (`throttle_pct`, `coolant_c`, `battery_v`, `rpm_can`... theo hồ sơ đang chạy).
+  - Cột cuối `stale`: tên các tín hiệu trong dòng đang mang giá trị cũ. **Phải bỏ các ô này khi phân tích.**
+  - Ghi ra file mỗi ~1 s (trước đây chỉ khi đóng file). `ts` luôn là số thập phân thường, 3 chữ số lẻ.
+- **Kiểm chứng**: ELM giả lập có độ trễ và khoá điện (`tests/latency_elm.py`, `LatencyElm.kt`). Python có 13 test mới (tổng 147), Kotlin có 11 test mới (tổng 90). **Chưa thử với Vgate và xe thật**: cách adapter thật phản ứng khi bị ngắt lúc đang SEARCHING là giả định theo tài liệu ELM327.
+
 ### Nhiều hãng xe: hồ sơ xe (`vehicles/<id>.yaml`, xem `docs/VEHICLES.md`)
 - Cấu hình tách hai lớp:
   - **Hồ sơ adapter** (`config/`): Bluetooth, WebSocket, log, interlock.

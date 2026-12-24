@@ -13,6 +13,9 @@ Sửa các lỗi của bản Android:
   * DTC chỉ đọc 1 lần khi kết nối (Android gọi Mode 03 hai lần mỗi vòng 100ms);
   * chỉ 1 kết nối tới adapter (Android tạo 3 instance ObdJavaApiDataSource);
   * PID lỗi liên tục -> tạm bỏ qua 30s thay vì làm chậm cả vòng.
+
+Khoá điện bật SAU khi gateway chạy: lúc kết nối ECU chưa trả lời nên chưa biết protocol và VIN. Transport hỏi lại đều đặn
+(`_probe_ecu`) trên cùng kết nối Bluetooth; ECU trả lời thì đọc lại protocol + VIN rồi mới chốt mode (`_on_ecu_answer`).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from ..config import ConfigError, ElmConfig, LinkConfig, PollRequestConfig
 from ..elm.link import ByteLink, LinkError, make_link, sleep_interruptible
 from ..elm.protocol import (
     READ_ONLY_SERVICES,
+    is_read_only,
     Elm327,
     ElmError,
     ElmNoData,
@@ -69,7 +73,7 @@ class PollRequest:
                 raw = bytes.fromhex(self.request)
             except ValueError:
                 raise ConfigError(f"request không phải hex: {cfg.request}") from None
-            if not raw or raw[0] not in READ_ONLY_SERVICES:
+            if not raw or not is_read_only(self.request, cfg.header, self.ext_addr):
                 raise ConfigError(f"request {self.request}: chỉ cho phép service đọc {sorted(READ_ONLY_SERVICES)}")
             self.signal = cfg.signal or cfg.name or self.request
             default_prefix = bytes([raw[0] + 0x40]) + raw[1:]
@@ -154,6 +158,10 @@ class ElmTransport(Transport):
         self._last_restart_warn = -1e9
         self._id_len: int | None = None
         self._last_round_m: float | None = None
+        self._ecu_seen = False  # ECU đã trả lời trong lần kết nối này chưa (đã đọc protocol + VIN)
+        self._probe_i = 0
+        self._probe_wait = 1.0
+        self._non_can_logged: str | None = None
         self.round_s: float | None = None  # EMA thời gian 1 chu kỳ poll (hybrid: gồm cả cửa sổ monitor)
         self.stats = {
             "connects": 0,
@@ -175,6 +183,10 @@ class ElmTransport(Transport):
         elif cfg.mode == "hybrid" and not self.monitor_ids and not cfg.monitor_all:
             log.info("hybrid: chưa có CAN ID để lọc -> chỉ poll PID (tránh nghe cả bus mỗi chu kỳ gây BUFFER FULL). "
                      "Sau Phase 2, khai báo decoder.signals để bật monitor.")
+
+    @property
+    def signal_names(self) -> list[str]:
+        return [r.signal for r in self._all_requests]
 
     def _interrupt(self) -> None:
         link = self._link
@@ -200,6 +212,9 @@ class ElmTransport(Transport):
                 elm = Elm327(link)
                 info = elm.initialize(self.cfg.protocol, self.cfg.timeout_ms, self.cfg.adaptive_timing)
                 elm.ensure_protocol()
+                self._ecu_seen = bool(elm.ecu_ok)
+                self._probe_wait = 1.0
+                self._non_can_logged = None
                 self._id_len = elm.id_len
                 self._last_round_m = None
                 self.stats["adapter"] = dict(info)
@@ -230,7 +245,7 @@ class ElmTransport(Transport):
         info = VehicleInfo(adapter=dict(elm.info), protocol=elm.info.get("protocol"))
         for req in self._all_requests:  # mỗi lần kết nối lại đánh giá từ đầu (có thể đã đổi xe / lần trước đọc lỗi)
             req.unsupported = False
-        if not self.cfg.read_vehicle_info:
+        if not self.cfg.read_vehicle_info or not self._ecu_seen:
             return info
         try:
             supported = elm.read_supported_pids()
@@ -242,33 +257,86 @@ class ElmTransport(Transport):
                     log.warning("Xe không hỗ trợ PID %02X (%s) -> bỏ qua", req.pid, req.signal)
             info.vin = elm.read_vin()
             info.vin_decoded = decode_vin(info.vin) if info.vin else None
-            info.dtcs = [self._dtc_db.describe(c).to_dict() for c in elm.read_dtcs()]
-        except ElmTimeout:
-            raise
         except ElmError as exc:
             log.info("Đọc thông tin xe không đầy đủ: %s", exc)
+        try:  # riêng biệt: xe từ chối Mode 03 thì vẫn giữ VIN (VIN dùng để chọn hồ sơ xe)
+            info.dtcs = [self._dtc_db.describe(c).to_dict() for c in elm.read_dtcs()]
+        except ElmError as exc:
+            log.info("Không đọc được mã lỗi (DTC): %s", exc)
         return info
 
+    # ------------------------------------------------------------------ chờ ECU (khoá điện chưa bật)
+
+    def _on_ecu_answer(self, elm: Elm327, sink: Sink) -> None:
+        """ECU vừa trả lời lần đầu (hoặc trả lời lại sau khi mất): đọc lại những gì lúc kết nối chưa đọc được."""
+        self._ecu_seen = True
+        self._probe_wait = 1.0
+        self._id_len = elm.id_len
+        self._last_round_m = None
+        self.stats["adapter"] = dict(elm.info)
+        for req in self._all_requests:
+            req.failures, req.disabled_until = 0, 0.0
+        log.info("ECU đã trả lời (protocol %s) -> đọc lại thông tin xe", elm.protocol_num or "?")
+        sink(self._vehicle_info(elm))
+        sink(LinkStatus(LinkState.UP, f"ECU đã trả lời {elm.info.get('protocol', '')}".strip()))
+
+    def _probe_ecu(self, elm: Elm327, sink: Sink) -> bool:
+        """Hỏi thử ECU 1 lần. Có trả lời -> đọc lại protocol + thông tin xe và trả về True."""
+        elm.ensure_protocol()
+        self._id_len = elm.id_len
+        ok = bool(elm.ecu_ok)
+        if not ok and elm.protocol_num and self.requests and not self.stopping:
+            # Có ECU không trả lời 0100 nhưng trả lời request khác -> thử lần lượt từng request.
+            req = self.requests[self._probe_i % len(self.requests)]
+            self._probe_i += 1
+            try:
+                for u in req.execute(elm, self.cfg.fast_response):
+                    sink(u)
+                ok = True
+            except NegativeResponse:
+                ok = True
+            except (ElmError, ValueError):
+                pass
+        if ok:
+            self._on_ecu_answer(elm, sink)
+        return ok
+
     def _loop(self, elm: Elm327, sink: Sink) -> None:
-        mode = self.cfg.mode
-        if mode in ("monitor", "hybrid") and not elm.is_can:
-            log.error("Protocol %s không phải CAN -> không thể monitor, chuyển sang poll", elm.protocol_num)
-            mode = "poll"
-            self.requests = self._all_requests
-        elif mode == "hybrid" and not self.monitor_ids and not self.cfg.monitor_all:
-            mode = "poll"
-        self.stats["active_mode"] = mode
-        if mode == "monitor":
-            self._monitor(elm, sink, window_s=None)
-        elif mode == "poll":
-            while not self.stopping:
-                self._poll_round(elm, sink)
-        else:
-            window = self.cfg.hybrid_monitor_ms / 1000.0
-            while not self.stopping:
+        window = self.cfg.hybrid_monitor_ms / 1000.0
+        while not self.stopping:
+            mode = self._pick_mode(elm)  # tính lại mỗi vòng: protocol có thể chỉ biết được sau khi bật khoá điện
+            can_monitor = self._ecu_seen or elm.protocol_num is not None
+            if mode == "monitor" and can_monitor:
+                self._monitor(elm, sink, window_s=None)  # chỉ thoát khi dừng, hoặc tới lúc hỏi thử ECU
+                if self.stopping:
+                    return
+                self._handle_lines(elm.enter_query_mode(), sink)
+                if not self._probe_ecu(elm, sink):
+                    self._probe_wait = min(self._probe_wait * 2, 60.0)
+                continue
+            if mode == "hybrid" and can_monitor:
                 self._monitor(elm, sink, window_s=window)
                 self._handle_lines(elm.enter_query_mode(), sink)
+            if self.stopping:
+                return
+            if self._ecu_seen:
                 self._poll_round(elm, sink)
+            elif not self._probe_ecu(elm, sink):
+                sink(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (chưa bật khoá điện?)"))
+                sleep_interruptible(0.5, lambda: self.stopping)
+
+    def _pick_mode(self, elm: Elm327) -> str:
+        mode = self.cfg.mode
+        if mode in ("monitor", "hybrid") and not elm.is_can:
+            if self._ecu_seen and self._non_can_logged != elm.protocol_num:
+                self._non_can_logged = elm.protocol_num
+                log.error("Protocol %s không phải CAN -> không thể monitor, chuyển sang poll", elm.protocol_num)
+            mode = "poll"
+        elif mode == "hybrid" and not self.monitor_ids and not self.cfg.monitor_all:
+            mode = "poll"
+        self.requests = [] if mode == "monitor" else self._all_requests
+        self.stats["active_mode"] = mode
+        return mode
 
     # ------------------------------------------------------------------ monitor
 
@@ -279,12 +347,16 @@ class ElmTransport(Transport):
         last_frame = time.monotonic()
         no_data = False
         restarts: list[float] = []
+        # Mode monitor mà chưa đọc được VIN: bus có frame (khoá điện vừa bật) thì ngắt ngắn để hỏi ECU, thưa dần nếu im.
+        want_probe = window_s is None and not self._ecu_seen and self.cfg.read_vehicle_info
+        first_frame: float | None = None
         while not self.stopping:
             now_m = time.monotonic()
             lines, prompt = elm.read_monitor(0.05)
             got = self._handle_lines(lines, sink)
             if got:
                 last_frame = time.monotonic()
+                first_frame = first_frame or last_frame
                 if no_data:
                     no_data = False
                     sink(LinkStatus(LinkState.UP, "bus hoạt động trở lại"))
@@ -305,6 +377,8 @@ class ElmTransport(Transport):
                     sleep_interruptible(0.2, lambda: self.stopping)
                     elm.drain(0.05)
                 elm.restart_monitor()
+            if want_probe and first_frame is not None and time.monotonic() - first_frame >= self._probe_wait:
+                break
             if window_s is not None and time.monotonic() - start >= window_s:
                 break
         self._handle_lines(elm.stop_monitor(), sink)  # frame nhận trước prompt cũng là dữ liệu thật
@@ -348,6 +422,8 @@ class ElmTransport(Transport):
         self._round += 1
         self._track_round_time()
         any_ok = False
+        alive = False  # ECU có phản hồi gì đó trong vòng này (kể cả từ chối)
+        failed: list[tuple[PollRequest, Exception]] = []
         attempted = 0
         for req in self.requests:
             if self.stopping:
@@ -363,18 +439,30 @@ class ElmTransport(Transport):
                     for u in updates:
                         u.max_age = hint
             except (ElmNoData, NegativeResponse, ElmUnsupported, ValueError) as exc:
-                req.failures += 1
                 self.stats["poll_fail"] += 1
+                failed.append((req, exc))
+                alive = alive or not isinstance(exc, ElmNoData)
+                continue
+            except ElmTimeout as exc:
+                # ECU tắt và ELM dò lại protocol lâu hơn thời gian chờ -> hỏi thử lại từ đầu, chưa cần ngắt Bluetooth.
+                # Adapter chết thật thì lệnh kế tiếp báo lỗi và _run kết nối lại.
+                self.stats["poll_fail"] += 1
+                self._ecu_seen = False
+                log.warning("%s hết giờ chờ (%s) -> hỏi lại ECU", req.label, exc)
+                sink(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (xe tắt máy?)"))
+                return
+            req.failures = 0
+            any_ok = alive = True
+            self.stats["poll_ok"] += 1
+            for u in updates:
+                sink(u)
+        if alive:  # cả ECU im lặng (tắt máy, đang đề) KHÔNG phải lỗi của từng PID -> đừng bỏ qua PID nào
+            for req, exc in failed:
+                req.failures += 1
                 if req.failures >= 5:
                     req.disabled_until = time.monotonic() + 30
                     req.failures = 0
                     log.warning("%s lỗi liên tục (%s) -> tạm bỏ qua 30s", req.label, exc)
-                continue
-            req.failures = 0
-            any_ok = True
-            self.stats["poll_ok"] += 1
-            for u in updates:
-                sink(u)
         if attempted and not any_ok:
             sink(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (xe tắt máy?)"))
             sleep_interruptible(0.5, lambda: self.stopping)

@@ -1,5 +1,6 @@
 package com.obdpi.core
 
+import com.obdpi.core.config.ConfigError
 import com.obdpi.core.config.ElmConfig
 import com.obdpi.core.config.LinkConfig
 import com.obdpi.core.config.PollRequestConfig
@@ -10,6 +11,7 @@ import com.obdpi.core.elm.LineReader
 import com.obdpi.core.elm.LinkFactory
 import com.obdpi.core.elm.NegativeResponse
 import com.obdpi.core.transport.ElmTransport
+import com.obdpi.core.transport.PollRequest
 import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -149,6 +151,31 @@ class ElmTest {
             assertFailsWith<ForbiddenService> { elm.query(req) }
         }
         assertFalse("04" in fake.sent)
+    }
+
+    /** Chỉ 2 request tới 7B0 được phép; mọi request 0x21 khác bị chặn TRƯỚC khi gửi bất cứ gì tới xe. */
+    @Test
+    fun service21OnlyExactBrakeModuleReads() {
+        val replies = mapOf("211F" to "7B805611FC02000", "2106" to "7B8056106808834")
+        val fake = FakeElm(responses = replies.mapValues { listOf(it.value) })
+        fake.open()
+        val elm = Elm327(fake)
+        elm.initialize()
+        elm.ensureProtocol()
+        val before = fake.sent.toList()
+        val blocked = listOf(
+            "211F" to null, "211F" to "7DF", "211F" to "7E0", "211F" to "780", "2106" to "7A0", "2101" to "7B0",
+            "211E" to "7B0", "215A" to "7B0", "2105" to "7B0", "211F00" to "7B0", "21" to "7B0", "2E1F" to "7B0", "301F" to "7B0",
+        )
+        for ((req, header) in blocked) {
+            assertFailsWith<ForbiddenService>("$req $header") { elm.query(req, header = header) }
+            assertFailsWith<ConfigError>("$req $header") { PollRequest(PollRequestConfig(request = req, header = header, name = "x")) }
+        }
+        assertFailsWith<ForbiddenService> { elm.query("211F", header = "7B0", extAddr = 0x40) }
+        assertEquals(before, fake.sent.toList())
+        for ((req, line) in replies) {
+            assertContentEquals(parseHex(line.substring(5)), elm.query(req, header = "7B0")[0x7B8])
+        }
     }
 
     @Test

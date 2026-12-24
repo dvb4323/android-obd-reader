@@ -56,7 +56,7 @@ class PollRequest(val cfg: PollRequestConfig) {
             pid = null
             request = (cfg.request ?: "").replace(" ", "").uppercase()
             val raw = parseHex(request) ?: throw ConfigError("request không phải hex: ${cfg.request}")
-            if (raw.isEmpty() || (raw[0].toInt() and 0xFF) !in ElmProtocol.READ_ONLY_SERVICES) {
+            if (raw.isEmpty() || !ElmProtocol.isReadOnly(request, cfg.header, extAddr)) {
                 throw ConfigError("request $request: chỉ cho phép service đọc ${ElmProtocol.READ_ONLY_SERVICES.sorted()}")
             }
             signal = cfg.signal ?: cfg.name ?: request
@@ -124,6 +124,9 @@ class PollRequest(val cfg: PollRequestConfig) {
  *  poll    : chỉ poll PID/UDS (Path B — xe có gateway). `fast_response` -> mỗi PID ~20-50 ms.
  *  hybrid  : xen kẽ monitor (hybrid_monitor_ms) và 1 vòng poll. Chưa có ID nào để lọc thì tự chạy như poll
  *            (nghe cả bus mỗi chu kỳ gây BUFFER FULL).
+ *
+ * Khoá điện bật SAU khi gateway chạy: lúc kết nối ECU chưa trả lời nên chưa biết protocol và VIN. Transport hỏi lại đều
+ * đặn ([probeEcu]) trên cùng kết nối Bluetooth; ECU trả lời thì đọc lại protocol + VIN rồi mới chốt mode ([onEcuAnswer]).
  */
 class ElmTransport(
     val cfg: ElmConfig,
@@ -144,6 +147,12 @@ class ElmTransport(
     private var lastRestartWarn = -1e9
     private var idLen: Int? = null
     private var lastRoundM: Double? = null
+    private var ecuSeen = false // ECU đã trả lời trong lần kết nối này chưa (đã đọc protocol + VIN)
+    private var probeI = 0
+    private var probeWait = 1.0
+    private var nonCanLogged: String? = null
+
+    override val signalNames: List<String> get() = allRequests.map { it.signal }
 
     /** EMA thời gian 1 chu kỳ poll (hybrid: gồm cả cửa sổ monitor). */
     var roundS: Double? = null
@@ -198,6 +207,9 @@ class ElmTransport(
                 elm = e
                 val info = e.initialize(cfg.protocol, cfg.timeoutMs, cfg.adaptiveTiming)
                 e.ensureProtocol()
+                ecuSeen = e.ecuOk == true
+                probeWait = 1.0
+                nonCanLogged = null
                 idLen = e.idLen
                 lastRoundM = null
                 stat("adapter", LinkedHashMap(info))
@@ -229,7 +241,7 @@ class ElmTransport(
     private fun vehicleInfo(elm: Elm327): VehicleInfo {
         for (req in allRequests) req.unsupported = false // mỗi lần kết nối lại đánh giá từ đầu
         var info = VehicleInfo(adapter = LinkedHashMap(elm.info), protocol = elm.info["protocol"])
-        if (!cfg.readVehicleInfo) return info
+        if (!cfg.readVehicleInfo || !ecuSeen) return info
         try {
             val supported = elm.readSupportedPids()
             info = info.copy(supportedPids = supported.sorted().map { "%02X".format(it) })
@@ -242,41 +254,100 @@ class ElmTransport(
                 }
             }
             val vin = elm.readVin()
-            info = info.copy(
-                vin = vin,
-                vinDecoded = vin?.let { Vin.decode(it) },
-                dtcs = elm.readDtcs().map { dtcDb.describe(it).toMap() },
-            )
-        } catch (e: ElmTimeout) {
-            throw e
+            info = info.copy(vin = vin, vinDecoded = vin?.let { Vin.decode(it) })
         } catch (e: ElmException) {
             Log.i(TAG, "Đọc thông tin xe không đầy đủ: ${e.message}")
+        }
+        try { // riêng biệt: xe từ chối Mode 03 thì vẫn giữ VIN (VIN dùng để chọn hồ sơ xe)
+            info = info.copy(dtcs = elm.readDtcs().map { dtcDb.describe(it).toMap() })
+        } catch (e: ElmException) {
+            Log.i(TAG, "Không đọc được mã lỗi (DTC): ${e.message}")
         }
         return info
     }
 
+    // ------------------------------------------------------------------ chờ ECU (khoá điện chưa bật)
+
+    /** ECU vừa trả lời lần đầu (hoặc trả lời lại sau khi mất): đọc lại những gì lúc kết nối chưa đọc được. */
+    private fun onEcuAnswer(elm: Elm327, sink: Sink) {
+        ecuSeen = true
+        probeWait = 1.0
+        idLen = elm.idLen
+        lastRoundM = null
+        stat("adapter", LinkedHashMap(elm.info))
+        for (req in allRequests) {
+            req.failures = 0
+            req.disabledUntil = 0.0
+        }
+        Log.i(TAG, "ECU đã trả lời (protocol ${elm.protocolNum ?: "?"}) -> đọc lại thông tin xe")
+        sink.accept(vehicleInfo(elm))
+        sink.accept(LinkStatus(LinkState.UP, "ECU đã trả lời ${elm.info["protocol"] ?: ""}".trim()))
+    }
+
+    /** Hỏi thử ECU 1 lần. Có trả lời -> đọc lại protocol + thông tin xe và trả về true. */
+    private fun probeEcu(elm: Elm327, sink: Sink): Boolean {
+        elm.ensureProtocol()
+        idLen = elm.idLen
+        var ok = elm.ecuOk == true
+        if (!ok && elm.protocolNum != null && requests.isNotEmpty() && !stopping) {
+            // Có ECU không trả lời 0100 nhưng trả lời request khác -> thử lần lượt từng request.
+            val req = requests[probeI % requests.size]
+            probeI = (probeI + 1) % requests.size
+            ok = try {
+                req.execute(elm, cfg.fastResponse).forEach { sink.accept(it) }
+                true
+            } catch (_: NegativeResponse) {
+                true
+            } catch (_: ElmException) {
+                false
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+        }
+        if (ok) onEcuAnswer(elm, sink)
+        return ok
+    }
+
     private fun loop(elm: Elm327, sink: Sink) {
+        val window = cfg.hybridMonitorMs / 1000.0
+        while (!stopping) {
+            val mode = pickMode(elm) // tính lại mỗi vòng: protocol có thể chỉ biết được sau khi bật khoá điện
+            val canMonitor = ecuSeen || elm.protocolNum != null
+            if (mode == "monitor" && canMonitor) {
+                monitor(elm, sink, windowS = null) // chỉ thoát khi dừng, hoặc tới lúc hỏi thử ECU
+                if (stopping) return
+                handleLines(elm.enterQueryMode(), sink)
+                if (!probeEcu(elm, sink)) probeWait = minOf(probeWait * 2, 60.0)
+                continue
+            }
+            if (mode == "hybrid" && canMonitor) {
+                monitor(elm, sink, windowS = window)
+                handleLines(elm.enterQueryMode(), sink)
+            }
+            if (stopping) return
+            if (ecuSeen) {
+                pollRound(elm, sink)
+            } else if (!probeEcu(elm, sink)) {
+                sink.accept(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (chưa bật khoá điện?)"))
+                waitStop(0.5)
+            }
+        }
+    }
+
+    private fun pickMode(elm: Elm327): String {
         var mode = cfg.mode
         if ((mode == "monitor" || mode == "hybrid") && !elm.isCan) {
-            Log.e(TAG, "Protocol ${elm.protocolNum} không phải CAN -> không thể monitor, chuyển sang poll")
+            if (ecuSeen && nonCanLogged != elm.protocolNum) {
+                nonCanLogged = elm.protocolNum
+                Log.e(TAG, "Protocol ${elm.protocolNum} không phải CAN -> không thể monitor, chuyển sang poll")
+            }
             mode = "poll"
-            requests = allRequests
         } else if (mode == "hybrid" && monitorIds.isEmpty() && !cfg.monitorAll) {
             mode = "poll"
         }
+        requests = if (mode == "monitor") emptyList() else allRequests
         stat("active_mode", mode)
-        when (mode) {
-            "monitor" -> monitor(elm, sink, windowS = null)
-            "poll" -> while (!stopping) pollRound(elm, sink)
-            else -> {
-                val window = cfg.hybridMonitorMs / 1000.0
-                while (!stopping) {
-                    monitor(elm, sink, windowS = window)
-                    handleLines(elm.enterQueryMode(), sink)
-                    pollRound(elm, sink)
-                }
-            }
-        }
+        return mode
     }
 
     // ------------------------------------------------------------------ monitor
@@ -288,11 +359,15 @@ class ElmTransport(
         var lastFrame = Clock.monotonic()
         var noData = false
         val restarts = ArrayDeque<Double>()
+        // Mode monitor mà chưa đọc được VIN: bus có frame (khoá điện vừa bật) thì ngắt ngắn để hỏi ECU, thưa dần nếu im.
+        val wantProbe = windowS == null && !ecuSeen && cfg.readVehicleInfo
+        var firstFrame: Double? = null
         while (!stopping) {
             val nowM = Clock.monotonic()
             val (lines, prompt) = elm.readMonitor(0.05)
             if (handleLines(lines, sink)) {
                 lastFrame = Clock.monotonic()
+                if (firstFrame == null) firstFrame = lastFrame
                 if (noData) {
                     noData = false
                     sink.accept(LinkStatus(LinkState.UP, "bus hoạt động trở lại"))
@@ -318,6 +393,7 @@ class ElmTransport(
                 }
                 elm.restartMonitor()
             }
+            if (wantProbe && firstFrame != null && Clock.monotonic() - firstFrame >= probeWait) break
             if (windowS != null && Clock.monotonic() - start >= windowS) break
         }
         handleLines(elm.stopMonitor(), sink) // frame nhận trước prompt cũng là dữ liệu thật
@@ -373,6 +449,8 @@ class ElmTransport(
         round++
         trackRoundTime()
         var anyOk = false
+        var alive = false // ECU có phản hồi gì đó trong vòng này (kể cả từ chối)
+        val failed = mutableListOf<Pair<PollRequest, Exception>>()
         var attempted = 0
         for (req in requests) {
             if (stopping) return
@@ -383,21 +461,36 @@ class ElmTransport(
                     // PID `every: 20` chỉ được đọc lại sau ~20 chu kỳ -> không được coi là "cũ" sau poll_stale_s.
                     roundS?.let { r -> ups.forEach { it.maxAge = req.every * r * 1.5 + 0.5 } }
                 }
+            } catch (e: ElmTimeout) {
+                // ECU tắt và ELM dò lại protocol lâu hơn thời gian chờ -> hỏi thử lại từ đầu, chưa cần ngắt Bluetooth.
+                // Adapter chết thật thì lệnh kế tiếp báo lỗi và run() kết nối lại.
+                inc("poll_fail")
+                ecuSeen = false
+                Log.w(TAG, "${req.label} hết giờ chờ (${e.message}) -> hỏi lại ECU")
+                sink.accept(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (xe tắt máy?)"))
+                return
             } catch (e: Exception) {
                 if (e !is ElmNoData && e !is NegativeResponse && e !is ElmUnsupported && e !is IllegalArgumentException) throw e
-                req.failures++
                 inc("poll_fail")
+                failed += req to e
+                if (e !is ElmNoData) alive = true
+                continue
+            }
+            req.failures = 0
+            anyOk = true
+            alive = true
+            inc("poll_ok")
+            updates.forEach { sink.accept(it) }
+        }
+        if (alive) { // cả ECU im lặng (tắt máy, đang đề) KHÔNG phải lỗi của từng PID -> đừng bỏ qua PID nào
+            for ((req, e) in failed) {
+                req.failures++
                 if (req.failures >= 5) {
                     req.disabledUntil = Clock.monotonic() + 30
                     req.failures = 0
                     Log.w(TAG, "${req.label} lỗi liên tục (${e.message}) -> tạm bỏ qua 30s")
                 }
-                continue
             }
-            req.failures = 0
-            anyOk = true
-            inc("poll_ok")
-            updates.forEach { sink.accept(it) }
         }
         if (attempted > 0 && !anyOk) {
             sink.accept(LinkStatus(LinkState.NO_DATA, "ECU không trả lời (xe tắt máy?)"))

@@ -105,6 +105,7 @@ Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
 |---|---|---|---|
 | `bmw_fg` | BMW có D-CAN (~2008+, ví dụ X3 F25/G01) | WMI `WBA WBS WBX WBY 5UX 5YM 4US LBV`, năm 2008–2035 | Chỉ PID chuẩn, protocol 6 cố định. Cần dò DID cho cần số / phanh / phanh tay / góc lái |
 | `toyota_vios` | Toyota Vios XP150 số tự động (2014–2023) | Chưa bật (chỉ chọn tay). Điền `vin_pattern` sau khi đọc VIN | Đủ 8 tín hiệu + 2 tín hiệu đối chiếu, `dbc/toyota_vios.dbc`. **Tổng hợp từ tài liệu Toyota khác, chưa kiểm chứng trên Vios** (mục dưới) |
+| `toyota_vios_obd` | Toyota Vios số tự động có gateway chặn CAN ở cổng OBD | Chưa bật (chỉ chọn tay) | Chỉ hỏi (poll): rpm, tốc độ, bàn đạp ga (raw), phanh, góc vô-lăng. Chưa có: cần số N/P, phanh tay, xi-nhan, dây an toàn, cửa |
 
 Xe không khớp hồ sơ nào thì chạy **OBD chung** (đúng hồ sơ adapter): PID chuẩn chạy được trên mọi xe từ khoảng năm 2008. Interlock báo `gear_unknown` / `parking_brake_unknown` cho tới khi xe có hồ sơ đầy đủ. Đây là đúng thiết kế fail-safe.
 
@@ -130,6 +131,20 @@ Không có tài liệu CAN công khai nào cho riêng Vios. `dbc/toyota_vios.dbc
 Hai lưu ý khi viết mapping (đã áp dụng trong `toyota_vios.yaml`):
 - `invert: true` chỉ đổi dấu số. Với tín hiệu đúng/sai thì `-1` vẫn được làm tròn thành `true`, nên muốn đảo bool phải dùng `scale: -1, offset: 1`.
 - Gộp nhiều bit thành một bool: khai báo một signal nhiều bit trong DBC rồi dùng `threshold: 1`.
+
+### Vios có gateway ở cổng OBD (`toyota_vios_obd`, đo trên xe thật 24-12-2026)
+
+- Nghe thụ động chỉ thấy 2 message cố định (`0x45A`, `0x4E0`, 1 Hz, nội dung không đổi), nên `toyota_vios.yaml` không dùng được trên xe này. Phải hỏi (poll).
+- Phanh và vô-lăng lấy từ module phanh (`7B0`, trả lời ở `7B8`) bằng service `21`. Tìm ra nhờ log của app Car Scanner ("[ABS] Stop Light SW"), không dò mù.
+
+| Tín hiệu | Request | Giải mã | Kiểm chứng lúc đỗ |
+|---|---|---|---|
+| `brake_on` | `211F` | byte 0, bit 7 (`40` = nhả, `C0` = đạp) | Lần 1: thấy 7 lần đạp, từ 0,2 s tới 7,4 s. Lần 2: đạp 5, thấy 5. `215A` byte 0 bit 3 đổi cùng lúc |
+| `steer_deg` | `2106` | (byte 1–2 − `0x8000`) × 0,1 độ, bước 1,5 độ | Quay trái -> dương (tới +115), quay phải -> âm (tới −94). Trả lái bằng tay về giữa: đọc được từ −3 tới +6. Điểm 0 lúc chạy thẳng và độ chính xác của góc: chưa đo |
+
+- `brake_on` là công tắc đèn phanh: chỉ có đạp / không đạp, không có lực đạp.
+- Service `21` vẫn bị chặn, trừ đúng hai request trên (`READ_ONLY_EXACT`). Mỗi request mới phải có bằng chứng từ xe thật.
+- Mỗi vòng hỏi khoảng 0,12 s, nên một lần đạp được ghi nhận trễ tối đa cỡ đó (chưa kể Bluetooth). Phải tính tới khi chấm bài phản xạ phanh.
 
 ### Kiểm chứng trên xe (BẮT BUỘC trước khi dùng cho thử thách)
 

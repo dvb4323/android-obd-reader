@@ -131,17 +131,26 @@ class CandumpLogger(
     }
 }
 
-class SignalCsvLogger(dir: File, session: String, hz: Double = 10.0) {
+/**
+ * Mỗi dòng = 1 ảnh chụp trạng thái. Cột cố định, rồi tới tín hiệu bổ sung (`extra`: coolant_c, battery_v...), rồi `stale`.
+ *
+ * `stale` = các tín hiệu trong dòng đó đang mang giá trị CŨ (ECU đã ngừng gửi), cách nhau bằng "|".
+ * Khi vẽ biểu đồ/tính toán phải bỏ các ô này. Ô trống = chưa từng có dữ liệu.
+ */
+class SignalCsvLogger(dir: File, session: String, hz: Double = 10.0, extra: Collection<String> = emptyList()) {
     val file = File(dir, "${session}_signals.csv")
     private val writer: BufferedWriter
     private val minDt = 1.0 / hz
     private var last = 0.0
+    private var lastFlush = Clock.monotonic()
+    private val extra = extra.distinct().filter { it !in Contract.CORE_NAMES }
 
     init {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Không tạo được thư mục log $dir")
         writer = BufferedWriter(OutputStreamWriter(java.io.FileOutputStream(file, true), Charsets.UTF_8))
-        writer.write(FIELDS.joinToString(","))
+        writer.write((FIELDS + this.extra + "stale").joinToString(",") { csvField(it) })
         writer.write("\n")
+        writer.flush()
     }
 
     fun write(snap: Map<String, Any?>) {
@@ -150,22 +159,34 @@ class SignalCsvLogger(dir: File, session: String, hz: Double = 10.0) {
         last = now
         val il = snap["interlock"] as? Map<*, *>
         val link = snap["link"] as? Map<*, *>
+        val more = snap["extra"] as? Map<*, *>
+        val valid = snap["valid"] as? Map<*, *>
+        val moreValid = snap["extra_valid"] as? Map<*, *>
+        val stale = Contract.CORE_NAMES.filter { snap[it] != null && valid?.get(it) != true } +
+            extra.filter { more?.get(it) != null && moreValid?.get(it) != true }
         val row = buildList {
-            add(snap["ts"])
+            add((snap["ts"] as? Double)?.let { "%.3f".format(Locale.ROOT, it) }) // không ghi kiểu 1.7E9
             add(snap["seq"])
             for (n in Contract.CORE_NAMES) add(snap[n])
             add(snap["engine_running"])
             add(il?.get("ok"))
             add((il?.get("reasons") as? List<*>)?.joinToString("|") ?: "")
             add(link?.get("state"))
+            for (n in extra) add(more?.get(n))
+            add(stale.joinToString("|"))
         }
         writer.write(row.joinToString(",") { csvField(pyStr(it)) })
         writer.write("\n")
+        if (now - lastFlush >= FLUSH_S) { // app bị tắt đột ngột chỉ mất tối đa ~1 s cuối
+            writer.flush()
+            lastFlush = now
+        }
     }
 
     fun close() = writer.close()
 
     companion object {
+        private const val FLUSH_S = 1.0
         val FIELDS = listOf("ts", "seq") + Contract.CORE_NAMES + listOf("engine_running", "interlock_ok", "interlock_reasons", "link")
     }
 }

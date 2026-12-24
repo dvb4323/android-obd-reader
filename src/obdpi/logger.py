@@ -132,14 +132,24 @@ class CandumpLogger:
 
 
 class SignalCsvLogger:
-    FIELDS = ["ts", "seq", *CORE_NAMES, "engine_running", "interlock_ok", "interlock_reasons", "link"]
+    """Mỗi dòng = 1 ảnh chụp trạng thái. Cột cố định, rồi tới tín hiệu bổ sung (`extra`: coolant_c, battery_v...), rồi `stale`.
 
-    def __init__(self, directory: Path, session: str, hz: float = 10.0):
+    `stale` = các tín hiệu trong dòng đó đang mang giá trị CŨ (ECU đã ngừng gửi), cách nhau bằng "|".
+    Khi vẽ biểu đồ/tính toán phải bỏ các ô này. Ô trống = chưa từng có dữ liệu.
+    """
+
+    FIELDS = ["ts", "seq", *CORE_NAMES, "engine_running", "interlock_ok", "interlock_reasons", "link"]
+    FLUSH_S = 1.0
+
+    def __init__(self, directory: Path, session: str, hz: float = 10.0, extra: Iterable[str] = ()):
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / f"{session}_signals.csv"
         self._fh = self.path.open("a", encoding="utf-8", newline="")
         self._w = csv.writer(self._fh)
-        self._w.writerow(self.FIELDS)
+        self.extra = [n for n in dict.fromkeys(extra) if n not in CORE_NAMES]
+        self._w.writerow([*self.FIELDS, *self.extra, "stale"])
+        self._fh.flush()
+        self._last_flush = time.monotonic()
         self._min_dt = 1.0 / hz
         self._last = 0.0
 
@@ -148,9 +158,16 @@ class SignalCsvLogger:
         if now - self._last < self._min_dt:
             return
         self._last = now
-        row = [snap["ts"], snap["seq"], *[snap.get(n) for n in CORE_NAMES], snap.get("engine_running"),
-               snap["interlock"]["ok"], "|".join(snap["interlock"]["reasons"]), snap["link"]["state"]]
+        extra, valid = snap["extra"], {**snap["valid"], **snap["extra_valid"]}
+        values = {**{n: snap.get(n) for n in CORE_NAMES}, **{n: extra.get(n) for n in self.extra}}
+        stale = [n for n, v in values.items() if v is not None and not valid.get(n)]
+        row = [f"{snap['ts']:.3f}", snap["seq"], *[values[n] for n in CORE_NAMES], snap.get("engine_running"),
+               snap["interlock"]["ok"], "|".join(snap["interlock"]["reasons"]), snap["link"]["state"],
+               *[values[n] for n in self.extra], "|".join(stale)]
         self._w.writerow(row)
+        if now - self._last_flush >= self.FLUSH_S:  # app bị tắt đột ngột chỉ mất tối đa ~1 s cuối
+            self._fh.flush()
+            self._last_flush = now
 
     def close(self) -> None:
         self._fh.close()

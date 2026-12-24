@@ -41,6 +41,12 @@ class HeaderData(val id: Int, val data: ByteArray, val extended: Boolean)
 
 object ElmProtocol {
     val READ_ONLY_SERVICES = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x22)
+
+    /**
+     * Service 0x21 (đọc theo Local ID, Toyota đời cũ) vẫn bị CHẶN, trừ đúng các cặp (header, request) đã thấy xe thật
+     * trả lời bình thường. Thêm cặp mới = quyết định an toàn: phải có bằng chứng từ xe thật, không mở cả service.
+     */
+    val READ_ONLY_EXACT = setOf("7B0" to "211F", "7B0" to "2106")
     val CAN_PROTOCOLS = setOf("6", "7", "8", "9", "A", "B", "C")
     val EXTENDED_PROTOCOLS = setOf("7", "9", "A")
     val STANDARD_PROTOCOLS = setOf("6", "8") // B/C (user CAN) có thể là cả hai -> không ép độ rộng ID
@@ -50,6 +56,13 @@ object ElmProtocol {
     private val WS = Regex("\\s+")
 
     fun norm(line: String): String = line.replace(" ", "").uppercase()
+
+    /** Request có được phép gửi không: service đọc, hoặc đúng một cặp trong [READ_ONLY_EXACT] (địa chỉ thường). */
+    fun isReadOnly(request: String, header: String? = null, extAddr: Int? = null): Boolean {
+        val req = norm(request)
+        if (req.substring(0, 2).toInt(16) in READ_ONLY_SERVICES) return true
+        return extAddr == null && ((header ?: "").uppercase() to req) in READ_ONLY_EXACT
+    }
 
     /**
      * Tách 1 dòng (ATH1) thành (CAN ID, data, extended); null nếu dòng hỏng.
@@ -219,8 +232,15 @@ class Elm327(val link: ByteLink) {
     var stSupported = false
         private set
     var stMonitorOk: Boolean? = null // null = chưa thử; false = STFAP/STMA không chạy -> dùng filter ELM
+
+    /** null = chưa biết (khoá điện chưa bật, ELM chưa dò được). */
     var protocolNum: String? = null
         private set
+
+    /** Lần [ensureProtocol] gần nhất có ECU trả lời không (null = chưa thử). */
+    var ecuOk: Boolean? = null
+        private set
+    private var outOfStep = false // vừa hết giờ chờ: câu trả lời cũ có thể còn tới -> phải đồng bộ lại trước lệnh sau
     var monitoring = false
         private set
     var monitorCmd = "ATMA"
@@ -263,15 +283,40 @@ class Elm327(val link: ByteLink) {
         val end = mono() + timeoutS
         while (true) {
             val remaining = end - mono()
-            if (remaining <= 0) throw ElmTimeout("Không nhận được prompt '>' sau %.1fs (đã nhận: %s)".format(timeoutS, lines))
+            if (remaining <= 0) {
+                outOfStep = true
+                throw ElmTimeout("Không nhận được prompt '>' sau %.1fs (đã nhận: %s)".format(timeoutS, lines))
+            }
             val (new, prompt) = reader.feed(link.read(minOf(remaining, 0.05)))
             lines += new
             if (prompt) return lines
         }
     }
 
+    /**
+     * Sau khi hết giờ chờ: bỏ câu trả lời tới muộn, để lệnh sau không nhận nhầm nó (lệch 1 lệnh mãi mãi).
+     *
+     * Gửi dấu cách: ELM đang bận (SEARCHING...) thì dừng và về prompt, đang rảnh thì bỏ qua dấu cách.
+     * Không gửi CR vì CR trống = lặp lại lệnh trước. Adapter im hẳn -> ElmTimeout (transport sẽ kết nối lại).
+     */
+    private fun resync() {
+        if (!outOfStep) return
+        reader.clear()
+        link.write(byteArrayOf(' '.code.toByte()))
+        try {
+            readUntilPrompt(1.0)
+        } catch (_: ElmTimeout) { // prompt bị rơi mất trên Bluetooth mà ELM đang rảnh -> hỏi 1 lệnh vô hại
+            sendRaw("ATI")
+            readUntilPrompt(1.0)
+            Thread.sleep(200)
+        }
+        drain(0.1)
+        outOfStep = false
+    }
+
     fun command(cmd: String, timeoutS: Double = 2.0): List<String> {
         if (monitoring) throw ElmException("Đang ở chế độ monitor — gọi stopMonitor() trước")
+        resync()
         sendRaw(cmd)
         val lines = readUntilPrompt(timeoutS)
         val echo = ElmProtocol.norm(cmd)
@@ -299,6 +344,7 @@ class Elm327(val link: ByteLink) {
             command("ATZ", 5.0)
         } catch (_: ElmTimeout) {
             drain(1.0)
+            outOfStep = false // ATZ khởi động lại adapter, không cần đồng bộ
             command("ATZ", 5.0)
         }
         Thread.sleep(200)
@@ -337,19 +383,31 @@ class Elm327(val link: ByteLink) {
         return info
     }
 
-    /** Gửi 0100 để ELM dò/khóa protocol, rồi đọc ATDPN (ví dụ 'A6' = tự dò, CAN 11-bit 500k). */
+    /**
+     * Gửi 0100 để ELM dò/khóa protocol, rồi đọc ATDPN (ví dụ 'A6' = tự dò, CAN 11-bit 500k).
+     *
+     * [ecuOk] cho biết ECU có trả lời không. Khoá điện chưa bật thì gọi lại sau: protocol "0" = CHƯA BIẾT.
+     */
     fun ensureProtocol(timeoutS: Double = 10.0): String? {
-        try {
+        val again = ecuOk == false // gọi lại nhiều lần khi chờ khoá điện -> không lặp cảnh báo
+        ecuOk = try {
             query("0100", timeoutS = timeoutS)
+            true
+        } catch (_: NegativeResponse) {
+            true
+        } catch (_: IncompleteResponse) {
+            true
         } catch (e: ElmException) {
-            Log.w(tag, "0100 thất bại khi dò protocol: ${e.message}")
+            val msg = "0100 thất bại khi dò protocol: ${e.message}"
+            if (again) Log.d(tag, msg) else Log.w(tag, msg)
+            false
         }
         try {
             val lines = at("DPN")
             var num = if (lines.isNotEmpty()) ElmProtocol.norm(lines.last()) else ""
             // "A6" = tự dò, đang dùng 6. Protocol A (J1939) báo "A" hoặc "AA" -> chỉ bỏ tiền tố "A" khi dài 2.
             if (num.length == 2 && num[0] == 'A') num = num.substring(1)
-            protocolNum = num.ifEmpty { null }
+            protocolNum = num.takeIf { it.length == 1 && it[0] in "123456789ABC" }
             info["protocol"] = at("DP").joinToString(" ")
             info["protocol_num"] = protocolNum ?: ""
         } catch (_: ElmUnsupported) {
@@ -449,7 +507,7 @@ class Elm327(val link: ByteLink) {
         val req = ElmProtocol.norm(request)
         if (req.isEmpty() || req.length % 2 != 0 || parseHex(req) == null) throw IllegalArgumentException("Request không hợp lệ: '$request'")
         val service = req.substring(0, 2).toInt(16)
-        if (service !in ElmProtocol.READ_ONLY_SERVICES) {
+        if (!ElmProtocol.isReadOnly(req, header, extAddr)) {
             throw ForbiddenService("Từ chối service 0x%02X: obdpi chỉ cho phép đọc (read-only)".format(service))
         }
         setCaf(true)
@@ -598,6 +656,7 @@ class Elm327(val link: ByteLink) {
 
     /** Bắt đầu nghe bus. ids=null -> không lọc (bắt mọi frame, dễ BUFFER FULL trên bus 500k). */
     fun startMonitor(ids: List<Int>?, useSt: String = "auto") {
+        resync()
         setExtendedAddress(null) // CEA còn bật thì ELM chỉ cho qua frame có byte đầu = F1
         setCaf(false)
         clearFilters()

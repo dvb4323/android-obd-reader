@@ -3,7 +3,7 @@ import time
 import pytest
 from fake_elm import TEST_VIN, FakeElm, _vin_frames
 
-from obdpi.config import ElmConfig, LinkConfig, PollRequestConfig
+from obdpi.config import ConfigError, ElmConfig, LinkConfig, PollRequestConfig
 from obdpi.elm.protocol import (
     Elm327,
     LineReader,
@@ -13,7 +13,7 @@ from obdpi.elm.protocol import (
     parse_response_lines,
 )
 from obdpi.models import CanFrame, LinkState, LinkStatus, SignalUpdate, VehicleInfo
-from obdpi.transports.elm import ElmTransport
+from obdpi.transports.elm import ElmTransport, PollRequest
 
 
 def make_elm(**kw) -> tuple[Elm327, FakeElm]:
@@ -105,6 +105,25 @@ def test_query_refuses_write_services():
         with pytest.raises(PermissionError):
             elm.query(req)
     assert "04" not in fake.sent
+
+
+def test_service_21_only_exact_brake_module_reads():
+    """Chỉ 2 request tới 7B0 được phép; mọi request 0x21 khác bị chặn TRƯỚC khi gửi bất cứ gì tới xe."""
+    elm, fake = make_elm()
+    before = list(fake.sent)
+    blocked = [("211F", None), ("211F", "7DF"), ("211F", "7E0"), ("211F", "780"), ("2106", "7A0"), ("2101", "7B0"),
+               ("211E", "7B0"), ("215A", "7B0"), ("2105", "7B0"), ("211F00", "7B0"), ("21", "7B0"), ("2E1F", "7B0"), ("301F", "7B0")]
+    for req, header in blocked:
+        with pytest.raises(PermissionError):
+            elm.query(req, header=header)
+        with pytest.raises(ConfigError):
+            PollRequest(PollRequestConfig(request=req, header=header, name="x"))
+    with pytest.raises(PermissionError):
+        elm.query("211F", header="7B0", ext_addr=0x40)
+    assert fake.sent == before
+    for reply, req, want in (("7B805611FC02000", "211F", "611fc02000"), ("7B8056106808834", "2106", "6106808834")):
+        fake.responses[req] = [reply]
+        assert elm.query(req, header="7B0")[0x7B8].hex() == want
 
 
 def test_negative_response():

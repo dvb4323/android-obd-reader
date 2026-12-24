@@ -64,6 +64,11 @@ class Transport(ABC):
             self._thread = None
 
     @property
+    def signal_names(self) -> list[str]:
+        """Tên các tín hiệu transport tự đẩy ra (không qua DBC) — dùng để đặt cột cho CSV tín hiệu."""
+        return []
+
+    @property
     def stopping(self) -> bool:
         return self._stop.is_set()
 

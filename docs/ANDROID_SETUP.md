@@ -155,6 +155,10 @@ Có thể dò tín hiệu bằng Pi Android thay cho laptop:
    python main.py analyze logs_pi\<file>.log --markers logs_pi\<file>_markers.csv --rank
    ```
 
+Cùng thư mục có `*_signals.csv` (khi `logging.signals_csv: true`): tín hiệu đã giải mã theo thời gian, mở được bằng Excel để vẽ biểu đồ.
+- Sau các cột chuẩn là tín hiệu bổ sung của hồ sơ đang chạy (`coolant_c`, `battery_v`, `throttle_pct`...).
+- Cột cuối `stale` liệt kê các tín hiệu đang mang **giá trị cũ** trong dòng đó (ví dụ `rpm|speed_kph` sau khi tắt máy). Bỏ các ô này khi vẽ hoặc tính toán. Ô trống = chưa từng có dữ liệu.
+
 Định dạng log và markers giống hệt bản Python. BMW F/G không phát dữ liệu thân xe ra cổng OBD: dùng màn hình **Dò DID BMW** (REVERSE_ENGINEERING.md §6.1).
 
 ## 9. App UI của teammate và chế độ kiosk
@@ -189,7 +193,7 @@ Lưu ý: số "độ trễ" trong báo cáo `soak` chỉ đúng khi client và g
 | "Chưa chọn Vgate: MAC ... không hợp lệ" | Chưa chọn thiết bị | Bấm "Chọn thiết bị" |
 | "Chưa cấp quyền Bluetooth" | Thiếu `BLUETOOTH_CONNECT` | Nút cấp quyền, hoặc `adb shell pm grant ...` |
 | "Không kết nối được Vgate ... (SPP, SPP insecure, kênh 1)" | Vgate chưa có điện, chưa ghép đôi, hoặc điện thoại đang chiếm | Bật khoá điện, ghép đôi lại, tắt Bluetooth điện thoại |
-| Link `no_data`, "ECU không trả lời" | Xe tắt máy, khoá điện OFF | Nổ máy. Gateway tự kết nối lại với backoff 1 → 15 s |
+| Link `no_data`, "ECU không trả lời" | Xe tắt máy, khoá điện OFF | Bật khoá điện hoặc nổ máy. Gateway tự nhận ra, đọc lại VIN và chạy tiếp, không cần Stop/Start |
 | `buffer_full` tăng nhanh | Nghe quá nhiều ID qua Bluetooth | Thu hẹp `decoder.signals` / `monitor_ids`, xem [VGATE_ICAR_PRO_2S.md](VGATE_ICAR_PRO_2S.md) |
 | "Lỗi config: ..." | YAML sai / key lạ | Sửa đúng dòng được báo. Gateway không tự lặp lại khi gặp lỗi config |
 | "Lỗi config: hồ sơ xe ... " | Hồ sơ xe chọn tay bị lỗi | Sửa hoặc nhập lại file. Ở chế độ tự nhận, hồ sơ lỗi bị bỏ qua (chạy OBD chung) tới lần Start sau |

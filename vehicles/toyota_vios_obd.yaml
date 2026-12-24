@@ -1,0 +1,36 @@
+# HỒ SƠ XE: Toyota Vios số tự động có GATEWAY chặn CAN ở cổng OBD (đo trên xe thật 24-12-2026).
+#
+# Cổng OBD của xe này chỉ có 2 message cố định (0x45A, 0x4E0, 1 Hz, nội dung không đổi) -> không nghe thụ động được cần
+# số / phanh / vô-lăng như toyota_vios.yaml. Hồ sơ này chỉ HỎI ECU (poll), không monitor.
+#
+# Có: rpm, tốc độ, bàn đạp ga, "đang vào số" (PID 65), công tắc phanh và góc vô-lăng (module phanh). CHƯA có: N hay P,
+# phanh tay, xi-nhan, dây an toàn, cửa -> interlock báo gear_unknown / parking_brake_unknown (đúng: fail-safe).
+
+vehicle:
+  name: "Toyota Vios (có gateway, chỉ hỏi OBD)"
+  make: Toyota
+  model: Vios
+  notes: "CAN bị gateway chặn ở cổng OBD: chỉ hỏi (PID chuẩn + phanh, vô-lăng từ module phanh)."
+
+transport:
+  elm:
+    protocol: "6"           # đo được: ISO 15765-4 CAN 11-bit 500k
+    mode: poll
+    timeout_ms: 200
+    # Nhóm PID chuẩn cách 1 vòng; vòng còn lại chỉ hỏi module phanh nên không tốn lệnh đổi địa chỉ (ATSH).
+    poll:
+      - { pid: "0C", every: 2 }
+      - { pid: "0D", every: 2 }
+      - { pid: "49", every: 2 }                                      # bàn đạp ga D (raw) — chưa quy về 0..100
+      - { pid: "4A", every: 8 }                                      # bàn đạp ga E (raw), đối chiếu
+      # PID 65: byte 0 = mục nào được hỗ trợ, byte 1 = trạng thái; bit 1 = "tự động: 1 = D/R, 0 = P/N".
+      # KHÔNG map sang `gear`: P và N giống hệt nhau ở đây, interlock cần đúng N.
+      - { request: "0165", name: aux_status, byte: 1, every: 4 }
+      - { pid: "11", every: 16 }
+      - { pid: "05", every: 40 }
+      - { pid: "42", every: 40 }
+      # Module phanh (7B0), service 21: chỉ đúng 2 request này được phép (READ_ONLY_EXACT trong elm/protocol.py). Lấy từ
+      # log Car Scanner ("[ABS] Stop Light SW") và kiểm trên chính xe này lúc đỗ, 24-12-2026: 7 lần đạp 0,2-7,4 s đều thấy.
+      - { request: "211F", header: "7B0", signal: brake_on, byte: 0, bit: 7 }          # công tắc đèn phanh
+      # Góc vô-lăng: 0x8000 = 0 độ, 0,1 độ/đơn vị, bước 1,5 độ. Dương = trái (đã kiểm trên xe). Điểm 0 lúc xe chạy thẳng: chưa đo.
+      - { request: "2106", header: "7B0", signal: steer_deg, byte: 1, length: 2, scale: 0.1, offset: -3276.8 }

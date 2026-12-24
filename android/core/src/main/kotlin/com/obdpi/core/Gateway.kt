@@ -123,7 +123,7 @@ class Gateway(
             }
             if (lc.signalsCsv) {
                 val session = logger?.session ?: SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
-                csv = SignalCsvLogger(dir, session, lc.csvHz)
+                csv = SignalCsvLogger(dir, session, lc.csvHz, extra = transport.signalNames + cfg.decoder.signals.keys)
             }
         } catch (e: IOException) {
             logError = "${e.javaClass.simpleName}: ${e.message}"

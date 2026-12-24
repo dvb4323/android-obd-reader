@@ -115,7 +115,7 @@ class App:
                 logger = CandumpLogger(log_dir, lc.label, lc.rotate_mb, keep_mb=lc.keep_mb, min_free_mb=lc.min_free_mb)
             if lc.signals_csv:
                 self.csv = SignalCsvLogger(log_dir, logger.session if logger else time.strftime("%Y%m%d_%H%M%S"),
-                                           lc.csv_hz)
+                                           lc.csv_hz, extra=[*self.transport.signal_names, *cfg.decoder.signals])
         except OSError as exc:
             self._startup_log_error = f"{type(exc).__name__}: {exc}"
             log.error("Không tạo được log trong %s (%s) -> chạy KHÔNG ghi log", log_dir, exc)

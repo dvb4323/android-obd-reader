@@ -32,6 +32,9 @@ abstract class Transport(val kind: String) {
     var fatalError: String? = null
         private set
 
+    /** Tên các tín hiệu transport tự đẩy ra (không qua DBC) — dùng để đặt cột cho CSV tín hiệu. */
+    open val signalNames: List<String> get() = emptyList()
+
     fun start(sink: Sink) {
         check(thread == null) { "Transport đã chạy" }
         stopping = false

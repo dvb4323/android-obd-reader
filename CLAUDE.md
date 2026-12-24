@@ -18,7 +18,7 @@ Code comments, docs, log messages and user-facing errors are in Vietnamese. Keep
 ```bash
 python -m venv .venv && .venv\Scripts\activate      # Linux: source .venv/bin/activate
 pip install -e ".[dev]"                             # tests import `obdpi`, so the package must be installed
-pytest                                              # ~130 tests, ~25 s, no hardware
+pytest                                              # ~150 tests, ~65 s, no hardware
 pytest tests/test_elm.py::test_query_refuses_write_services   # single test
 python main.py mock                                 # simulator + ws://localhost:8765
 python main.py run -c config/vgate_icar_pro_2s.yaml
@@ -35,12 +35,12 @@ On Windows, Vietnamese characters in the path break the Gradle/JVM classpath, so
 ```bat
 set "JAVA_HOME=D:\Android Studio\Android\jbr"
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test                                   :: 79 JVM tests, no device needed
+gradlew :core:test :client:test                                   :: 91 JVM tests, no device needed
 gradlew :core:test --tests "com.obdpi.core.ElmTest"                :: one class
 gradlew :core:test --tests "com.obdpi.core.ElmTest.queryRefusesWriteServices"
 gradlew :gateway:assembleDebug                                    :: gateway/build/outputs/apk/debug/gateway-debug.apk
 ```
-Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `VehicleTest`, `ClientTest`.
+Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `RealTimingTest` (slow adapter + ignition on/off, via `LatencyElm`), `UdsScanTest`, `VehicleTest`, `ClientTest`.
 
 Install on the Pi (AOSP 16, ADB over Wi-Fi): `scripts\pi_install.bat <pi-ip>`. It runs `adb connect`, installs the gateway (+ `:trainer` APK if built), grants BLUETOOTH_CONNECT/POST_NOTIFICATIONS, whitelists from doze, and launches the app once so `BootReceiver` works. Do not run it during development checks: it installs onto whatever device ADB sees.
 
@@ -105,13 +105,15 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - `vehicle` (in `hello`, `vehicle_info`, `get_vehicle_info`) always carries `profile: {"id","name"}` (`generic` / `simulator` / vehicle id), set by `profile_info()` / `Vehicles.profileInfo()`. `get_status` has `vehicle_profile`.
 
 ### Safety invariants (covered by tests; do not weaken)
-- **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,22}` in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation.
+- **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,22}` in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation. Only exception: `READ_ONLY_EXACT`, exact (header, request) pairs of service 21 that a real car answered (Vios brake module: `7B0` + `211F` / `2106`). Never open the whole service; adding a pair is a safety decision for the user.
 - **Fail-safe interlock.** Missing or stale data counts as unsafe. It fails immediately and recovers only after `recover_s` of continuous OK (reason `settling`). By default `allowed_gears: ["N"]`, and the real-car and mock profiles set `require_parking_brake: true` (in N an automatic has no mechanical lock).
 - **Freshness.** CAN signals go stale after `stale_s` (0.5 s), polled PIDs after `max(poll_stale_s, max_age)`. The ELM transport sets `max_age` from each PID's `every` and the measured round time.
 
 ### ELM327 driver details worth knowing
 - Init turns headers on (`ATH1`) and spaces off (`ATS0`). Lines are parsed using the **protocol's ID width** from `ATDPN`, so a corrupted 11-bit line never parses as a fake 29-bit frame.
 - Monitor filters come from the decoder's `wanted_ids` plus `monitor_ids`. STN filters (`STFAP`/`STFPA`) are auto-detected, with a fallback to ELM `ATCRA` or `ATCF`+`ATCM`. On `BUFFER FULL` the monitor restarts, with a storm backoff.
+- Ignition may come on after the gateway starts. Until the ECU answers (`_ecu_seen` / `ecuSeen`), the transport probes on the same connection, then re-reads protocol + VIN and picks the mode again. `protocol_num` is `None` while unknown (`ATDPN` = `0`).
+- After any command timeout the driver resyncs (sends a space, waits for the prompt) before the next command, so a late reply is never matched to the wrong request.
 - `hybrid` with no IDs to filter runs as `poll`. PID bitmap support is only concluded for ranges that were actually read.
 - CAN Extended Addressing (BMW F/G: send on `6F1` with the ECU address as byte 0, reply on `0x600+addr` starting with `F1`): a poll entry with `ext_addr` makes `query()` set `ATCEA` plus custom flow control (`ATFCSH/FCSD/FCSM1`). A later standard query turns them off again. Multi-frame replies cut by `response count = 1` raise `IncompleteResponse` and are re-read in full.
 - DID discovery for such cars: `uds_scan.py` / `core/uds/UdsScan.kt`. Steps: find ECUs → scan DID ranges → labelled snapshots → byte/bit/word analysis → suggested poll YAML. The session JSON format is shared by both. On Android it is `UdsScanActivity` ("Dò DID BMW"), whose worker state lives in `UdsScanHolder`; the gateway must be stopped because it holds the Bluetooth socket.

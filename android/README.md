@@ -92,7 +92,7 @@ Thêm ngôn ngữ mới: chép `values-en` thành `values-xx` rồi dịch, thê
 
 ```bat
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test          :: 79 test JVM, ~15 s, không cần thiết bị
+gradlew :core:test :client:test          :: 90 test JVM, ~50 s, không cần thiết bị
 gradlew :gateway:assembleDebug           :: -> gateway\build\outputs\apk\debug\gateway-debug.apk (~2,5 MB)
 ```
 Hoặc mở thư mục `android/` bằng Android Studio, rồi Run `gateway`.

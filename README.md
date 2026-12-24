@@ -49,7 +49,7 @@ Teammate **chỉ dùng WebSocket hoặc SDK** ([Kotlin](android/client/src/main/
 
 ```bat
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test :gateway:assembleDebug     :: 79 test + APK
+gradlew :core:test :client:test :gateway:assembleDebug     :: 90 test + APK
 ```
 
 **Python (laptop):**
@@ -57,7 +57,7 @@ gradlew :core:test :client:test :gateway:assembleDebug     :: 79 test + APK
 python -m venv .venv
 .venv\Scripts\activate                # Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                # 134 test, ~20 s, không cần phần cứng
+pytest                                # 147 test, ~65 s, không cần phần cứng
 python main.py mock                   # xe giả lập + ws://localhost:8765 (cùng kịch bản với app Android)
 #   examples/web_monitor.html  ·  python examples/trainer_console.py
 ```
@@ -135,7 +135,7 @@ systemd/               chỉ cho phương án dự phòng Raspberry Pi OS
 - [x] Hợp đồng v1 dùng chung cho 2 bản (`contract_v1.json` + test); SDK Kotlin + Python; ví dụ chấm thử thách.
 - [x] **Nhiều hãng xe**: hồ sơ xe `vehicles/<id>.yaml` ghép lên hồ sơ adapter, tự nhận theo VIN, nhập file trên app; file xe không chạm được interlock.
 - [x] Dò DID BMW (UDS 0x22, địa chỉ mở rộng) ngay trên Pi, lưu kết quả thành hồ sơ xe.
-- [x] Test: 79 test Kotlin + 134 test Python.
+- [x] Test: 90 test Kotlin + 147 test Python.
 - [ ] **Phase 0 trên xe thật** với Vgate: `python main.py probe`.
 - [ ] Chạy OBD Gateway trên Pi4 (AOSP 16, đã flash) với Vgate thật (rủi ro K1, [REQUIREMENTS_ANALYSIS](docs/REQUIREMENTS_ANALYSIS.md)).
 - [ ] Phase 2: `dbc/vehicle.dbc` + `decoder.signals` (vô-lăng, phanh, ga, cần số, phanh tay, xi-nhan, dây an toàn, cửa).
