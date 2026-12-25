@@ -10,6 +10,13 @@ Khung thiết kế ngang 1280 × 800 là kích thước tham chiếu. Đối chi
 
 Bố trí ưu tiên màn hình ngang. Hiệu lệnh, trạng thái bàn đạp và nút kết thúc phải đọc hoặc chạm được ngay khi ngồi tại vị trí tập. Kích thước thật và khoảng cách nhìn sẽ được kiểm tra trên màn hình của nhóm. Dùng tiếng Việt và ký hiệu đơn vị nhất quán. Kết quả và cảnh báo có chữ đi kèm màu sắc.
 
+Màn hình ngang nhỏ cũng dùng được, từ 533 × 296 dp:
+
+- `values-land` giữ cỡ nhỏ, `values-w720dp-h440dp-land` trở lên mới phóng to, nên điện thoại xoay ngang (rộng nhưng thấp) không dùng cỡ chữ của màn hình lớn.
+- Màn chuẩn bị và màn tập chia ba cột: phanh, chữ, ga hoặc vô lăng. Chữ không thể đè lên bàn đạp. Nếu quá cao thì phần chữ cuộn, các nút vẫn đứng yên, trừ nút “Tiếp tục” nằm ngay dưới chữ.
+- Các ô điều kiện cùng co lại khi hàng hẹp. Nút cao 56 dp trên màn hình nhỏ và 76 dp trên màn hình lớn.
+- Màn hình dọc giữ bố trí cũ, chưa làm cho màn hình nhỏ.
+
 | Màn | Nội dung và thứ tự đọc | Hành động và trạng thái |
 |---|---|---|
 | UI1 · Chọn bài | Bốn thẻ có hình minh họa: Giữ phanh / Phản xạ phanh / Giữ ga / Đánh lái, mỗi thẻ một câu ngắn. Phía trên là nguồn đang kết nối, tên người đang tập, lối vào Lịch sử và Cài đặt | Các hình lần lượt chuyển động, mỗi lúc chỉ một hình. Chạm cả thẻ để chọn bài. Dòng nguồn đổi màu khi chưa có dữ liệu. Thẻ chỉ ghi trạng thái tín hiệu khi bài đó có vấn đề, ví dụ “Không đọc được chân ga”. Nếu máy tắt hiệu ứng chuyển động, các hình đứng yên |

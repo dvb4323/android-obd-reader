@@ -35,6 +35,15 @@ class BandTimelineView(context: Context, attrs: AttributeSet) : View(context, at
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
 
+    private val maxWidth = context.obtainStyledAttributes(attrs, intArrayOf(android.R.attr.maxWidth)).run {
+        getDimensionPixelSize(0, Int.MAX_VALUE).also { recycle() }
+    }
+
+    /** As wide as it may be, up to `android:maxWidth`, so it fits a narrow screen too. */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(
+        minOf(getDefaultSize(suggestedMinimumWidth, widthSpec), maxWidth), getDefaultSize(suggestedMinimumHeight, heightSpec),
+    )
+
     /** A [BandSlots.pattern]. */
     var pattern = ""
         set(value) { if (field != value) { field = value; invalidate() } }

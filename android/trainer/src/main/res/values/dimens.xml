@@ -23,7 +23,7 @@
     <dimen name="result_timeline_width">340dp</dimen>
     <dimen name="result_retry_width">110dp</dimen>
     <dimen name="chooser_card_gap">0dp</dimen>
-    <integer name="chooser_cards_orientation">1</integer>
+    <integer name="chooser_columns">1</integer>
     <dimen name="buttons_over_road">92dp</dimen>
     <dimen name="prep_buttons_over_road">0dp</dimen>
     <bool name="prep_shows_hint">true</bool>
@@ -35,4 +35,17 @@
     <dimen name="road_latest_size">16sp</dimen>
     <dimen name="theme_picture_height">64dp</dimen>
     <dimen name="theme_picture_corner">8dp</dimen>
+    <dimen name="button_height">76dp</dimen>
+    <dimen name="button_padding">24dp</dimen>
+    <dimen name="button_text">22sp</dimen>
+    <dimen name="button_small_text">20sp</dimen>
+    <dimen name="button_main_text">24sp</dimen>
+    <dimen name="road_title_size">22sp</dimen>
+    <dimen name="road_meta_size">16sp</dimen>
+    <dimen name="side_width">112dp</dimen>
+    <dimen name="prep_tile_mark">20dp</dimen>
+    <integer name="label_and_choices">0</integer>
+    <dimen name="label_gap">0dp</dimen>
+    <dimen name="prep_tile_padding">4dp</dimen>
+    <dimen name="choice_padding">18dp</dimen>
 </resources>

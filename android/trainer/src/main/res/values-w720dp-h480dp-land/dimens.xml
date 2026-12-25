@@ -1,3 +1,4 @@
 <resources>
     <dimen name="practice_pause_size">26sp</dimen>
+    <dimen name="side_width">196dp</dimen>
 </resources>

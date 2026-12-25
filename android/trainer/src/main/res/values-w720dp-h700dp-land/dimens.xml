@@ -20,4 +20,6 @@
     <dimen name="road_trend_size">28sp</dimen>
     <dimen name="road_latest_size">20sp</dimen>
     <dimen name="theme_picture_height">160dp</dimen>
+    <!-- Leaves the large red cue room for one line. -->
+    <dimen name="side_width">164dp</dimen>
 </resources>

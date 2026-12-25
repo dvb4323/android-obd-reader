@@ -1,10 +1,43 @@
+<!-- Small enough for a phone on its side. Larger screens take their sizes from the w720dp-h… folders. -->
 <resources>
-    <integer name="chooser_cards_orientation">0</integer>
+    <integer name="chooser_header_orientation">0</integer>
+    <integer name="chooser_columns">2</integer>
     <dimen name="chooser_card_gap">4dp</dimen>
     <item type="dimen" name="prep_buttons_over_road">@dimen/buttons_over_road</item>
     <bool name="prep_shows_hint">false</bool>
-    <dimen name="heading_top">12dp</dimen>
+    <dimen name="heading_top">8dp</dimen>
     <integer name="panes">0</integer>
     <dimen name="pane_gap">12dp</dimen>
     <integer name="learner_columns">2</integer>
+    <dimen name="button_height">56dp</dimen>
+    <dimen name="button_padding">12dp</dimen>
+    <dimen name="button_text">18sp</dimen>
+    <dimen name="button_small_text">17sp</dimen>
+    <dimen name="button_main_text">20sp</dimen>
+    <dimen name="buttons_over_road">72dp</dimen>
+    <dimen name="road_title_size">18sp</dimen>
+    <dimen name="road_meta_size">14sp</dimen>
+    <dimen name="road_cue_size">28sp</dimen>
+    <dimen name="road_detail_size">17sp</dimen>
+    <dimen name="road_text_top">8dp</dimen>
+    <dimen name="road_marks_height">44dp</dimen>
+    <dimen name="pause_icon_size">36dp</dimen>
+    <dimen name="practice_pause_size">17sp</dimen>
+    <dimen name="chooser_heading_size">28sp</dimen>
+    <dimen name="chooser_exercise_size">19sp</dimen>
+    <dimen name="chooser_summary_size">14sp</dimen>
+    <dimen name="prep_tile_width">88dp</dimen>
+    <dimen name="prep_tile_icon">26dp</dimen>
+    <dimen name="prep_tile_text">12sp</dimen>
+    <dimen name="prep_tile_mark">16dp</dimen>
+    <dimen name="result_outcome_size">36sp</dimen>
+    <dimen name="result_advice_size">18sp</dimen>
+    <dimen name="result_marks_height">44dp</dimen>
+    <dimen name="result_timeline_width">560dp</dimen>
+    <dimen name="result_retry_width">200dp</dimen>
+    <dimen name="label_gap">8dp</dimen>
+    <integer name="label_and_choices">1</integer>
+    <dimen name="prep_tile_padding">2dp</dimen>
+    <dimen name="choice_padding">6dp</dimen>
+    <dimen name="learner_max_width">128dp</dimen>
 </resources>

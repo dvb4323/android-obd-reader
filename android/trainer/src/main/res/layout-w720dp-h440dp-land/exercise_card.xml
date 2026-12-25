@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="wrap_content"
+    android:layout_columnWeight="1" android:layout_rowWeight="1"
+    android:layout_marginStart="@dimen/chooser_card_gap" android:layout_marginEnd="@dimen/chooser_card_gap" android:background="@drawable/tile"
+    android:clickable="true" android:focusable="true" android:foreground="@drawable/card_press" android:orientation="vertical">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/scene"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:importantForAccessibility="no" android:minHeight="110dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp" android:paddingVertical="14dp">
+        <include layout="@layout/exercise_card_text" />
+    </LinearLayout>
+</LinearLayout>

@@ -31,6 +31,12 @@ Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, `in
 - Đã thử trên xe lúc đỗ: rpm, tốc độ, bàn đạp ga, "đang vào số", phanh, vô-lăng. **Chưa thử**: khoá điện bật muộn trên xe thật, lúc xe chạy, trên Pi.
 - **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
 
+### Giao diện trainer trên màn hình ngang nhỏ
+- Sửa lỗi trên màn hình ngang nhỏ: ô điều kiện chen nhau hoặc nằm dưới bàn đạp, nút "Tiếp tục" bị che, tên người tập bị cắt. Nguyên nhân: kích thước cố định, và cỡ chữ của màn hình lớn áp cho mọi màn hình rộng dù thấp.
+- Cách bố trí mới: xem `docs/trainer/04_GIAO_DIEN.md`. Chỉ đổi giao diện, không đổi cách chấm hay cách đọc dữ liệu. Màn hình dọc chưa làm.
+- Bản debug: nút "Thử không cần gateway" có dải riêng bên dưới, không còn che nút của màn hình đang thử.
+- Đã thử trên Galaxy Tab S9 (Android 16, ngang 1205 × 753 dp): đủ bốn bài bằng nguồn thử, tạm dừng rồi tiếp tục, lịch sử, cài đặt, và nối với gateway chạy `mock.yaml`. Các cỡ khác (533 × 296 đến 1280 × 776 dp) giả lập trên cùng máy. Tiếng Anh: vài từ dài còn bị ngắt dòng trên màn hình rất nhỏ. **Chưa xem trên màn hình thật của Pi.**
+
 ### Bài đánh lái (trainer)
 - Bài thứ tư: trái 90°, giữa, phải 90°, giữa, sai số ±15°, giữ 1 giây mỗi vị trí, tối đa 30 giây. Nhận mô phỏng và hồ sơ `toyota_vios_obd`. Gateway không đổi, không gửi thêm request nào tới xe.
 - Bảng nguồn thử (bản debug) có thanh kéo vô lăng khi mở bài này.

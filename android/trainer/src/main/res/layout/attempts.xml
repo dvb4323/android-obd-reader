@@ -27,11 +27,13 @@
                         android:layout_width="match_parent" android:layout_height="0dp"
                         android:layout_marginTop="8dp" android:layout_weight="1" android:minHeight="130dp" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp" android:gravity="center_vertical">
-                        <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_passed"
-                            android:text="@string/practice_passed" />
-                        <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_missed"
-                            android:text="@string/practice_failed" />
+                        android:layout_marginTop="6dp" android:gravity="center_vertical" android:orientation="@integer/label_and_choices">
+                        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
+                            <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_passed"
+                                android:text="@string/practice_passed" />
+                            <TextView style="@style/ProgressKey" android:drawableStart="@drawable/progress_missed"
+                                android:text="@string/practice_failed" />
+                        </LinearLayout>
                         <TextView android:id="@+id/progress_goal" style="@style/ProgressKey"
                             android:drawableStart="@drawable/progress_goal" android:visibility="gone" />
                     </LinearLayout>

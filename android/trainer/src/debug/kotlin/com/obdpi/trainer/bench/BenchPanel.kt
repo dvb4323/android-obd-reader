@@ -30,6 +30,7 @@ internal class BenchPanel(private val activity: Activity, private val app: Bench
         isFillViewport = true
         addView(controls)
         if (app.enabled) showControls() else {
+            controls.gravity = Gravity.END
             controls.addView(button(R.string.bench_enable) { app.setEnabled(true, activity) })
         }
     }
@@ -40,12 +41,9 @@ internal class BenchPanel(private val activity: Activity, private val app: Bench
 
     fun attachTo(content: FrameLayout) {
         val screen = content.getChildAt(0)
-        val docked = app.enabled
-        content.addView(this, FrameLayout.LayoutParams(
-            if (docked) MATCH_PARENT else WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END,
-        ))
+        content.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         // Shrink the screen instead of covering it, so nothing under test is hidden.
-        if (docked) addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+        addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val params = screen.layoutParams as FrameLayout.LayoutParams
             if (params.bottomMargin != bottom - top) {
                 params.bottomMargin = bottom - top

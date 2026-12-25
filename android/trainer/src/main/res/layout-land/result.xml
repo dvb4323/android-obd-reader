@@ -1,0 +1,58 @@
+<!-- The buttons stay on screen. Only the result above them scrolls, on a screen too short for it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <com.obdpi.trainer.RoadSceneView android:id="@+id/result_scene"
+        android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_horizontal" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingBottom="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">
+            <LinearLayout android:layout_width="@dimen/side_width" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingTop="16dp">
+                <TextView android:id="@+id/result_title" style="@style/RoadText"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:accessibilityHeading="true" android:gravity="start" android:textSize="@dimen/road_title_size" />
+                <TextView android:id="@+id/result_meta" style="@style/RoadText"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="start" android:textSize="@dimen/road_meta_size" />
+            </LinearLayout>
+            <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginHorizontal="8dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_horizontal" android:orientation="vertical" android:paddingTop="@dimen/heading_top">
+                    <TextView android:id="@+id/result_outcome" style="@style/RoadText"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:accessibilityHeading="true" android:fontFamily="@font/be_vietnam_pro_extrabold"
+                        android:letterSpacing="-0.02" android:textSize="@dimen/result_outcome_size" />
+                    <TextView android:id="@+id/result_advice" style="@style/RoadText"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:background="@drawable/tile"
+                        android:fontFeatureSettings="tnum" android:lineSpacingMultiplier="1.1" android:maxWidth="860dp"
+                        android:paddingHorizontal="20dp" android:paddingVertical="10dp" android:textSize="@dimen/result_advice_size" />
+                    <com.obdpi.trainer.MilestonesView android:id="@+id/result_marks"
+                        android:layout_width="wrap_content" android:layout_height="@dimen/result_marks_height" android:layout_marginTop="14dp" />
+                    <com.obdpi.trainer.BandTimelineView android:id="@+id/result_timeline"
+                        android:layout_width="match_parent" android:layout_height="48dp" android:maxWidth="@dimen/result_timeline_width"
+                        android:layout_marginTop="14dp" android:importantForAccessibility="no" />
+                </LinearLayout>
+            </ScrollView>
+            <LinearLayout android:layout_width="@dimen/side_width" android:layout_height="wrap_content"
+                android:gravity="end" android:orientation="vertical" android:paddingTop="16dp">
+                <TextView android:id="@+id/result_save_message" style="@style/RoadText"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite" android:gravity="end" android:textSize="@dimen/road_meta_size" android:visibility="gone" />
+                <Button android:id="@+id/result_save_retry" style="@style/RoadButton"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/result_save_retry" android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+        <!-- The texts differ in size. Lined up by baseline, the small buttons would hang below the row and be cut. -->
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:baselineAligned="false">
+            <Button android:id="@+id/result_choose" style="@style/ResultButton" android:text="@string/choose" />
+            <Button android:id="@+id/result_details" style="@style/ResultButton"
+                android:enabled="false" android:text="@string/result_details" />
+            <Button android:id="@+id/result_retry" style="@style/RoadMainButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1"
+                android:minWidth="@dimen/result_retry_width" android:text="@string/result_retry" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

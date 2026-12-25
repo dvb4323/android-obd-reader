@@ -13,7 +13,7 @@
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginTop="2dp" android:fontFeatureSettings="tnum" android:textSize="@dimen/road_detail_size" />
     <com.obdpi.trainer.BandTimelineView android:id="@+id/practice_timeline"
-        android:layout_width="380dp" android:layout_height="24dp"
+        android:layout_width="match_parent" android:layout_height="24dp" android:maxWidth="380dp"
         android:layout_marginTop="8dp" android:importantForAccessibility="no" />
     <com.obdpi.trainer.MilestonesView android:id="@+id/practice_marks"
         android:layout_width="wrap_content" android:layout_height="@dimen/road_marks_height"
@@ -24,6 +24,6 @@
     <Button android:id="@+id/practice_resume" style="@style/PrimaryButton"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginTop="12dp" android:fontFamily="@font/be_vietnam_pro_extrabold"
-        android:minWidth="240dp" android:minHeight="76dp"
+        android:minWidth="240dp" android:minHeight="@dimen/button_height"
         android:text="@string/practice_resume" android:textSize="26sp" android:visibility="gone" />
 </LinearLayout>

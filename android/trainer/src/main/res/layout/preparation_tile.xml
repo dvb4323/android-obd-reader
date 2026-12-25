@@ -1,14 +1,15 @@
+<!-- The weight only counts when the row is too narrow: then all tiles shrink alike. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="@dimen/prep_tile_width" android:layout_height="match_parent" android:layout_marginHorizontal="4dp"
+    android:layout_width="@dimen/prep_tile_width" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginHorizontal="4dp"
     android:background="@drawable/tile" android:focusable="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:gravity="center_horizontal" android:importantForAccessibility="noHideDescendants"
-        android:orientation="vertical" android:paddingHorizontal="4dp" android:paddingTop="10dp" android:paddingBottom="8dp">
+        android:orientation="vertical" android:paddingHorizontal="@dimen/prep_tile_padding" android:paddingTop="10dp" android:paddingBottom="8dp">
         <ImageView android:id="@+id/tile_icon" android:layout_width="@dimen/prep_tile_icon" android:layout_height="@dimen/prep_tile_icon" />
         <TextView android:id="@+id/tile_label" style="@style/RoadText"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:textSize="@dimen/prep_tile_text" />
     </LinearLayout>
-    <ImageView android:id="@+id/tile_mark" android:layout_width="20dp" android:layout_height="20dp"
+    <ImageView android:id="@+id/tile_mark" android:layout_width="@dimen/prep_tile_mark" android:layout_height="@dimen/prep_tile_mark"
         android:layout_gravity="top|end" android:layout_margin="3dp" android:importantForAccessibility="no" />
 </FrameLayout>

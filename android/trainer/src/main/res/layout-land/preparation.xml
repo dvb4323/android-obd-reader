@@ -1,25 +1,47 @@
+<!-- Three columns, so the text can never run into the pedals beside it. It scrolls when it is too tall. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:keepScreenOn="true">
     <com.obdpi.trainer.RoadSceneView android:id="@+id/prep_scene"
         android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-    <com.obdpi.trainer.BrakePedalView android:id="@+id/prep_brake"
-        android:layout_width="wrap_content" android:layout_height="match_parent"
-        android:layout_gravity="bottom|start" android:layout_marginStart="16dp"
-        android:layout_marginTop="100dp" android:layout_marginBottom="12dp" />
-    <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/prep_accel"
-        android:layout_width="wrap_content" android:layout_height="match_parent"
-        android:layout_gravity="bottom|end" android:layout_marginEnd="16dp"
-        android:layout_marginTop="100dp" android:layout_marginBottom="12dp" />
-    <com.obdpi.trainer.SteeringWheelView android:id="@+id/prep_wheel"
-        android:layout_width="wrap_content" android:layout_height="match_parent"
-        android:layout_gravity="bottom|end" android:layout_marginEnd="16dp"
-        android:layout_marginTop="100dp" android:layout_marginBottom="12dp" android:visibility="gone" />
-    <include layout="@layout/preparation_header" />
-    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginHorizontal="170dp" android:layout_marginTop="@dimen/heading_top">
-        <include layout="@layout/preparation_text" />
-    </FrameLayout>
-    <include layout="@layout/preparation_buttons"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="8dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:baselineAligned="false" android:paddingHorizontal="16dp">
+        <LinearLayout android:layout_width="@dimen/side_width" android:layout_height="match_parent"
+            android:orientation="vertical" android:paddingTop="16dp" android:paddingBottom="12dp">
+            <TextView android:id="@+id/prep_title" style="@style/RoadText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:accessibilityHeading="true" android:gravity="start" android:textSize="@dimen/road_title_size" />
+            <TextView android:id="@+id/prep_meta" style="@style/RoadText"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:ellipsize="end" android:gravity="start" android:maxLines="2"
+                android:textSize="@dimen/road_meta_size" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:layout_marginTop="8dp">
+                <com.obdpi.trainer.BrakePedalView android:id="@+id/prep_brake"
+                    android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="bottom|start" />
+            </FrameLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginHorizontal="8dp" android:gravity="center_horizontal" android:orientation="vertical">
+            <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="@dimen/heading_top">
+                    <include layout="@layout/preparation_text" />
+                </FrameLayout>
+            </ScrollView>
+            <include layout="@layout/preparation_buttons"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginVertical="8dp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="@dimen/side_width" android:layout_height="match_parent"
+            android:gravity="end" android:orientation="vertical" android:paddingTop="12dp" android:paddingBottom="12dp">
+            <Button android:id="@+id/prep_back" style="@style/RoadButton"
+                android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/prep_change" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:layout_marginTop="12dp">
+                <com.obdpi.trainer.AcceleratorPedalView android:id="@+id/prep_accel"
+                    android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="bottom|end" />
+                <com.obdpi.trainer.SteeringWheelView android:id="@+id/prep_wheel"
+                    android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="bottom|end"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
 </FrameLayout>

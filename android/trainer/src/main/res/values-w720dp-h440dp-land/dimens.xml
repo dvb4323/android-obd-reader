@@ -1,0 +1,36 @@
+<resources>
+    <dimen name="chooser_heading_size">32sp</dimen>
+    <dimen name="chooser_exercise_size">26sp</dimen>
+    <dimen name="chooser_summary_size">18sp</dimen>
+    <dimen name="road_cue_size">44sp</dimen>
+    <dimen name="road_detail_size">22sp</dimen>
+    <dimen name="chooser_card_gap">8dp</dimen>
+    <dimen name="prep_tile_width">112dp</dimen>
+    <dimen name="prep_tile_icon">40dp</dimen>
+    <dimen name="prep_tile_text">15sp</dimen>
+    <dimen name="result_outcome_size">56sp</dimen>
+    <dimen name="result_advice_size">26sp</dimen>
+    <dimen name="result_marks_height">80dp</dimen>
+    <dimen name="heading_top">12dp</dimen>
+    <dimen name="road_trend_size">20sp</dimen>
+    <integer name="chooser_columns">4</integer>
+    <dimen name="button_height">76dp</dimen>
+    <dimen name="button_padding">24dp</dimen>
+    <dimen name="button_text">22sp</dimen>
+    <dimen name="button_small_text">20sp</dimen>
+    <dimen name="button_main_text">24sp</dimen>
+    <dimen name="buttons_over_road">92dp</dimen>
+    <dimen name="road_title_size">22sp</dimen>
+    <dimen name="road_meta_size">16sp</dimen>
+    <dimen name="road_text_top">12dp</dimen>
+    <dimen name="road_marks_height">52dp</dimen>
+    <dimen name="pause_icon_size">64dp</dimen>
+    <dimen name="practice_pause_size">20sp</dimen>
+    <dimen name="side_width">168dp</dimen>
+    <dimen name="prep_tile_mark">20dp</dimen>
+    <integer name="label_and_choices">0</integer>
+    <dimen name="label_gap">0dp</dimen>
+    <dimen name="prep_tile_padding">4dp</dimen>
+    <dimen name="choice_padding">18dp</dimen>
+    <dimen name="learner_max_width">260dp</dimen>
+</resources>

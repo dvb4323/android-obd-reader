@@ -9,7 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.widget.LinearLayout
+import android.widget.GridLayout
 import android.widget.TextView
 import com.obdpi.client.VehicleClient
 import kotlin.math.PI
@@ -78,7 +78,7 @@ class ChooseExerciseActivity : TrainerActivity() {
         findViewById<View>(R.id.settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        val list = findViewById<LinearLayout>(R.id.exercises)
+        val list = findViewById<GridLayout>(R.id.exercises)
         for (exercise in Exercise.entries) {
             val card = layoutInflater.inflate(R.layout.exercise_card, list, false)
             card.clipToOutline = true
