@@ -95,6 +95,25 @@ def test_match_score_rules():
     assert match_score(VehicleConfig(name="a", wmi=["WBA"]), "WBA123") == 0
 
 
+EU_VIN = "WBA8E11050K123456"  # BMW sản xuất ở châu Âu: "0" ở ký tự 10 = VIN không ghi năm model
+
+
+def test_bmw_profile_covers_bmw_wmis_and_vins_without_year(root):
+    """bmw_fg nhận mọi WMI xe con BMW của data/wmi.json (Đức, Thái Lan, Malaysia, Mexico...). VIN châu Âu không ghi
+    năm thì `years` không kiểm được: không cộng điểm, KHÔNG loại (trước đây BMW nhập từ Đức rơi về OBD chung)."""
+    import json
+
+    wmi = json.loads((root / "src/obdpi/data/wmi.json").read_text(encoding="utf-8"))
+    lib = VehicleLibrary(root / "vehicles")
+    v = lib.get("bmw_fg").vehicle
+    assert sorted(v.wmi) == sorted(k for k, make in wmi.items() if make.startswith("BMW"))
+    for vin in (EU_VIN, "MMF8E11050K123456", "PM18E11050K123456", "3MW5R1C05L8B12345"):  # Đức, Thái, Malaysia, Mexico
+        assert lib.match(vin).id == "bmw_fg", vin
+    assert match_score(v, EU_VIN) == 2  # không ghi năm: không +1, không loại
+    assert match_score(v, VIN_X3) == 3  # "L" = 2020, trong khoảng
+    assert match_score(v, "WBAWY31051L123456") == 0  # "1" = 2001, ngoài khoảng 2008–2035
+
+
 def test_library_match_prefers_specific_profile(tmp_path, root):
     vdir = tmp_path / "vehicles"
     write(vdir, "bmw_fg.yaml", (root / "vehicles" / "bmw_fg.yaml").read_text(encoding="utf-8"))

@@ -8,7 +8,7 @@ The lower layer ("vehicle gateway") of a driving-trainer system for a university
 
 The same gateway exists twice:
 - `android/` (Kotlin): **the main product**. It runs on a Raspberry Pi 4 with AOSP 16 (KonstaKANG build, Android 16, API 36); LineageOS 23.2 (same API level) also works. It is a plain APK: no platform signing, no root, no AOSP-specific code.
-- `src/obdpi/` + `main.py` (Python): laptop tooling (`probe`, `record`, `analyze --rank`, `udsscan`, `vehicles`, `mock`, `soak`, `bench`). It is also the reference implementation the Kotlin tests mirror, and a fallback gateway on Raspberry Pi OS (systemd).
+- `src/obdpi/` + `main.py` (Python): laptop tooling (`probe`, `record`, `analyze --rank`, `udsscan`, `btsnoop`, `vehicles`, `mock`, `soak`, `bench`). It is also the reference implementation the Kotlin tests mirror, and a fallback gateway on Raspberry Pi OS (systemd).
 
 Code comments, docs, log messages and user-facing errors are in Vietnamese. Keep new ones in Vietnamese.
 
@@ -18,12 +18,14 @@ Code comments, docs, log messages and user-facing errors are in Vietnamese. Keep
 ```bash
 python -m venv .venv && .venv\Scripts\activate      # Linux: source .venv/bin/activate
 pip install -e ".[dev]"                             # tests import `obdpi`, so the package must be installed
-pytest                                              # ~130 tests, ~25 s, no hardware
+pytest                                              # ~170 tests, ~30 s, no hardware
 pytest tests/test_elm.py::test_query_refuses_write_services   # single test
 python main.py mock                                 # simulator + ws://localhost:8765
 python main.py run -c config/vgate_icar_pro_2s.yaml
 python main.py analyze logs/x.log --markers logs/x_markers.csv --rank
 python main.py udsscan --serial COM5                # BMW DID discovery (interactive); --analyze logs/uds_x.json offline
+python main.py udsscan --serial COM5 --scheme toyota   # Toyota: 7E0/7E1/7B0/7C0... + body ECUs behind 750, LIDs 21xx
+python main.py btsnoop logs/btsnoop_hci.log --yaml    # learn another app's ELM commands from an Android HCI snoop log
 python main.py udsscan --analyze logs/uds_x.json --save-vehicle "BMW X3 của tôi"   # scan -> vehicles/<slug>.yaml
 python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle auto   # auto | generic | <id> | path.yaml
 python main.py vehicles --vin WBAWY3105L0123456 --check             # list profiles, show VIN match, merge-check all
@@ -35,12 +37,12 @@ On Windows, Vietnamese characters in the path break the Gradle/JVM classpath, so
 ```bat
 set "JAVA_HOME=D:\Android Studio\Android\jbr"
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test                                   :: 79 JVM tests, no device needed
+gradlew :core:test :client:test                                   :: ~100 JVM tests, no device needed
 gradlew :core:test --tests "com.obdpi.core.ElmTest"                :: one class
 gradlew :core:test --tests "com.obdpi.core.ElmTest.queryRefusesWriteServices"
 gradlew :gateway:assembleDebug                                    :: gateway/build/outputs/apk/debug/gateway-debug.apk
 ```
-Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `VehicleTest`, `ClientTest`.
+Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `UdsScanToyotaTest`, `ToyotaPollTest`, `VehicleTest`, `FingerprintTest`, `ClientTest`.
 
 Install on the Pi (AOSP 16, ADB over Wi-Fi): `scripts\pi_install.bat <pi-ip>`. It runs `adb connect`, installs the gateway (+ `:trainer` APK if built), grants BLUETOOTH_CONNECT/POST_NOTIFICATIONS, whitelists from doze, and launches the app once so `BootReceiver` works. Do not run it during development checks: it installs onto whatever device ADB sees.
 
@@ -90,10 +92,12 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - `vehicles/*.yaml` (vehicle profiles, `docs/VEHICLES.md`): an optional second layer merged over an adapter profile by `load_config(base, vehicle)` / `ConfigLoader.load(base, vehicle)`.
   - Dicts merge recursively. Lists and scalars replace. `decoder` is replaced whole. A relative `decoder.dbc` resolves against the vehicle file's directory.
   - **Whitelist**: only `vehicle`, `transport.elm` (no `link`) and `decoder`. A vehicle file containing interlock/state/publisher/logging is rejected, so imported files cannot weaken safety. Keep it that way.
-  - Auto-pick by VIN: `vin_pattern` = 4 (pattern only, no wmi fallback), else `wmi` = 2; `years` gives +1 or disqualifies; ties go to the file name.
+  - Auto-pick = VIN + fingerprint: `vin_pattern` = 4 (pattern only, no wmi fallback), else `wmi` = 2; `vehicle.fingerprint` (≤ 8 read-only probes) all positive +3, any NRC 11/12/31 or wrong `length` → 0; `years` gives +1 or disqualifies (a VIN with no model year, e.g. European BMW `0` at position 10, does neither); VIN rules that contradict the read VIN → 0; ties go to the file name. Probe safety (`sendable_probes` / `sendableProbes`): VIN contradicts → nothing sent; VIN matches → all probes; no VIN or no VIN rules → only ISO 15765-4 standard IDs `7E0..7E7` (rx +8, no ext addressing). Keep it that way.
+  - Python runs probes before connecting the gateway (`identify()` for `--vehicle auto`); Android runs them in `ElmTransport.vehicleInfo` from `ElmConfig.fingerprints` (runtime-only, never read from YAML) and `GatewayService.autoSwitch` uses `Vehicles.autoChoice` (keeps the running profile unless contradicted, at most 3 switches per Start). Results stay internal (`VehicleInfo.fingerprint` is not in the contract).
+  - `data/wmi.json` maps WMI → make string starting with the brand; `scheme_for_vin` / `UdsScheme.forVin` pick the scan scheme (Toyota/Lexus → toyota, BMW/MINI/Rolls-Royce → bmw); `udsscan --scheme auto` is the default.
   - `AppConfig.vehicle_id` / `vehicleId` = file stem, `""` = none. A simulator base is a ConfigError in Python; Android skips the vehicle choice.
-  - Android `Prefs.vehicle` = `auto` | `generic` | id. In auto mode `GatewayService` restarts the gateway when `Gateway.onVehicleInfo` brings a VIN that matches a different profile. Profiles that fail to load are skipped until the next Start.
-  - Tests: `test_vehicles.py` / `VehicleTest` (every shipped profile must merge onto every elm adapter profile).
+  - Android `Prefs.vehicle` = `auto` | `generic` | id. In auto mode `GatewayService` restarts the gateway when `Gateway.onVehicleInfo` brings VIN/fingerprint evidence for a different profile. Profiles that fail to load are skipped until the next Start.
+  - Tests: `test_vehicles.py` / `VehicleTest` (every shipped profile must merge onto every elm adapter profile), `test_fingerprint.py` / `FingerprintTest`.
 - `dbc/*.dbc`: `vehicle.dbc` is still an empty template (Phase 2 not done). That is why `decoder.signals: {}` in `vgate_icar_pro_2s.yaml`: on the real car only PIDs (rpm, speed, accel) work for now, and the interlock reports `gear_unknown` / `parking_brake_unknown` by design.
 - `src/obdpi/data/*.json` (VIN/DTC tables): the Kotlin `core` uses this directory as a resources srcDir.
 - Kotlin tests read the repo's `config/` and `dbc/` through the system property `obdpi.repoRoot`.
@@ -105,7 +109,7 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - `vehicle` (in `hello`, `vehicle_info`, `get_vehicle_info`) always carries `profile: {"id","name"}` (`generic` / `simulator` / vehicle id), set by `profile_info()` / `Vehicles.profileInfo()`. `get_status` has `vehicle_profile`.
 
 ### Safety invariants (covered by tests; do not weaken)
-- **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,22}` in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation.
+- **Read-only bus access.** `READ_ONLY_SERVICES = {01,02,03,06,07,09,0A,19,21,22}` (21 = KWP ReadDataByLocalIdentifier, Toyota) in `elm/protocol.py` and `Elm327.kt`. `query()` refuses anything else, and so does poll-request validation.
 - **Fail-safe interlock.** Missing or stale data counts as unsafe. It fails immediately and recovers only after `recover_s` of continuous OK (reason `settling`). By default `allowed_gears: ["N"]`, and the real-car and mock profiles set `require_parking_brake: true` (in N an automatic has no mechanical lock).
 - **Freshness.** CAN signals go stale after `stale_s` (0.5 s), polled PIDs after `max(poll_stale_s, max_age)`. The ELM transport sets `max_age` from each PID's `every` and the measured round time.
 
@@ -114,8 +118,11 @@ Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `cl
 - Monitor filters come from the decoder's `wanted_ids` plus `monitor_ids`. STN filters (`STFAP`/`STFPA`) are auto-detected, with a fallback to ELM `ATCRA` or `ATCF`+`ATCM`. On `BUFFER FULL` the monitor restarts, with a storm backoff.
 - `hybrid` with no IDs to filter runs as `poll`. PID bitmap support is only concluded for ranges that were actually read.
 - CAN Extended Addressing (BMW F/G: send on `6F1` with the ECU address as byte 0, reply on `0x600+addr` starting with `F1`): a poll entry with `ext_addr` makes `query()` set `ATCEA` plus custom flow control (`ATFCSH/FCSD/FCSM1`). A later standard query turns them off again. Multi-frame replies cut by `response count = 1` raise `IncompleteResponse` and are re-read in full.
-- DID discovery for such cars: `uds_scan.py` / `core/uds/UdsScan.kt`. Steps: find ECUs → scan DID ranges → labelled snapshots → byte/bit/word analysis → suggested poll YAML. The session JSON format is shared by both. On Android it is `UdsScanActivity` ("Dò DID BMW"), whose worker state lives in `UdsScanHolder`; the gateway must be stopped because it holds the Bluetooth socket.
-- Byte-level fakes: `tests/fake_elm.py` and `android/core/src/test/.../FakeElm.kt`. `BmwFakeElm` (both) answers only when SH/CEA/CRA/flow control are set the way a real BMW needs.
+- Toyota addressing: standard diagnostic ECUs (`7E0/7E1/7B0/7C0…`) answer at tx+8; body ECUs behind `750` take the ECU address as byte 0 and answer on `758` with that same address as byte 0, so a poll entry sets `ext_addr` **and** `ext_rx` (the byte to strip, default `F1`). Toyota XP150 data is mostly service `0x21` (`21xx` → `61 xx`).
+- Poll rounds: entries sharing (request, header, rx, ext_addr, ext_rx) query the ECU once per round (cache in `_poll_round` / `pollRound`, failures included). PID entries sharing a `signal` act as fallbacks: only the first one the car's bitmap supports runs (`_apply_fallbacks` / `applyFallbacks`); with no bitmap the first runs.
+- Diagnostic discovery: `uds_scan.py` / `core/uds/UdsScan.kt`, with a per-brand `Scheme` (`bmw` | `toyota`: addressing, labels like `18` / `7E1` / `750+40`, presets, ECU hints). Steps: find ECUs → scan DID/LID ranges → labelled snapshots → byte/bit/word analysis → suggested poll YAML. The session JSON (v2 adds `scheme`; v1 = bmw) is shared by both. The Toyota scheme never sweeps arbitrary 7xx IDs (could collide with real bus messages). On Android it is `UdsScanActivity` ("Dò dữ liệu chẩn đoán", brand picker), whose worker state lives in `UdsScanHolder`; the gateway must be stopped because it holds the Bluetooth socket.
+- `btsnoop.py` (`btsnoop` CLI, Python only): parses an Android HCI snoop log (ACL → L2CAP → RFCOMM → ELM lines) to learn which read requests another app sends to our car. Observe traffic only; never embed or copy another app's code or data.
+- Byte-level fakes: `tests/fake_elm.py` and `android/core/src/test/.../FakeElm.kt`. `BmwFakeElm` / `ToyotaFakeElm` (both) answer only when SH/CEA/CRA/flow control are set the way the real car needs.
 
 ## Conventions
 - `.gitattributes` forces LF for `.py .kt .kts .yaml .dbc .json .md .sh .service` and CRLF for `.bat`.

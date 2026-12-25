@@ -120,7 +120,8 @@ class ConfigTest {
         assertEquals("hybrid", vgate.transport.elm.mode)
         assertEquals("rfcomm", vgate.transport.elm.link.type)
         assertEquals("1", vgate.transport.elm.link.channel)
-        assertEquals(listOf("0C", "0D", "5A", "11", "05", "42"), vgate.transport.elm.poll.map { it.pid })
+        assertEquals(listOf("0C", "0D", "5A", "49", "11", "05", "42"), vgate.transport.elm.poll.map { it.pid }) // 49: ga dự phòng khi xe không có 5A
+        assertEquals(listOf(15.0, 80.0), vgate.transport.elm.poll[3].calib)
         assertEquals(20, vgate.transport.elm.poll.last().every)
         assertEquals(listOf("N"), vgate.interlock.allowedGears)
         assertTrue(vgate.interlock.requireParkingBrake)

@@ -10,7 +10,7 @@ App UI (`:trainer`) kết nối tới địa chỉ mặc định đó (`VehicleC
 Thông số APK:
 - Bản debug tự ký, cần Android 8.0+ (minSdk 26).
 - Package `com.obdpi.gateway`, versionCode 4.
-- SHA-256 `97035c5172ac4c8515086cacea617e831968dba0279d61c30e6a3cb41461d910`.
+- SHA-256 `e0fd48fb3c893b94007173984565c87959ce5807cf69503f3ad2f9941d59e5c1`.
 
 ## 1. Cài đặt
 
@@ -48,14 +48,14 @@ Xem dữ liệu từ PC:
    - Vgate chỉ nhận **một** kết nối một lúc. Tắt các app OBD khác (Car Scanner, Torque…), và không để Pi kết nối cùng lúc.
 2. Chọn trong app:
    - Hồ sơ: `vgate_icar_pro_2s.yaml`.
-   - Xe: **Tự nhận theo VIN**, **OBD chung**, hoặc chọn tay (ví dụ **Toyota Vios**).
+   - Xe: **Tự nhận (VIN + vân tay)**, **OBD chung**, hoặc chọn tay (ví dụ **Toyota Vios**). Sau khi dò xe bằng **Dò dữ liệu chẩn đoán** và lưu hồ sơ, chế độ Tự nhận chọn đúng hồ sơ đó mỗi lần cắm vào xe.
    - **Chọn thiết bị** → `Android-Vlink`.
 3. Bấm **Start**.
 4. Trên điện thoại: Cài đặt → Ứng dụng → OBD Gateway → Pin → **Không hạn chế**. Xiaomi bật thêm **Tự khởi động**. Nếu không, máy tắt gateway khi màn hình tắt.
 
 Dữ liệu sẽ có những gì:
 - **OBD chung** chỉ có vòng tua, tốc độ, ga. Không có cần số và phanh tay, nên `interlock.ok = false` với lý do `gear_unknown` / `parking_brake_unknown`. Đây là **thiết kế an toàn**: UI phải hiện "chưa an toàn" và không cho chạy bài.
-- Hồ sơ **Toyota Vios** đọc thêm cần số, phanh tay, vô-lăng, phanh, xi-nhan, dây an toàn, cửa. Hồ sơ này **chưa được kiểm chứng trên xe thật** (xem `docs/VEHICLES.md`).
+- Hồ sơ **Toyota Vios** đọc cần số, phanh tay, vô-lăng, phanh, xi-nhan, dây an toàn, cửa bằng cách **nghe CAN**. Cách này cần adapter có lọc STN. **Với Vgate** thì adapter tràn bộ đệm (`BUFFER FULL` trên màn hình chính) và chỉ còn rpm. Các tín hiệu đó phải lấy bằng **hỏi–đáp chẩn đoán**: dò bằng nút **Dò dữ liệu chẩn đoán** (Hãng xe = Toyota), rồi dán dòng tìm được vào hồ sơ (`docs/REVERSE_ENGINEERING.md` §6.2). Hồ sơ **chưa được kiểm chứng trên xe thật** (xem `docs/VEHICLES.md`).
 
 ## 4. Bản 0.4.0 có gì mới với app UI
 
@@ -64,7 +64,7 @@ Dữ liệu sẽ có những gì:
   - `vehicle_profile` trong `get_status`.
 
   `VehicleClient` trên nhánh `trainer` có `ignoreUnknownKeys = true`, nên **không cần sửa code**.
-- Ở chế độ **Tự nhận theo VIN**, gateway có thể tự khởi động lại **một lần** sau khi đọc VIN, để chuyển sang hồ sơ xe khớp với xe.
+- Ở chế độ **Tự nhận (VIN + vân tay)**, gateway có thể tự khởi động lại (thường **một lần**, tối đa 3 lần mỗi lần Start) sau khi đọc VIN và vân tay, để chuyển sang hồ sơ xe khớp với xe.
   - WebSocket sẽ ngắt vài giây. `VehicleClient` tự nối lại (0,5 → 5 s).
   - Trong lúc đó `latest()` trả `null`, nên bài tập phải tạm dừng, đúng như quy tắc hiện có.
 
@@ -75,6 +75,7 @@ Dữ liệu sẽ có những gì:
 | App UI không nhận dữ liệu | Gateway đã Start chưa (thanh thông báo có `ws://127.0.0.1:8765`)? App UI có quyền `INTERNET` và `android:usesCleartextTraffic="true"` không? |
 | Không kết nối được Vgate | Đã ghép đôi chưa? Có app hoặc máy nào khác đang giữ kết nối không? Đã cấp quyền Bluetooth chưa? |
 | Gateway tự tắt khi khóa màn hình | Chưa đặt Pin → Không hạn chế |
+| Trên xe thật chỉ có vòng tua | Xem dòng `ELM … BUFFER FULL n` trên màn hình chính. Nếu `n` tăng liên tục, adapter không lọc kịp CAN: dùng poll chẩn đoán (mục 3) |
 | Cần log | `adb logcat -s obdpi` |
 
 Build lại từ mã nguồn (nhánh `bmw-uds`): xem `android/README.md`, lệnh `gradlew :gateway:assembleDebug`.

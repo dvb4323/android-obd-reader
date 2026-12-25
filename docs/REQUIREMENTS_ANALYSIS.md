@@ -88,8 +88,8 @@ GVHD yêu cầu bắt buộc Android, nên chọn **B**:
 | # | Rủi ro | Khả năng | Ảnh hưởng | Giảm thiểu |
 |---|---|---|---|---|
 | K1 | **Bluetooth SPP tới Vgate trên Android/Pi4** chưa thử thật | TB | Cao | Ba cách mở socket (secure / insecure / kênh). Thử ngay buổi đầu flash (ANDROID_SETUP §5–6). Dự phòng: phương án A (Pi OS, đã có sẵn) |
-| K2 | Xe có **gateway**: cổng OBD không có broadcast vô-lăng/phanh | TB | Cao | `probe` báo `NO_BROADCAST` → Path B (UDS 0x22, cấu hình được trong `poll`) hoặc Path C (đấu dây, chỉ ở bản Python/Pi OS) |
-| K3 | Vgate nghe CAN có lọc không ổn định (`BUFFER FULL`) | TB | TB | Filter theo DBC, `hybrid`, thống kê `buffer_full`; đổi adapter chỉ cần đổi config |
+| K2 | Xe có **gateway**: cổng OBD không có broadcast vô-lăng/phanh | TB | Cao | `probe` báo `NO_BROADCAST` → Path B (hỏi–đáp chẩn đoán chỉ đọc: UDS 0x22, Toyota 0x21; cấu hình được trong `poll`, tự dò bằng `udsscan` / màn hình Dò dữ liệu chẩn đoán) hoặc Path C (đấu dây, chỉ ở bản Python/Pi OS) |
+| K3 | Vgate nghe CAN có lọc không ổn định (`BUFFER FULL`) | **Đã xảy ra** (Vios, 12/2026: chỉ đọc được rpm) | Cao | Vgate không có lọc STN: mask ELM mở ~1024/2048 ID. Dùng Path B (`mode: poll`, mỗi câu hỏi lọc đúng 1 ID bằng `ATCRA`, không nghe bus); tìm lệnh bằng `udsscan --scheme toyota` hoặc HCI snoop (`btsnoop`). Thống kê `buffer_full` hiện trên màn hình chính. Hoặc đổi adapter STN, chỉ cần đổi config |
 | K4 | **Phanh tay không có trên CAN** (xe đời cũ dùng dây cứng vào đồng hồ) | TB | TB | Interlock sẽ chặn với `parking_brake_unknown`. Khi đó đặt `require_parking_brake: false` và đưa "kéo phanh tay" vào quy trình người hướng dẫn |
 | K5 | Góc lái chỉ có trên chassis CAN | TB | Cao | Giống K2 |
 | K6 | Dữ liệu hỏng qua Bluetooth làm chấm điểm sai | TB | TB | Parser kiểm tra cấu trúc + độ rộng ID theo protocol; decoder loại frame thiếu byte; `valid`/stale |

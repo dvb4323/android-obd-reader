@@ -52,7 +52,18 @@ decoder:                           # tuỳ chọn: xe phát CAN ra cổng OBD (k
 - Key lạ vẫn bị bắt như mọi file config khác.
 - Lệnh gửi xe vẫn đi qua whitelist chỉ-đọc (`01 02 03 06 07 09 0A 19 22`). File xe không thể thêm lệnh ghi.
 
-## Tự nhận theo VIN
+## Tự nhận xe: VIN + vân tay
+
+VIN chỉ chắc chắn cho biết **hãng và nơi lắp ráp** (3 ký tự đầu, WMI; ví dụ `RL4` = Toyota Motor Vietnam). Ký tự 4–8 mỗi hãng mã hoá một kiểu, không có chuẩn chung, nên VIN không phân biệt được hai dòng xe cùng nhà máy (Vios / Innova / Corolla Cross…). Ngoài ra có xe không trả lời VIN (09 02). Vì vậy hồ sơ có thể khai báo thêm **vân tay**: vài câu hỏi CHỈ ĐỌC mà chỉ đúng dòng xe đó trả lời dương tính.
+
+```yaml
+vehicle:
+  name: "Vios của tôi"
+  vin_pattern: "^RL4B29F3"
+  fingerprint:                                   # tối đa 8 câu; hồ sơ tạo từ phiên dò tự có
+    - { header: "7E1", rx: "7E9", request: "2181", length: 3 }           # length: số byte dữ liệu sau "61 81"
+    - { header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21A7", length: 8 }
+```
 
 Điểm khớp của mỗi hồ sơ (0 = không khớp):
 
@@ -60,8 +71,18 @@ decoder:                           # tuỳ chọn: xe phát CAN ra cổng OBD (k
 |---|---|
 | `vin_pattern` khớp | 4 (có `vin_pattern` thì **chỉ** xét pattern, không xét `wmi`) |
 | không có `vin_pattern`, `wmi` chứa 3 ký tự đầu VIN | 2 |
-| có `years` | +1 nếu năm model nằm trong khoảng, **0** nếu nằm ngoài |
-| không có `vin_pattern` lẫn `wmi` | 0 (chỉ chọn tay) |
+| vân tay: mọi câu được phép hỏi đều trả lời dương tính (đúng `length` nếu có) | +3 |
+| vân tay: một câu trả lời "không có" (NRC 11/12/31) hoặc sai độ dài | **0**, kể cả khi VIN khớp |
+| có `years` (và đọc được VIN) | +1 nếu năm model nằm trong khoảng, **0** nếu nằm ngoài. VIN không ghi năm (BMW sản xuất ở châu Âu để `0` ở ký tự 10): không cộng, không loại |
+| có luật VIN mà VIN đọc được không khớp | 0 (VIN mạnh hơn vân tay) |
+| không có `vin_pattern`, `wmi` lẫn `fingerprint` | 0 (chỉ chọn tay) |
+
+Câu hỏi nào được gửi tới một chiếc xe **chưa biết** (an toàn trước hết):
+- VIN đọc được và **không khớp** luật VIN của hồ sơ: không hỏi gì.
+- VIN khớp: hỏi mọi câu của hồ sơ, kể cả kiểu riêng của hãng (`6F1` + địa chỉ BMW, `750` + địa chỉ Toyota).
+- Không đọc được VIN, hoặc hồ sơ không có luật VIN: **chỉ** hỏi ECU chẩn đoán chuẩn ISO 15765-4 (`7E0`..`7E7`, trả lời ở +8). Mọi xe OBD-II dành các ID này cho chẩn đoán, nên câu hỏi không trùng message thật trên bus.
+- Tối đa 32 câu mỗi lần kết nối (mọi hồ sơ cộng lại, câu trùng chỉ gửi một lần). Tất cả đi qua whitelist chỉ-đọc.
+- Không ai trả lời (ECU chưa thức, NRC "đang bận") thì **chưa kết luận**: không cộng, không trừ điểm.
 
 Gateway chọn hồ sơ có điểm cao nhất. Hoà điểm thì file có tên đứng trước (theo thứ tự chữ cái) thắng. Ví dụ với VIN `WBAWY3105L...`:
 - hồ sơ `x3_cua_toi` (`vin_pattern: "^WBAWY310"`) được 4 điểm;
@@ -70,8 +91,24 @@ Gateway chọn hồ sơ có điểm cao nhất. Hoà điểm thì file có tên 
 
 Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
 
+### BMW: tự nhận ra sao
+
+| Tình huống | Kết quả |
+|---|---|
+| Chưa dò xe, VIN đọc được, WMI của BMW (`WBA`, `WBS`, `WBX`, `WBY`, `WB5`, Mỹ `4US/5UM/5UX/5YM`, Mexico `3MF/3MW`, Brazil `98M`, Nam Phi `ABM`, Trung Quốc `LBV`, Thái Lan `MMF`, Malaysia `PM1`) | `bmw_fg`: chỉ PID chuẩn (rpm, tốc độ, ga…), protocol 6 cố định |
+| Đã dò xe (hồ sơ có `vin_pattern` + `fingerprint`), cắm lại đúng chiếc đó | Hồ sơ đã dò: 4 (VIN) + 3 (vân tay) = 7 điểm, thắng `bmw_fg` (2–3 điểm) |
+| Cùng 8 ký tự đầu VIN nhưng ECU trả "không có" DID của vân tay (phần mềm / hộp số khác) | Hồ sơ đã dò bị loại, về `bmw_fg` |
+| BMW không đọc được VIN | OBD chung. Vân tay BMW gửi trên `6F1` + địa chỉ ECU, không phải ECU chuẩn `7E0..7E7`, nên không bao giờ gửi tới xe chưa biết. Chọn tay Xe = hồ sơ BMW |
+
+- BMW châu Âu (nhập từ Đức) để `0` ở ký tự 10 của VIN, tức VIN không ghi năm model. `years` khi đó không kiểm được: không cộng, không loại. Trước bản này, `bmw_fg` bị loại oan với những xe đó.
+- Ký tự 4–8 của VIN BMW là mã riêng của hãng (dòng xe, thân, động cơ). Không có bảng tra công khai, nên hồ sơ dò ra dùng chính 8 ký tự đầu VIN của chiếc xe đã dò.
+- WMI của xe bạn không có trong danh sách: thêm vào `wmi` của `vehicles/bmw_fg.yaml` trên máy (không cần build lại APK), hoặc chọn tay.
+
 - **Android**: ô "Xe" có các lựa chọn:
-  - "Tự nhận theo VIN" (mặc định). Gateway kết nối và đọc VIN. Nếu hồ sơ khớp khác hồ sơ đang chạy, gateway chạy lại với hồ sơ đó và nhớ lại cho lần Start sau.
+  - "Tự nhận (VIN + vân tay)" (mặc định). Gateway kết nối, đọc VIN rồi hỏi vân tay của các hồ sơ có `fingerprint`. Nếu hồ sơ khớp khác hồ sơ đang chạy, gateway chạy lại với hồ sơ đó và nhớ lại cho lần Start sau.
+    - Không đọc được VIN và vân tay không ai trả lời: giữ hồ sơ đang chạy.
+    - Hồ sơ đang chạy không bị bác bỏ (VIN không mâu thuẫn, vân tay không sai) mà điểm không thấp hơn: giữ. Vân tay của nó lần này chưa ai trả lời: chỉ đổi khi hồ sơ khác được vân tay **xác nhận**.
+    - Tối đa 3 lần đổi hồ sơ mỗi lần Start, để không khởi động lại mãi.
   - "OBD chung".
   - Một hồ sơ cụ thể.
 
@@ -81,7 +118,7 @@ Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
   python main.py vehicles                                 # liệt kê + luật tự nhận
   python main.py vehicles --vin WBAWY3105L0123456         # xem điểm từng hồ sơ và hồ sơ được chọn
   python main.py vehicles --check                         # ghép thử MỌI hồ sơ lên config/vgate_icar_pro_2s.yaml
-  python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle auto     # đọc VIN trước rồi chọn
+  python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle auto     # đọc VIN + vân tay trước rồi chọn
   python main.py run -c config/vgate_icar_pro_2s.yaml --vehicle bmw_fg   # chọn tay
   python main.py replay logs/x.log -c config/re_capture.yaml --vehicle xe_cua_toi
   ```
@@ -103,8 +140,8 @@ Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
 
 | id | Xe | Tự nhận | Có gì |
 |---|---|---|---|
-| `bmw_fg` | BMW có D-CAN (~2008+, ví dụ X3 F25/G01) | WMI `WBA WBS WBX WBY 5UX 5YM 4US LBV`, năm 2008–2035 | Chỉ PID chuẩn, protocol 6 cố định. Cần dò DID cho cần số / phanh / phanh tay / góc lái |
-| `toyota_vios` | Toyota Vios XP150 số tự động (2014–2023) | Chưa bật (chỉ chọn tay). Điền `vin_pattern` sau khi đọc VIN | Đủ 8 tín hiệu + 2 tín hiệu đối chiếu, `dbc/toyota_vios.dbc`. **Tổng hợp từ tài liệu Toyota khác, chưa kiểm chứng trên Vios** (mục dưới) |
+| `bmw_fg` | BMW có D-CAN (~2008+, ví dụ X3 F25/G01) | 16 WMI của BMW (Đức, Mỹ, Mexico, Brazil, Nam Phi, Trung Quốc, Thái Lan, Malaysia), năm 2008–2035 (bỏ qua khi VIN không ghi năm) | Chỉ PID chuẩn, protocol 6 cố định. Cần dò DID cho cần số / phanh / phanh tay / góc lái |
+| `toyota_vios` | Toyota Vios XP150 số tự động (2014–2023) | Chưa bật (chỉ chọn tay). Điền `vin_pattern` sau khi đọc VIN | Đủ 8 tín hiệu + 2 tín hiệu đối chiếu, `dbc/toyota_vios.dbc` (cần adapter lọc STN). Khối mẫu poll chẩn đoán `21xx` cho Vgate (điền sau khi dò). **Tổng hợp từ tài liệu Toyota khác, chưa kiểm chứng trên Vios** (mục dưới) |
 
 Xe không khớp hồ sơ nào thì chạy **OBD chung** (đúng hồ sơ adapter): PID chuẩn chạy được trên mọi xe từ khoảng năm 2008. Interlock báo `gear_unknown` / `parking_brake_unknown` cho tới khi xe có hồ sơ đầy đủ. Đây là đúng thiết kế fail-safe.
 
@@ -133,12 +170,14 @@ Hai lưu ý khi viết mapping (đã áp dụng trong `toyota_vios.yaml`):
 
 ### Kiểm chứng trên xe (BẮT BUỘC trước khi dùng cho thử thách)
 
-Xe đứng yên, kéo phanh tay, nổ máy. Chọn hồ sơ `vgate_icar_pro_2s.yaml`, Xe = **Toyota Vios**, rồi Start.
+Xe đứng yên, kéo phanh tay, nổ máy. Chọn hồ sơ `vgate_icar_pro_2s.yaml`, Xe = **Toyota Vios** (chọn tay: hồ sơ chưa có `vin_pattern` thì Tự nhận theo VIN không chọn nó), rồi Start.
 
 1. Dòng **"Xe đọc được"** phải báo protocol CAN 11/500. Ghi VIN lại để điền `vin_pattern`.
 2. **Bộ lọc CAN của adapter (kiểm tra đầu tiên)**. Hồ sơ nghe 8 ID nằm rải rác. Adapter có lệnh lọc kiểu STN (`STFAP`) thì lọc đúng 8 ID. Nếu không có, obdpi phải dùng mask ELM chuẩn, mà mask đó cho qua khoảng 1024/2048 ID, gần như cả bus 500k. Adapter Bluetooth không theo kịp lượng đó và sẽ báo `BUFFER FULL` liên tục. Cách nhận biết: chạy `adb logcat -s obdpi`.
    - Không có cảnh báo: adapter lọc được.
-   - Có `Filter ELM lỏng ... 1024 ID` và `Monitor bị dừng liên tục`, hoặc `get_status` có `transport.buffer_full` tăng mãi và các tín hiệu CAN cứ "(cũ)": adapter này không lọc được 8 ID. Khi đó cần adapter STN (OBDLink MX+), hoặc sửa transport để mỗi cửa sổ monitor chỉ nghe 1 ID bằng `ATCRA` (lọc chính xác) và luân phiên qua các ID. Cách sau chưa được viết.
+   - Có `Filter ELM lỏng ... 1024 ID` và `Monitor bị dừng liên tục`, hoặc `get_status` có `transport.buffer_full` tăng mãi và các tín hiệu CAN cứ "(cũ)": adapter này không lọc được 8 ID. Màn hình chính hiện dòng `ELM … BUFFER FULL n` để thấy ngay. Vgate iCar Pro 2S rơi vào trường hợp này. Hai cách:
+     - **Poll chẩn đoán** (không cần mua thêm gì): dò bằng màn hình **Dò dữ liệu chẩn đoán**, Hãng xe = Toyota, hoặc học lệnh từ app khác qua HCI snoop log (`REVERSE_ENGINEERING.md` §6.2, §6.3). Dán dòng tìm được vào khối mẫu trong `toyota_vios.yaml` và đổi `mode: poll`.
+     - Adapter STN (OBDLink MX+): dùng nguyên DBC.
 3. Dòng **"Phụ:"**:
    - `rpm_can` phải gần bằng **Vòng tua** (PID). Nếu không có `rpm_can`, xe dùng ID khác (có thể `0x2C4`), nhưng các tín hiệu khác vẫn có thể đúng.
    - `accel_pid_pct` phải tăng cùng lúc với **Ga** khi nhấp ga.

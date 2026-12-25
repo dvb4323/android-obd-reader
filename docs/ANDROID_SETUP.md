@@ -92,7 +92,7 @@ Nếu `adb install` báo `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nghĩa là bản 
 
 Mở app **OBD Gateway**:
 1. **Hồ sơ** (hồ sơ adapter): chọn `vgate_icar_pro_2s.yaml` (xe thật) hoặc `mock.yaml` (xe giả lập).
-2. **Xe** (hồ sơ xe): để **Tự nhận theo VIN** (mặc định), chọn **OBD chung**, hoặc chọn tay một hồ sơ trong danh sách. Xem mục 7.
+2. **Xe** (hồ sơ xe): để **Tự nhận (VIN + vân tay)** (mặc định), chọn **OBD chung**, hoặc chọn tay một hồ sơ trong danh sách. Xem mục 7.
 3. **Chọn thiết bị**: chọn `Android-Vlink`. MAC này ghi đè `link.mac` trong config.
 4. Tick **Tự chạy khi Raspberry Pi khởi động**.
 5. Bấm **Start**. Màn hình hiển thị:
@@ -112,12 +112,13 @@ Cấu hình được tách làm hai lớp. Chi tiết định dạng ở [VEHICL
 | Lớp | File | Chứa gì |
 |---|---|---|
 | Hồ sơ adapter | `config/<x>.yaml` | Bluetooth, WebSocket, log, **interlock (an toàn)** |
-| Hồ sơ xe | `vehicles/<id>.yaml` | Cách đọc tín hiệu của một dòng xe: protocol, PID/DID cần poll, DBC + mapping, luật **tự nhận theo VIN** |
+| Hồ sơ xe | `vehicles/<id>.yaml` | Cách đọc tín hiệu của một dòng xe: protocol, PID/DID cần poll, DBC + mapping, luật **tự nhận** (VIN + vân tay) |
 
-**Tự nhận theo VIN** diễn ra như sau:
+**Tự nhận (VIN + vân tay)** diễn ra như sau:
 1. Gateway kết nối và đọc VIN.
-2. Nó chọn hồ sơ khớp nhất. `vin_pattern` (đúng một chiếc hoặc một dòng xe) thắng `wmi` (cả hãng).
-3. Nếu hồ sơ khớp khác hồ sơ đang chạy, gateway tự chạy lại với hồ sơ đó (vài giây) và nhớ lại cho lần bật sau.
+2. Nó hỏi thêm **vân tay** của các hồ sơ có `fingerprint`: vài câu hỏi chỉ đọc mà chỉ đúng dòng xe đó trả lời. Không có VIN thì chỉ hỏi ECU chẩn đoán chuẩn `7E0..7E7`.
+3. Nó chọn hồ sơ khớp nhất. `vin_pattern` (đúng một chiếc hoặc một dòng xe) thắng `wmi` (cả hãng); vân tay đúng cộng điểm, vân tay sai loại hồ sơ (`docs/VEHICLES.md`).
+4. Nếu hồ sơ khớp khác hồ sơ đang chạy, gateway tự chạy lại với hồ sơ đó (vài giây) và nhớ lại cho lần bật sau.
 
 Không hồ sơ nào khớp thì gateway chạy **OBD chung**. Hồ sơ adapter tắt đọc VIN (`re_capture.yaml`, dùng để ghi CAN thô) thì gateway giữ nguyên, không ghép hồ sơ xe.
 
@@ -125,9 +126,9 @@ File hồ sơ xe **không được** chứa `interlock`/`state`/`publisher`/`log
 
 **Thêm xe mới (không cần build lại APK):**
 - *Dò ngay trên Pi* (BMW và xe có gateway chặn bus):
-  1. Mở **Dò DID BMW** và làm các bước 1–4.
+  1. Mở **Dò dữ liệu chẩn đoán** (Hãng xe: tự nhận theo VIN, hoặc chọn BMW / Toyota) và làm các bước 1–4.
   2. Bấm **5. Lưu thành hồ sơ xe** và đặt tên.
-  3. Hồ sơ mới tự nhận đúng chiếc xe đó theo VIN.
+  3. Hồ sơ mới tự nhận đúng chiếc xe đó theo VIN + vân tay (cả khi xe không trả lời VIN).
 - *Nhập file*: chép `xe.yaml` (và `xe.dbc` nếu có) vào USB hoặc thư mục Download của Pi, rồi bấm **Nhập file** cạnh ô "Xe". App kiểm tra file, ghép thử lên hồ sơ adapter, rồi lưu `.yaml` vào `vehicles/` và `.dbc` vào `dbc/`. File sai thì app báo lỗi và không lưu gì.
   ```bat
   adb push xe.yaml /sdcard/Download/

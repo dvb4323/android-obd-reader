@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Màn hình "Dò DID BMW" (UdsScanActivity): tìm ECU -> quét DID -> chụp theo trạng thái -> phân tích. -->
+<!-- Màn hình "Dò dữ liệu chẩn đoán" (UdsScanActivity): chọn hãng -> tìm ECU -> quét DID/LID -> chụp theo trạng thái -> phân tích. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -21,6 +21,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/uds_scheme" />
+
+            <Spinner
+                android:id="@+id/spUdsScheme"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvUdsSession"

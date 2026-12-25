@@ -1,7 +1,8 @@
 """VIN (Mode 09 PID 02): trích xuất + giải mã cơ bản.
 
 Port từ vindecoder/VinDecoder.kt + VinYearResolver.kt của app Android:
-  - WMI (3 ký tự đầu) -> hãng      : data/wmi.json
+  - WMI (3 ký tự đầu) -> hãng      : data/wmi.json (Kia gốc + các hãng phổ biến theo danh sách WMI của Wikibooks;
+                                     chuỗi bắt đầu bằng tên hãng, ví dụ RL4 -> "Toyota (Việt Nam)")
   - ký tự 11 -> nhà máy             : data/plant_codes.json
   - VDS (ký tự 4-8) + năm -> model  : data/kia_vds.json (dữ liệu gốc chỉ có Kia — bổ sung cho xe của bạn)
   - năm model (ký tự 10)            : dùng thuật toán chu kỳ 30 năm (bản bị comment trong Kotlin, tổng quát

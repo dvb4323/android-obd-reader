@@ -202,6 +202,22 @@ class VehicleTest {
     }
 
     @Test
+    fun bmwProfileCoversBmwWmisAndVinsWithoutYear() {
+        // Port của test_bmw_profile_covers_bmw_wmis_and_vins_without_year
+        val wmi = Regex("\"([0-9A-Z]{3})\": \"BMW").findAll(Repo.file("src/obdpi/data/wmi.json").readText()).map { it.groupValues[1] }
+        val v = ConfigLoader.readVehicle(bmw)
+        assertEquals(wmi.sorted().toList(), v.wmi.sorted())
+        val lib = VehicleLibrary(Repo.file("vehicles"))
+        val euVin = "WBA8E11050K123456"
+        for (vin in listOf(euVin, "MMF8E11050K123456", "PM18E11050K123456", "3MW5R1C05L8B12345")) {
+            assertEquals("bmw_fg", lib.match(vin)?.id, vin)
+        }
+        assertEquals(2, Vehicles.matchScore(v, euVin)) // không ghi năm: không +1, không loại
+        assertEquals(3, Vehicles.matchScore(v, vinX3))
+        assertEquals(0, Vehicles.matchScore(v, "WBAWY31051L123456")) // "1" = 2001, ngoài khoảng
+    }
+
+    @Test
     fun samePythonAndKotlinRulesOnSharedFiles() {
         // bmw_fg.yaml được đọc bởi CẢ hai bản: cùng wmi/years -> cùng kết quả tự nhận
         val v = ConfigLoader.readVehicle(bmw)

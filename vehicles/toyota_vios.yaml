@@ -9,6 +9,17 @@
 #   và xem giá trị trên màn hình gateway đổi ĐÚNG. Sai cần số N hoặc phanh tay thì interlock mất tác dụng.
 #   Không thấy giá trị CAN nào (chỉ có rpm/tốc độ từ PID) -> chạy re_capture.yaml, xem fps; báo lại để dò lại DBC.
 #
+# VGATE iCar Pro 2S (ELM327 thuần, không lọc STN): nghe CAN 8 ID bên dưới thực tế phải mở mask 0x002 (~1024/2048 ID)
+# -> BUFFER FULL liên tục, chỉ còn PID (rpm). Với Vgate, đi đường HỎI–ĐÁP CHẨN ĐOÁN (chỉ đọc, service 0x21/0x22):
+#   1. Màn hình "Dò dữ liệu chẩn đoán" -> Hãng = Toyota (hoặc `python main.py udsscan --scheme toyota --serial COM5`),
+#      hoặc học lệnh từ app khác qua HCI snoop log (`python main.py btsnoop`, docs/REVERSE_ENGINEERING.md).
+#   2. Dán các dòng poll tìm được vào khối "poll chẩn đoán" bên dưới (thay mẫu), đổi `mode: poll`.
+#   3. Giữ decoder (DBC) cho adapter có lọc STN (OBDLink...): không ảnh hưởng gì khi mode = poll.
+#
+# CHỌN TAY khi chưa điền vin_pattern: màn hình chính -> "Xe" = Toyota Vios. Cố ý KHÔNG tự nhận theo WMI "RL4": cùng
+# nhà máy Toyota Việt Nam còn ráp dòng xe khác, mà bản đồ CAN này chưa kiểm chứng. Đường tự động hoàn toàn: dò trên
+# chính chiếc xe (Dò dữ liệu chẩn đoán) -> hồ sơ sinh ra có vin_pattern + fingerprint -> lần sau tự nhận (VIN + vân tay).
+#
 # Chỉ mô tả CÁCH ĐỌC tín hiệu. Bluetooth, WebSocket, log và interlock (an toàn) lấy từ hồ sơ adapter.
 
 vehicle:
@@ -31,9 +42,18 @@ transport:
       - { pid: "0C" }                               # rpm         (interlock dùng — PID chuẩn, chắc chắn đúng)
       - { pid: "0D" }                               # speed_kph   (interlock dùng — PID chuẩn, chắc chắn đúng)
       - { pid: "5A", signal: accel_pid_pct, every: 3 }   # đối chiếu với accel_pct từ CAN (xe không có 5A thì tự bỏ)
+      - { pid: "49", signal: accel_pid_pct, every: 3, calib: [15.0, 80.0] }  # chỉ chạy khi xe không có 5A; calib: đo lại
       - { pid: "11", every: 5 }                     # throttle_pct
       - { pid: "05", every: 20 }                    # coolant_c
       - { pid: "42", every: 20 }                    # battery_v
+      # --- poll chẩn đoán Toyota (MẪU, chưa dò trên Vios: LID/byte/bit dưới đây là CHỖ TRỐNG, không phải giá trị thật) ---
+      # ECU 11-bit (7E1 hộp số, 7B0 ABS, 7C0 đồng hồ...) trả lời ở +8. ECU thân xe sau gateway 750: thêm ext_addr +
+      # ext_rx = địa chỉ ECU (byte đầu frame), trả lời ở 758. Nhiều dòng cùng request chỉ hỏi ECU MỘT lần mỗi vòng.
+      # - { name: gear,          header: "7E1", rx: "7E9", request: "21XX", byte: 0, length: 1, map: { 1: "P", 2: "R", 3: "N", 4: "D" } }
+      # - { name: brake_on,      header: "7B0", rx: "7B8", request: "21XX", byte: 0, length: 1, bit: 0 }
+      # - { name: parking_brake, header: "7C0", rx: "7C8", request: "21XX", byte: 0, length: 1, bit: 0 }
+      # - { name: door_open,     header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21XX", byte: 0, length: 1, bit: 0 }
+      # - { name: seatbelt_on,   header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21XX", byte: 0, length: 1, bit: 0 }
 
 decoder:
   dbc: ../dbc/toyota_vios.dbc

@@ -40,7 +40,9 @@ class ForbiddenService(message: String) : IllegalArgumentException(message)
 class HeaderData(val id: Int, val data: ByteArray, val extended: Boolean)
 
 object ElmProtocol {
-    val READ_ONLY_SERVICES = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x22)
+    // 0x21 = ReadDataByLocalIdentifier (KWP2000 / ISO 15765-3): Toyota đời cũ (Vios XP150...) chỉ cho dữ liệu riêng
+    // qua service này. Vẫn là service ĐỌC; mọi service ghi/điều khiển (04 10 11 14 27 2E 2F 31 3B 3E...) vẫn bị chặn.
+    val READ_ONLY_SERVICES = setOf(0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x21, 0x22)
     val CAN_PROTOCOLS = setOf("6", "7", "8", "9", "A", "B", "C")
     val EXTENDED_PROTOCOLS = setOf("7", "9", "A")
     val STANDARD_PROTOCOLS = setOf("6", "8") // B/C (user CAN) có thể là cả hai -> không ép độ rộng ID
@@ -138,8 +140,10 @@ object ElmProtocol {
 
     /**
      * Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}.
-     *  - [extAddr]: CAN Extended Addressing — byte đầu mỗi frame là địa chỉ tester (F1), bỏ đi trước khi ghép ISO-TP.
-     *    F1 không thể là byte PCI hợp lệ nên adapter nào đã tự bỏ byte địa chỉ thì frame vẫn được giữ nguyên.
+     *  - [extAddr]: CAN Extended Addressing — byte đầu mỗi frame là byte địa chỉ [extRx], bỏ đi trước khi ghép ISO-TP.
+     *    BMW: ECU trả về địa chỉ tester F1 (F1 không thể là byte PCI hợp lệ nên adapter nào đã tự bỏ byte địa chỉ thì
+     *    frame vẫn được giữ nguyên). Toyota (ECU thân xe sau 750/758): byte đầu là chính địa chỉ ECU (ví dụ 40).
+     *    Địa chỉ <= 0x32 trùng được với byte PCI nếu adapter tự bỏ byte địa chỉ — Vgate/ELM không tự bỏ.
      *  - [incomplete]: nếu truyền vào, thêm ID của ECU có phản hồi nhiều frame bị thiếu Consecutive Frame.
      *  - ECU trả "7F xx 78" (đang xử lý, chờ) rồi mới gửi phản hồi thật: bỏ các frame 0x78 đứng trước.
      */
@@ -148,13 +152,14 @@ object ElmProtocol {
         idLen: Int? = null,
         extAddr: Boolean = false,
         incomplete: MutableSet<Int>? = null,
+        extRx: Int = TESTER_ADDRESS,
     ): Map<Int, ByteArray> {
         val frames = LinkedHashMap<Int, MutableList<ByteArray>>()
         for (line in lines) {
             val p = splitHeaderData(line, idLen) ?: continue
             var data = p.data
             if (data.isEmpty()) continue
-            if (extAddr && (data[0].toInt() and 0xFF) == TESTER_ADDRESS) {
+            if (extAddr && (data[0].toInt() and 0xFF) == extRx) {
                 if (data.size < 2) continue
                 data = data.copyOfRange(1, data.size)
             }
@@ -438,13 +443,17 @@ class Elm327(val link: ByteLink) {
         }
     }
 
-    /** Gửi 1 request ĐỌC. [extAddr] = địa chỉ ECU khi dùng CAN Extended Addressing (BMW), null = OBD chuẩn. */
+    /**
+     * Gửi 1 request ĐỌC. [extAddr] = địa chỉ ECU khi dùng CAN Extended Addressing (BMW, Toyota thân xe), null = OBD
+     * chuẩn. [extRx] = byte địa chỉ ở đầu mỗi frame phản hồi (null = F1 = tester, kiểu BMW; Toyota: chính [extAddr]).
+     */
     fun query(
         request: String,
         header: String? = null,
         timeoutS: Double = 2.0,
         responseCount: Int? = null,
         extAddr: Int? = null,
+        extRx: Int? = null,
     ): Map<Int, ByteArray> {
         val req = ElmProtocol.norm(request)
         if (req.isEmpty() || req.length % 2 != 0 || parseHex(req) == null) throw IllegalArgumentException("Request không hợp lệ: '$request'")
@@ -457,14 +466,14 @@ class Elm327(val link: ByteLink) {
         setExtendedAddress(extAddr, fcHeader = header)
         val cmd = req + (if (responseCount != null && responseCount > 0) Integer.toHexString(responseCount).uppercase() else "")
         val lines = command(cmd, timeoutS)
-        return parseOrRaise(lines, req, service)
+        return parseOrRaise(lines, req, service, extRx ?: ElmProtocol.TESTER_ADDRESS)
     }
 
-    private fun parseOrRaise(lines: List<String>, req: String, service: Int): Map<Int, ByteArray> {
+    private fun parseOrRaise(lines: List<String>, req: String, service: Int, extRx: Int): Map<Int, ByteArray> {
         if (lines.isEmpty()) throw ElmNoData("$req: không có phản hồi")
         if (lines.last().trim() == "?") throw ElmUnsupported(req)
         val incomplete = mutableSetOf<Int>()
-        val responses = ElmProtocol.parseResponseLines(lines, idLen, extAddr = cea != null, incomplete = incomplete)
+        val responses = ElmProtocol.parseResponseLines(lines, idLen, extAddr = cea != null, incomplete = incomplete, extRx = extRx)
         if (responses.isEmpty()) throw ElmNoData("$req: ${lines.joinToString(" | ")}")
         val positives = responses.filterValues { it.isNotEmpty() && (it[0].toInt() and 0xFF) == service + 0x40 }
         if (positives.isNotEmpty()) {

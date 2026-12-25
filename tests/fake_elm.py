@@ -266,3 +266,82 @@ class BmwFakeElm(FakeElm):
             lines.append(rx + bytes([0xF1, 0x20 | (seq & 0xF), *rest[:6]]).hex().upper())
             rest, seq = rest[6:], seq + 1
         return lines
+
+
+# --------------------------------------------------------------------------- Toyota (0x21 + thân xe 750/758)
+
+ToyotaValue = bytes | Callable[[dict[str, Any]], bytes]
+
+
+class ToyotaFakeElm(BmwFakeElm):
+    """Xe Toyota giả kiểu Vios XP150: dữ liệu riêng qua service 0x21 (KWP) / 0x22.
+
+    * `std[tx]["21xx"]`: ECU 11-bit chuẩn (ví dụ "7E1" hộp số), trả lời ở tx+8, frame KHÔNG có byte địa chỉ.
+    * `body[addr]["21xx"]`: ECU thân xe sau gateway: gửi ATSH750 + ATCEA<addr>, trả lời ở 758 với byte đầu = <addr>.
+      Consecutive Frame chỉ gửi khi flow control tuỳ biến đúng (ATFCSH750, ATFCSD<addr>30..., ATFCSM1).
+    Giá trị = dữ liệu sau "61 <LID>" / "62 <DID>" (bytes) hoặc hàm(state) -> bytes. Request lạ -> "7F <sid> 31".
+    `pending` = {(đích, request)} trả "7F <sid> 78" trước phản hồi thật; đích = "7E1" hoặc "750+40".
+    """
+
+    def __init__(self, std: dict[str, dict[str, ToyotaValue]] | None = None,
+                 body: dict[int, dict[str, ToyotaValue]] | None = None,
+                 state: dict[str, Any] | None = None, pending: set[tuple[str, str]] | None = None, **kw: Any):
+        super().__init__(ecus={}, state=state, **kw)
+        self.std = {k.upper(): {r.upper(): v for r, v in t.items()} for k, t in (std or {}).items()}
+        self.body = {a: {r.upper(): v for r, v in t.items()} for a, t in (body or {}).items()}
+        self.toyota_pending = pending or set()
+
+    def _respond(self, norm: str) -> list[str]:
+        count = None
+        req = norm
+        if len(req) % 2:
+            count, req = int(req[-1], 16), req[:-1]
+        self.requests.append((self.header, self.cea, req))
+        sid = int(req[:2], 16)
+        if self.cea is None:
+            table = self.std.get(self.header)
+            if table is None or (req not in table and sid not in (0x21, 0x22)):
+                lines = FakeElm._respond(self, req)  # OBD chuẩn (mode 01/09...) như FakeElm
+                if self.cra:
+                    lines = [x for x in lines if x.startswith(self.cra)] or ["NO DATA"]
+                return lines[:count] if count else lines
+            rx, addr, target = f"{int(self.header, 16) + 8:03X}", None, self.header
+        else:
+            if self.header != "750" or self.cea not in self.body:
+                return ["NO DATA"]
+            table, rx, addr, target = self.body[self.cea], "758", self.cea, f"750+{self.cea:02X}"
+        if self.cra not in (None, rx):
+            return ["NO DATA"]
+        value = table.get(req)
+        if value is None:
+            lines = [self._tsf(addr, rx, bytes([0x7F, sid, 0x31]))]
+        else:
+            data = value(self.state) if callable(value) else value
+            lines = self._tframes(addr, rx, bytes([sid + 0x40]) + bytes.fromhex(req[2:]) + data)
+            if (target, req) in self.toyota_pending:
+                lines = [self._tsf(addr, rx, bytes([0x7F, sid, 0x78])), *lines]
+        return lines[:count] if count else lines
+
+    @staticmethod
+    def _tsf(addr: int | None, rx: str, payload: bytes) -> str:
+        pre = bytes([addr]) if addr is not None else b""
+        return rx + (pre + bytes([len(payload)]) + payload).hex().upper()
+
+    def _tframes(self, addr: int | None, rx: str, payload: bytes) -> list[str]:
+        pre = bytes([addr]) if addr is not None else b""
+        room = 7 - len(pre)  # byte dữ liệu tối đa của Single Frame
+        if len(payload) <= room:
+            return [self._tsf(addr, rx, payload)]
+        first = room - 1  # First Frame có 2 byte PCI
+        lines = [rx + (pre + bytes([0x10 | (len(payload) >> 8), len(payload) & 0xFF]) + payload[:first]).hex().upper()]
+        if addr is not None:
+            fc_ok = self.fcsm == 1 and self.fcsh == "750" and (self.fcsd or "").startswith(f"{addr:02X}30")
+        else:
+            fc_ok = self.fcsm == 0 or self.fcsh == self.header  # ELM tự gửi flow control cho địa chỉ chuẩn
+        if not fc_ok:
+            return lines  # flow control sai -> ECU không gửi tiếp
+        rest, seq = payload[first:], 1
+        while rest:
+            lines.append(rx + (pre + bytes([0x20 | (seq & 0xF)]) + rest[:room]).hex().upper())
+            rest, seq = rest[room:], seq + 1
+        return lines

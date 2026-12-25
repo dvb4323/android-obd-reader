@@ -26,6 +26,7 @@ import com.obdpi.core.obd.Pids
 import com.obdpi.core.obd.Vin
 import com.obdpi.core.parseHex
 import com.obdpi.core.toHex
+import com.obdpi.core.vehicle.Vehicles
 import java.io.IOException
 
 /** Một yêu cầu poll đã kiểm tra (PID Mode 01 hoặc request tuỳ biến UDS 0x22). */
@@ -34,9 +35,14 @@ class PollRequest(val cfg: PollRequestConfig) {
     var failures = 0
     var disabledUntil = 0.0
     var unsupported = false
+
+    // Dòng PID dự phòng (cùng `signal` với một dòng đứng trước mà xe hỗ trợ) -> không chạy. Ví dụ 5A rồi 49 cho
+    // accel_pct: xe có 5A thì bỏ 49; xe không có 5A (nhiều xe Toyota) thì dùng 49.
+    var shadowed = false
     var multiFrame = false // phản hồi dài hơn 1 frame -> không dùng "response count = 1" nữa
         private set
     val extAddr: Int? = cfg.extAddr?.toIntOrNull(16)
+    val extRx: Int? = cfg.extRx?.toIntOrNull(16)
     val pid: Int?
     val signal: String
     val request: String
@@ -67,31 +73,60 @@ class PollRequest(val cfg: PollRequestConfig) {
         }
     }
 
+    /** Các dòng cùng khoá này hỏi ĐÚNG MỘT câu tới ĐÚNG MỘT ECU -> trong 1 vòng poll chỉ gửi 1 lần (xem [execute]). */
+    val queryKey: List<Any?> = listOf(
+        request,
+        if (pid != null) null else cfg.header,
+        if (pid != null) null else cfg.rx,
+        extAddr,
+        extRx,
+    )
+
     // Mỗi request tự đặt bộ lọc nhận của mình (driver nhớ giá trị cũ nên poll liên tiếp cùng ECU không tốn lệnh AT).
-    private fun query(elm: Elm327, fast: Boolean): Map<Int, ByteArray> {
+    private fun queryElm(elm: Elm327, fast: Boolean): Map<Int, ByteArray> {
         elm.setReceiveAddress(if (pid == null) cfg.rx else null)
         val header = if (pid == null) cfg.header else null
         val count = if (fast && !multiFrame) 1 else null
         return try {
-            elm.query(request, header = header, responseCount = count, extAddr = extAddr)
+            elm.query(request, header = header, responseCount = count, extAddr = extAddr, extRx = extRx)
         } catch (e: IncompleteResponse) {
             if (count == null) throw e
             // "response count = 1" cắt mất phần sau của phản hồi nhiều frame -> nhớ lại và đọc đầy đủ
             multiFrame = true
             elm.drain(0.1)
-            elm.query(request, header = header, extAddr = extAddr)
+            elm.query(request, header = header, extAddr = extAddr, extRx = extRx)
         }
     }
 
-    fun execute(elm: Elm327, fast: Boolean): List<SignalUpdate> {
+    /**
+     * [cache] = kết quả các câu hỏi đã gửi trong vòng poll này (cả lỗi): một câu `21xx` của Toyota trả về nhiều tín hiệu
+     * (cần số, phanh...) -> mỗi dòng poll đọc một phần của cùng một phản hồi, ECU chỉ bị hỏi một lần.
+     */
+    private fun query(elm: Elm327, fast: Boolean, cache: MutableMap<List<Any?>, Any>?): Map<Int, ByteArray> {
+        cache?.get(queryKey)?.let { hit ->
+            if (hit is Exception) throw hit
+            @Suppress("UNCHECKED_CAST")
+            return hit as Map<Int, ByteArray>
+        }
+        val resp = try {
+            queryElm(elm, fast)
+        } catch (e: Exception) {
+            if (e is ElmNoData || e is NegativeResponse || e is ElmUnsupported || e is IllegalArgumentException) cache?.put(queryKey, e)
+            throw e
+        }
+        cache?.put(queryKey, resp)
+        return resp
+    }
+
+    fun execute(elm: Elm327, fast: Boolean, cache: MutableMap<List<Any?>, Any>? = null): List<SignalUpdate> {
         val ts = Clock.epoch()
         if (pid != null) {
-            val resp = query(elm, fast)
+            val resp = query(elm, fast, cache)
             val value = Pids.rescale(Pids.decodeResponse(pid, pick(resp)), cfg.calib)
             return listOf(SignalUpdate(signal, value, ts, label))
         }
         val c = cfg
-        val resp = query(elm, fast)
+        val resp = query(elm, fast, cache)
         val payload = resp.values.firstOrNull { it.size >= prefix.size && it.copyOfRange(0, prefix.size).contentEquals(prefix) }
             ?: throw ElmNoData("$label: không có payload bắt đầu bằng ${prefix.toHex()}")
         val data = payload.copyOfRange(prefix.size, payload.size)
@@ -135,7 +170,8 @@ class ElmTransport(
     // Dựng (và kiểm tra) MỌI request ngay từ đầu, kể cả ở mode monitor: nếu xe không phải CAN, loop chuyển sang poll
     // — lỗi config lúc đó sẽ làm chết thread giữa chừng thay vì báo ngay khi khởi động.
     private val allRequests: List<PollRequest> = cfg.poll.map { PollRequest(it) }
-    private var requests: List<PollRequest> = if (cfg.mode == "poll" || cfg.mode == "hybrid") allRequests else emptyList()
+    var requests: List<PollRequest> = if (cfg.mode == "poll" || cfg.mode == "hybrid") allRequests else emptyList()
+        private set
 
     @Volatile
     private var link: ByteLink? = null
@@ -229,17 +265,24 @@ class ElmTransport(
     private fun vehicleInfo(elm: Elm327): VehicleInfo {
         for (req in allRequests) req.unsupported = false // mỗi lần kết nối lại đánh giá từ đầu
         var info = VehicleInfo(adapter = LinkedHashMap(elm.info), protocol = elm.info["protocol"])
-        if (!cfg.readVehicleInfo) return info
+        if (!cfg.readVehicleInfo) {
+            applyFallbacks()
+            return info
+        }
         try {
-            val supported = elm.readSupportedPids()
-            info = info.copy(supportedPids = supported.sorted().map { "%02X".format(it) })
-            for (req in allRequests) {
-                val p = req.pid ?: continue
-                // Chỉ kết luận "không hỗ trợ" khi bitmap của dải chứa PID đó đã đọc được thật sự.
-                if (p !in supported && elm.pidSupportKnown(p)) {
-                    req.unsupported = true
-                    Log.w(TAG, "Xe không hỗ trợ PID %02X (%s) -> bỏ qua".format(p, req.signal))
+            try {
+                val supported = elm.readSupportedPids()
+                info = info.copy(supportedPids = supported.sorted().map { "%02X".format(it) })
+                for (req in allRequests) {
+                    val p = req.pid ?: continue
+                    // Chỉ kết luận "không hỗ trợ" khi bitmap của dải chứa PID đó đã đọc được thật sự.
+                    if (p !in supported && elm.pidSupportKnown(p)) {
+                        req.unsupported = true
+                        Log.w(TAG, "Xe không hỗ trợ PID %02X (%s) -> bỏ qua".format(p, req.signal))
+                    }
                 }
+            } finally {
+                applyFallbacks()
             }
             val vin = elm.readVin()
             info = info.copy(
@@ -252,7 +295,33 @@ class ElmTransport(
         } catch (e: ElmException) {
             Log.i(TAG, "Đọc thông tin xe không đầy đủ: ${e.message}")
         }
+        if (cfg.fingerprints.isNotEmpty()) {
+            // Tự nhận xe: hỏi vân tay các hồ sơ (chỉ câu được phép theo VIN vừa đọc, xem Vehicles.sendableProbes)
+            val probes = Vehicles.probesToSend(cfg.fingerprints, info.vin)
+            info = info.copy(fingerprint = Vehicles.runProbes(elm, probes))
+        }
         return info
+    }
+
+    /**
+     * Nhiều dòng PID cùng `signal`: chỉ chạy dòng ĐẦU TIÊN mà xe hỗ trợ, các dòng sau là dự phòng.
+     * Chưa đọc được bitmap (không biết xe có gì) -> chạy dòng đầu như cũ.
+     */
+    private fun applyFallbacks() {
+        val groups = LinkedHashMap<String, MutableList<PollRequest>>()
+        for (req in allRequests) {
+            req.shadowed = false
+            if (req.pid != null) groups.getOrPut(req.signal) { mutableListOf() } += req
+        }
+        for ((signal, reqs) in groups) {
+            if (reqs.size < 2) continue
+            val chosen = reqs.firstOrNull { !it.unsupported }
+            for (r in reqs) r.shadowed = r !== chosen && !r.unsupported
+            if (chosen != null && chosen !== reqs[0]) {
+                val skipped = reqs.subList(0, reqs.indexOf(chosen)).joinToString { "%02X".format(it.pid) }
+                Log.i(TAG, "%s: xe không có PID %s -> dùng PID %02X".format(signal, skipped, chosen.pid))
+            }
+        }
     }
 
     private fun loop(elm: Elm327, sink: Sink) {
@@ -374,12 +443,13 @@ class ElmTransport(
         trackRoundTime()
         var anyOk = false
         var attempted = 0
+        val cache = HashMap<List<Any?>, Any>() // câu hỏi đã gửi trong vòng này -> nhiều dòng cùng câu chỉ hỏi 1 lần
         for (req in requests) {
             if (stopping) return
-            if (req.unsupported || round % req.every != 0L || req.disabledUntil > Clock.monotonic()) continue
+            if (req.unsupported || req.shadowed || round % req.every != 0L || req.disabledUntil > Clock.monotonic()) continue
             attempted++
             val updates = try {
-                req.execute(elm, cfg.fastResponse).also { ups ->
+                req.execute(elm, cfg.fastResponse, cache).also { ups ->
                     // PID `every: 20` chỉ được đọc lại sau ~20 chu kỳ -> không được coi là "cũ" sau poll_stale_s.
                     roundS?.let { r -> ups.forEach { it.maxAge = req.every * r * 1.5 + 0.5 } }
                 }

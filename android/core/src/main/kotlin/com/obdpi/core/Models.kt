@@ -113,6 +113,8 @@ data class VehicleInfo(
     val dtcs: List<Map<String, String>> = emptyList(),
     val supportedPids: List<String> = emptyList(),
     val ts: Double = Clock.epoch(),
+    // kết quả vân tay {probeKey: hex dữ liệu | "-"} — chỉ dùng nội bộ để tự nhận xe, KHÔNG gửi cho UI (không trong toMap)
+    val fingerprint: Map<String, String> = emptyMap(),
 ) : GatewayEvent {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "adapter" to adapter,

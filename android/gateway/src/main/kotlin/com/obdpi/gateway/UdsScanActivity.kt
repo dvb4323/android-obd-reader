@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.WindowManager
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -23,11 +25,14 @@ import com.obdpi.core.config.ConfigError
 import com.obdpi.core.config.ConfigLoader
 import com.obdpi.core.elm.Elm327
 import com.obdpi.core.elm.ElmException
+import com.obdpi.core.uds.BmwScheme
 import com.obdpi.core.uds.ScanStopped
+import com.obdpi.core.uds.ToyotaScheme
 import com.obdpi.core.uds.Uds
 import com.obdpi.core.uds.UdsAnalysis
 import com.obdpi.core.uds.UdsProgress
 import com.obdpi.core.uds.UdsScanner
+import com.obdpi.core.uds.UdsScheme
 import com.obdpi.core.uds.UdsSession
 import com.obdpi.core.vehicle.Vehicles
 import java.io.File
@@ -36,12 +41,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Màn hình "Dò DID BMW" — chạy NGAY TRÊN PI, không cần laptop (bản Python tương đương: `python main.py udsscan`).
+ * Màn hình "Dò dữ liệu chẩn đoán" — chạy NGAY TRÊN PI / điện thoại, không cần laptop (bản Python tương đương:
+ * `python main.py udsscan --scheme bmw|toyota`).
  *
- * BMW F/G chặn bus thân xe sau gateway, nên gear / phanh / phanh tay / góc lái chỉ đọc được bằng UDS 0x22 tới từng
- * ECU. Danh sách DID không công khai -> màn hình này: (1) tìm ECU, (2) quét dải DID, (3) chụp giá trị ở từng trạng
- * thái xe, (4) so sánh và gợi ý dòng `poll` cho hồ sơ YAML, (5) lưu thành hồ sơ xe (vehicles/<id>.yaml, tự nhận
- * đúng chiếc xe này theo VIN). Mọi lệnh gửi xe đi qua Elm327.query (whitelist chỉ-đọc).
+ * Cần số / phanh / phanh tay / cửa / dây an toàn không có trong OBD-II chuẩn; BMW F/G còn chặn bus thân xe sau gateway,
+ * còn Vgate (không lọc STN) nghe CAN là BUFFER FULL. Cách chắc chắn là HỎI từng hộp điều khiển bằng lệnh chẩn đoán
+ * chỉ đọc: BMW = UDS 0x22 qua 6F1; Toyota = 0x21 (LID) / 0x22 tới 7E1, 7B0, 7C0… và thân xe sau 750.
+ * Danh sách DID/LID không công khai -> màn hình này: (0) chọn hãng, (1) tìm ECU, (2) quét dải DID/LID, (3) chụp giá
+ * trị ở từng trạng thái xe, (4) so sánh và gợi ý dòng `poll` cho hồ sơ YAML, (5) lưu thành hồ sơ xe
+ * (vehicles/<id>.yaml, tự nhận đúng chiếc xe này theo VIN). Mọi lệnh gửi xe đi qua Elm327.query (whitelist chỉ-đọc).
  *
  * Kết nối Bluetooth, phiên dò và thread làm việc nằm trong [UdsScanHolder] (sống qua lần xoay màn hình / tạo lại
  * Activity). Gateway phải DỪNG trong lúc dò vì nó giữ kết nối Bluetooth với Vgate.
@@ -57,6 +65,8 @@ class UdsScanActivity : Activity() {
     private lateinit var tvProgress: TextView
     private lateinit var pb: ProgressBar
     private lateinit var spPreset: Spinner
+    private lateinit var spScheme: Spinner
+    private var presetKey: String? = null // hãng mà danh sách dải quét đang hiển thị ("auto" = chưa biết)
     private lateinit var etLabel: EditText
     private lateinit var tvResult: TextView
     private val busyButtons = mutableListOf<Button>()
@@ -81,17 +91,23 @@ class UdsScanActivity : Activity() {
         tvProgress = findViewById(R.id.tvUdsProgress)
         pb = findViewById(R.id.pbUds)
         spPreset = findViewById(R.id.spUdsPreset)
+        spScheme = findViewById(R.id.spUdsScheme)
         etLabel = findViewById(R.id.etUdsLabel)
         tvResult = findViewById(R.id.tvUdsResult)
 
-        spPreset.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PRESET_TEXT)
-        spPreset.setSelection(1)
+        spScheme.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, SCHEMES.map { it?.title ?: AUTO_TITLE })
+        spScheme.setSelection(SCHEMES.indexOf(h.currentScheme))
+        spScheme.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = chooseScheme(SCHEMES[position])
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        syncPresets()
 
         bind(R.id.btnUdsFind) { needCar { h.submit(applicationContext, prefs.mac) { findEcus() } } }
         bind(R.id.btnUdsPickEcus, busy = false) { pickEcus() }
         bind(R.id.btnUdsScan) {
             val preset = PRESET_KEYS[spPreset.selectedItemPosition]
-            needCar { h.submit(applicationContext, prefs.mac) { scanDids(Uds.DID_PRESETS.getValue(preset)) } }
+            needCar { h.submit(applicationContext, prefs.mac) { scanPreset(preset) } }
         }
         bind(R.id.btnUdsStop, busy = false) { h.stop.set(true) }
         bind(R.id.btnUdsResume) { pickSession() }
@@ -163,6 +179,43 @@ class UdsScanActivity : Activity() {
             .show()
     }
 
+    /**
+     * Đổi hãng (null = tự nhận theo VIN): chưa có phiên thì chỉ ghi nhớ; đã có phiên hãng khác thì hỏi trước khi bắt
+     * đầu phiên mới.
+     */
+    private fun chooseScheme(sc: UdsScheme?) {
+        if (sc === h.currentScheme) return
+        if (h.busy) {
+            toast("Đang chạy — bấm Dừng trước khi đổi hãng")
+            spScheme.setSelection(SCHEMES.indexOf(h.currentScheme))
+            return
+        }
+        if (h.session == null) {
+            h.scheme = sc
+            syncPresets()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Đổi hãng xe")
+            .setMessage(
+                "Phiên đang mở là của ${h.currentScheme?.title ?: AUTO_TITLE}. Đổi sang ${sc?.title ?: AUTO_TITLE} sẽ bắt đầu " +
+                    "phiên MỚI (phiên cũ vẫn ở file ${h.file?.name ?: "?"}).",
+            )
+            .setPositiveButton("Phiên mới") { _, _ -> h.submit(applicationContext, null, needsLink = false) { newSession(sc) } }
+            .setNegativeButton("Huỷ") { _, _ -> spScheme.setSelection(SCHEMES.indexOf(h.currentScheme)) }
+            .setOnCancelListener { spScheme.setSelection(SCHEMES.indexOf(h.currentScheme)) }
+            .show()
+    }
+
+    /** Danh sách dải quét theo hãng của phiên (đổi khi mở phiên cũ hoặc đổi hãng). */
+    private fun syncPresets() {
+        val key = h.currentScheme?.name ?: AUTO_KEY
+        if (presetKey == key) return
+        presetKey = key
+        spPreset.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PRESET_TEXT.getValue(key))
+        spPreset.setSelection(1)
+    }
+
     private fun askVehicleName() {
         if (h.session?.snapshots.isNullOrEmpty()) return toast("Chưa có ảnh chụp — làm bước 2 và 3 trước")
         val et = EditText(this).apply {
@@ -191,12 +244,13 @@ class UdsScanActivity : Activity() {
         val s = h.session ?: return toast("Chưa có ECU — bấm \"1. Tìm ECU\" trước")
         val ecus = s.ecus.keys.sorted()
         if (ecus.isEmpty()) return toast("Chưa có ECU — bấm \"1. Tìm ECU\" trước")
+        val sc = s.sch
         val current = h.targets()
         val checked = BooleanArray(ecus.size) { ecus[it] in current }
         AlertDialog.Builder(this)
             .setTitle("ECU sẽ quét DID")
             .setMultiChoiceItems(
-                ecus.map { "%02X  %s  (%s)".format(it, Uds.ECU_HINTS[it] ?: "", s.ecus[it]) }.toTypedArray(),
+                ecus.map { "%s  %s  (%s)".format(sc.ecuLabel(it), sc.hint(it), s.ecus[it]) }.toTypedArray(),
                 checked,
             ) { _, i, on -> checked[i] = on }
             .setPositiveButton("OK") { _, _ -> h.selectedEcus = ecus.filterIndexed { i, _ -> checked[i] } }
@@ -221,6 +275,10 @@ class UdsScanActivity : Activity() {
     private fun renderState() {
         val busy = h.busy
         for (b in busyButtons) b.isEnabled = !busy
+        spScheme.isEnabled = !busy
+        val cur = SCHEMES.indexOf(h.currentScheme)
+        if (spScheme.selectedItemPosition != cur) spScheme.setSelection(cur) // mở phiên cũ của hãng khác
+        syncPresets()
         val s = h.session
         tvSession.text = buildString {
             append(if (h.connected) "● Đã kết nối Vgate" else "○ Chưa kết nối")
@@ -229,10 +287,11 @@ class UdsScanActivity : Activity() {
             if (s == null) {
                 append("Chưa có phiên. Bấm \"1. Tìm ECU\" để bắt đầu phiên mới, hoặc \"Mở phiên cũ\".")
             } else {
-                append("Phiên: ${h.file?.name ?: "?"}\n")
-                append("ECU (${s.ecus.size}): ${s.ecus.keys.sorted().joinToString(" ") { "%02X".format(it) }}\n")
-                append("Quét DID trên: ${h.targets().joinToString(" ") { "%02X".format(it) }}" + if (h.selectedEcus == null) " (mặc định)\n" else "\n")
-                append("DID tìm được: ${s.didCount()} · " + s.dids.entries.joinToString(" ") { "%02X:%d".format(it.key, it.value.size) } + "\n")
+                val sc = s.sch
+                append("Phiên: ${h.file?.name ?: "?"} · ${h.currentScheme?.title ?: AUTO_TITLE}\n")
+                append("ECU (${s.ecus.size}): ${s.ecus.keys.sorted().joinToString(" ") { sc.ecuLabel(it) }}\n")
+                append("Quét DID trên: ${h.targets().joinToString(" ") { sc.ecuLabel(it) }}" + if (h.selectedEcus == null) " (mặc định)\n" else "\n")
+                append("DID tìm được: ${s.didCount()} · " + s.dids.entries.joinToString(" ") { "${sc.ecuLabel(it.key)}:${it.value.size}" } + "\n")
                 val labels = s.snapshots.groupingBy { it.label }.eachCount().toSortedMap()
                 append("Ảnh chụp (${s.snapshots.size}): " + labels.entries.joinToString(" ") { "${it.key}×${it.value}" })
             }
@@ -247,11 +306,26 @@ class UdsScanActivity : Activity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
     companion object {
+        private const val AUTO_KEY = UdsScheme.AUTO
+        private const val AUTO_TITLE = "Tự nhận theo VIN (Toyota / Lexus, BMW / MINI)"
+        private val SCHEMES: List<UdsScheme?> = listOf(null, BmwScheme, ToyotaScheme) // null = tự nhận theo VIN
         private val PRESET_KEYS = listOf("nhanh", "chuan", "day_du")
-        private val PRESET_TEXT = listOf(
-            "Nhanh: D000–DFFF (~3–5 phút/ECU)",
-            "Chuẩn: 4000–5FFF + D000–DFFF (~10–15 phút/ECU)",
-            "Đầy đủ: 0000–FFFF (~1 giờ/ECU)",
+        private val PRESET_TEXT = mapOf(
+            AUTO_KEY to listOf(
+                "Nhanh (theo hãng nhận được từ VIN)",
+                "Chuẩn (theo hãng nhận được từ VIN)",
+                "Đầy đủ (theo hãng — rất lâu)",
+            ),
+            BmwScheme.name to listOf(
+                "Nhanh: D000–DFFF (~3–5 phút/ECU)",
+                "Chuẩn: 4000–5FFF + D000–DFFF (~10–15 phút/ECU)",
+                "Đầy đủ: 0000–FFFF (~1 giờ/ECU)",
+            ),
+            ToyotaScheme.name to listOf(
+                "Nhanh: LID 2101–21FF (~10–20 giây/ECU)",
+                "Chuẩn: LID 2101–21FF (~10–20 giây/ECU)",
+                "Đầy đủ: LID 21xx + DID 220000–22FFFF (~1 giờ/ECU)",
+            ),
         )
     }
 }
@@ -280,6 +354,15 @@ object UdsScanHolder {
     @Volatile var file: File? = null
         private set
     @Volatile var selectedEcus: List<Int>? = null
+
+    /** Hãng chọn cho phiên MỚI (null = tự nhận theo VIN lúc kết nối); phiên đang mở thì dùng hãng ghi trong phiên. */
+    @Volatile var scheme: UdsScheme? = null
+    @Volatile private var sessionAuto = false // phiên mới, hãng chờ VIN (đọc lúc kết nối)
+    val currentScheme: UdsScheme?
+        get() {
+            val s = session ?: return scheme
+            return if (sessionAuto) null else s.sch
+        }
 
     @Volatile private var link: BluetoothRfcommLink? = null // gán TRƯỚC open() để releaseLink cắt được lúc đang kết nối
     @Volatile private var elm: Elm327? = null
@@ -313,7 +396,8 @@ object UdsScanHolder {
         }
     }
 
-    private fun ensureSession(): UdsSession = session ?: UdsSession().also {
+    private fun ensureSession(): UdsSession = session ?: UdsSession(scheme = (scheme ?: BmwScheme).name).also {
+        sessionAuto = scheme == null
         session = it
         val dir = ConfigStore(appContext).logsDir.apply { mkdirs() }
         file = Uds.newSessionFile(dir)
@@ -344,10 +428,25 @@ object UdsScanHolder {
             e.close()
             throw ex
         }
+        if (sessionAuto) {
+            val found = UdsScheme.forVin(s.vin)
+            if (found == null) {
+                e.close()
+                session = null // chưa dò gì: bỏ phiên tạm, không ghi file
+                file = null
+                sessionAuto = false
+                throw IllegalStateException(
+                    "Không nhận ra hãng từ VIN ${s.vin ?: "(xe không trả lời VIN)"} — chọn Hãng xe = BMW hoặc Toyota rồi thử lại",
+                )
+            }
+            s.scheme = found.name
+            sessionAuto = false
+            Log.i(TAG, "VIN ${s.vin} -> ${found.title}")
+        }
         link = l
         elm = e
         scanner = UdsScanner(
-            e, header = s.header, multiFrame = s.multiFrame, shouldStop = { stop.get() },
+            e, header = s.header, multiFrame = s.multiFrame, shouldStop = { stop.get() }, scheme = s.sch,
             progress = UdsProgress { stage, done, total, note -> progress = Progress(stage, done, total, note) },
         )
         message = "Đã kết nối: ${s.adapter["elm"] ?: "?"} · protocol ${e.protocolNum ?: "?"}"
@@ -387,16 +486,22 @@ object UdsScanHolder {
         s.ecus.clear()
         s.ecus.putAll(found)
         message = if (found.isEmpty()) {
-            "Không ECU nào trả lời kiểu địa chỉ BMW (6F1). Bật khoá điện ON, kiểm tra protocol 6 (CAN 11-bit 500k)."
+            s.sch.noneFound
         } else {
             "Tìm thấy ${found.size} ECU. Bước tiếp: chọn ECU (tuỳ chọn) rồi \"2. Quét DID\"."
         }
     }
 
+    /** Quét theo dải mẫu [key] (nhanh | chuan | day_du) của hãng của phiên (đã biết sau khi kết nối). */
+    fun scanPreset(key: String) {
+        val s = ensureSession()
+        scanDids(s.sch.presets.getValue(key))
+    }
+
     fun scanDids(ranges: List<IntRange>) {
         val s = ensureSession()
         if (s.ecus.isEmpty()) throw IllegalStateException("Chưa có ECU — bấm \"1. Tìm ECU\" trước")
-        val rtext = Uds.formatRanges(ranges)
+        val rtext = s.sch.formatRanges(ranges)
         var stopReason: String? = null
         for (ecu in targets()) {
             if (rtext in (s.scanned[ecu] ?: emptyList<String>())) continue
@@ -426,7 +531,7 @@ object UdsScanHolder {
 
     fun analyze() {
         val s = session ?: throw IllegalStateException("Chưa có phiên dò")
-        val report = UdsAnalysis.renderReport(s, UdsAnalysis.analyze(s.snapshots))
+        val report = UdsAnalysis.renderReport(s, UdsAnalysis.analyze(s.snapshots, scheme = s.sch))
         result = report
         file?.let { f ->
             val out = File(f.parentFile, f.nameWithoutExtension + "_report.txt")
@@ -438,7 +543,7 @@ object UdsScanHolder {
     /** Kết quả dò -> vehicles/<id>.yaml (không ghi đè hồ sơ đã có), ghép thử lên hồ sơ adapter thật trước khi giữ lại. */
     fun saveVehicle(name: String) {
         val s = session ?: throw IllegalStateException("Chưa có phiên dò")
-        val results = UdsAnalysis.analyze(s.snapshots)
+        val results = UdsAnalysis.analyze(s.snapshots, scheme = s.sch)
         if (results.values.all { it.isEmpty() }) {
             throw IllegalStateException("Chưa tìm được tín hiệu nào -> chưa lưu. Chụp thêm trạng thái (mỗi trạng thái 2 lần) rồi thử lại.")
         }
@@ -457,8 +562,26 @@ object UdsScanHolder {
         message = "Đã lưu hồ sơ xe '${name}' (${out.name}). Màn hình chính: chọn Xe = \"$name\" hoặc để Tự nhận theo VIN."
     }
 
+    /** Đổi hãng: đóng phiên hiện tại (đã lưu ở file), phiên mới tạo lúc bấm "1. Tìm ECU". */
+    fun newSession(sc: UdsScheme?) {
+        saveQuietly()
+        disconnect() // scanner gắn với hãng của phiên cũ -> kết nối lại khi cần
+        scheme = sc
+        session = null
+        sessionAuto = false
+        file = null
+        selectedEcus = null
+        result = null
+        message = if (sc == null) {
+            "Hãng: tự nhận. Bấm \"1. Tìm ECU\": app đọc VIN rồi chọn cách dò (Toyota / BMW)."
+        } else {
+            "Hãng: ${sc.title}. Bấm \"1. Tìm ECU\" để bắt đầu (${sc.findNote})."
+        }
+    }
+
     fun open(f: File) {
         disconnect() // phiên khác: kết nối lại từ đầu để scanner dùng đúng tập multi_frame của phiên mới
+        sessionAuto = false
         session = UdsSession.load(f)
         file = f
         selectedEcus = null

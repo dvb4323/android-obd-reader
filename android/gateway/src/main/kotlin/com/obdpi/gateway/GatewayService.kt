@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.PowerManager
 import com.obdpi.core.Gateway
 import com.obdpi.core.Log
+import com.obdpi.core.VehicleInfo
 import com.obdpi.core.config.AppConfig
 import com.obdpi.core.config.ConfigError
 import com.obdpi.core.config.ConfigLoader
@@ -44,6 +45,7 @@ class GatewayService : Service() {
     private var lastReplay: String? = null
     private var lastVehicle: String = Vehicles.AUTO
     private val badVehicles = mutableSetOf<String>() // hồ sơ xe nạp lỗi trong phiên này (chỉ dùng trên gateway-control)
+    private var autoSwitches = 0 // số lần Tự nhận đã chuyển hồ sơ kể từ lần Start (chặn vòng lặp khởi động lại)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,6 +71,7 @@ class GatewayService : Service() {
         main.removeCallbacksAndMessages(null)
         worker.execute {
             badVehicles.clear() // Start lại = thử lại cả hồ sơ xe từng lỗi (có thể bạn vừa sửa file)
+            autoSwitches = 0
             startGateway(profile, replay, vehicle)
         }
         return START_STICKY
@@ -96,6 +99,11 @@ class GatewayService : Service() {
             store.sync()
             val cfg = loadConfig(store, profile, replay, vehicle)
             applyOverrides(cfg, replay)
+            val auto = vehicle == Vehicles.AUTO && replay == null && cfg.transport.type == "elm"
+            if (auto && cfg.transport.elm.readVehicleInfo) {
+                // Tự nhận: lúc kết nối transport hỏi thêm vân tay của các hồ sơ (chỉ câu được phép theo VIN đọc được)
+                cfg.transport.elm.fingerprints = store.vehicleLibrary().fingerprinted()
+            }
             val gw = Gateway(cfg, AndroidLinkFactory(applicationContext), platform = "android")
             val vehicleName = Vehicles.profileInfo(cfg)["name"]?.toString()
             gw.extraStatus = {
@@ -113,10 +121,10 @@ class GatewayService : Service() {
                 )
             }
             gw.onFatal = { e -> main.post { scheduleRestart("transport lỗi: ${e.message}") } }
-            if (vehicle == Vehicles.AUTO && replay == null && cfg.transport.type == "elm") {
+            if (auto) {
                 gw.onVehicleInfo = { info ->
                     try {
-                        worker.execute { autoSwitch(gw, info.vin) }
+                        worker.execute { autoSwitch(gw, info) }
                     } catch (_: java.util.concurrent.RejectedExecutionException) { // service đang dừng
                     }
                 }
@@ -174,13 +182,22 @@ class GatewayService : Service() {
         }
     }
 
-    /** Chế độ auto (thread gateway-control): VIN vừa đọc khớp hồ sơ xe KHÁC hồ sơ đang chạy -> chạy lại với hồ sơ đó. */
-    private fun autoSwitch(gw: Gateway, vin: String?) {
-        if (gateway !== gw || vin == null || vin.length != 17) return // không đọc được VIN -> giữ hồ sơ đang chạy
-        val match = ConfigStore(this).vehicleLibrary().match(vin, skip = badVehicles)
-        val want = match?.id ?: ""
-        if (want == gw.cfg.vehicleId) return
-        Log.i(TAG, "VIN ${vin.take(8)}… -> hồ sơ xe ${match?.name ?: "OBD chung"}: chạy lại gateway với hồ sơ này")
+    /**
+     * Chế độ auto (thread gateway-control): VIN + vân tay vừa đọc khớp hồ sơ xe KHÁC hồ sơ đang chạy -> chạy lại với
+     * hồ sơ đó (Vehicles.autoChoice). Không có bằng chứng -> giữ hồ sơ đang chạy. Tối đa [MAX_AUTO_SWITCHES] lần mỗi
+     * lần Start, để một ECU lúc trả lời lúc không không làm gateway khởi động lại mãi.
+     */
+    private fun autoSwitch(gw: Gateway, info: VehicleInfo) {
+        if (gateway !== gw) return
+        val lib = ConfigStore(this).vehicleLibrary()
+        val want = Vehicles.autoChoice(lib, gw.cfg.vehicleId, info.vin, info.fingerprint, badVehicles) ?: return
+        if (autoSwitches >= MAX_AUTO_SWITCHES) {
+            Log.w(TAG, "Tự nhận đã đổi hồ sơ $autoSwitches lần từ lần Start -> giữ hồ sơ đang chạy (kiểm tra vân tay / chọn tay)")
+            return
+        }
+        autoSwitches++
+        val name = if (want.isEmpty()) "OBD chung" else lib.get(want)?.name ?: want
+        Log.i(TAG, "VIN ${info.vin?.take(8) ?: "?"}… · vân tay ${info.fingerprint.size} câu -> hồ sơ xe $name: chạy lại gateway")
         Prefs(this).autoVehicle = want
         startGateway(lastProfile ?: return, lastReplay, Vehicles.AUTO)
     }
@@ -287,6 +304,7 @@ class GatewayService : Service() {
         const val EXTRA_PROFILE = "profile"
         const val EXTRA_REPLAY = "replay"
         const val EXTRA_VEHICLE = "vehicle"
+        private const val MAX_AUTO_SWITCHES = 3
         private const val NOTIFICATION_ID = 1
 
         private val _status = MutableStateFlow(ServiceStatus())

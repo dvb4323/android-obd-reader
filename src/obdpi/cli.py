@@ -33,11 +33,13 @@ EXAMPLES = """\
 ví dụ:
   %(prog)s mock                                   xe giả lập, không cần xe (teammate dev UI)
   %(prog)s run -c config/vgate_icar_pro_2s.yaml   chạy với xe thật qua Vgate (service trên Pi)
-  %(prog)s run -c config/vgate_icar_pro_2s.yaml --vehicle auto    tự chọn hồ sơ xe theo VIN
+  %(prog)s run -c config/vgate_icar_pro_2s.yaml --vehicle auto    tự chọn hồ sơ xe (VIN + vân tay)
   %(prog)s vehicles --vin WBAXXXXXXXXXXXXXX       xem VIN này khớp hồ sơ xe nào
   %(prog)s probe --serial COM5                    Phase 0 trên Windows (Pi: --rfcomm <MAC>)
   %(prog)s udsscan --serial COM5                  dò DID trên BMW (gear, phanh, phanh tay, góc lái...)
   %(prog)s udsscan --analyze logs/uds_x.json      phân tích file phiên dò (kéo từ Pi về bằng adb pull)
+  %(prog)s udsscan --serial COM5 --scheme toyota  dò dữ liệu chẩn đoán Toyota (21xx / 22xxxx)
+  %(prog)s btsnoop logs/btsnoop_hci.log --yaml    xem app khác (Car Scanner) hỏi xe những gì
   %(prog)s <lệnh> -h                              xem tham số của từng lệnh
 """
 
@@ -84,17 +86,20 @@ def _run_app(cfg: AppConfig, stdin_markers: bool = False) -> None:
 
 
 def _load(path: str | Path, args: argparse.Namespace) -> AppConfig:
-    """Hồ sơ adapter + hồ sơ xe theo --vehicle: id trong vehicles/, đường dẫn .yaml, 'auto' (theo VIN) hoặc 'generic'."""
-    from .vehicles import AUTO, VehicleLibrary, read_vin
+    """Hồ sơ adapter + hồ sơ xe theo --vehicle: id trong vehicles/, đường dẫn .yaml, 'auto' (VIN + vân tay) hoặc
+    'generic'."""
+    from .vehicles import AUTO, VehicleLibrary, identify
 
     choice = getattr(args, "vehicle", None)
     lib = VehicleLibrary(getattr(args, "vehicles_dir", None) or VEHICLES_DIR)
     if choice == AUTO:
         base = load_config(path)
-        print("Đang đọc VIN để chọn hồ sơ xe...")
-        vin = read_vin(base)
-        prof = lib.match(vin)
-        print(f"VIN {vin or '?'} -> " + (f"hồ sơ xe {prof.id} ({prof.name})" if prof else "không khớp hồ sơ nào: OBD chung"))
+        print("Đang đọc VIN + vân tay để chọn hồ sơ xe...")
+        vin, probes = identify(base, lib)
+        prof = lib.match(vin, probes)
+        fp = f" · vân tay {len(probes)} câu có kết quả" if probes else ""
+        print(f"VIN {vin or '?'}{fp} -> "
+              + (f"hồ sơ xe {prof.id} ({prof.name})" if prof else "không khớp hồ sơ nào: OBD chung"))
         return load_config(path, prof.path) if prof else base
     return load_config(path, lib.resolve(choice))
 
@@ -171,7 +176,7 @@ def _save_vehicle(session_path: Path, name: str, vehicles_dir: Path) -> Path:
     from .vehicles import slugify, unique_path
 
     session = uds_scan.UdsSession.load(session_path)
-    results = uds_scan.analyze_snapshots(session.snapshots)
+    results = uds_scan.analyze_snapshots(session.snapshots, scheme=session.sch)
     if not any(results.values()):
         raise SystemExit("Chưa tìm được tín hiệu nào -> chưa lưu hồ sơ xe. Chụp thêm trạng thái (mỗi trạng thái 2 lần) rồi thử lại.")
     text = uds_scan.render_vehicle_profile(session, results, name)
@@ -198,15 +203,20 @@ def cmd_udsscan(args: argparse.Namespace) -> None:
             _save_vehicle(path, args.save_vehicle, Path(args.vehicles_dir))
         return
     try:
-        ecus = [int(x, 16) for x in args.ecus.replace(",", " ").split()] if args.ecus else None
-        ranges = uds_scan.DID_PRESETS[args.preset] if args.preset else None
-        if args.ranges:
-            ranges = uds_scan.parse_ranges(args.ranges)
-    except ValueError as exc:
+        # --resume: scheme theo file phiên; không thì theo --scheme
+        name = uds_scan.UdsSession.load(Path(args.resume)).scheme if args.resume else args.scheme
+        if name == uds_scan.AUTO_SCHEME and (args.ecus or args.ranges):
+            raise ValueError("--ecus / --ranges phụ thuộc hãng: chọn --scheme bmw | toyota")
+        sc = None if name == uds_scan.AUTO_SCHEME else uds_scan.get_scheme(name)
+        ecus = [sc.parse_ecu(x) for x in args.ecus.replace(",", " ").split()] if sc and args.ecus else None
+        ranges = sc.presets[args.preset] if sc and args.preset else None
+        if sc and args.ranges:
+            ranges = sc.parse_ranges(args.ranges)
+    except (ValueError, OSError) as exc:
         raise SystemExit(f"Tham số không hợp lệ: {exc}") from None
     path = uds_scan.run_uds_scan(_link_from_args(args), Path(args.out), ecus=ecus, ranges=ranges,
                                  resume=Path(args.resume) if args.resume else None, skip_scan=args.skip_scan,
-                                 timeout_ms=args.timeout_ms)
+                                 timeout_ms=args.timeout_ms, scheme=name, preset=args.preset)
     if args.save_vehicle:
         _save_vehicle(path, args.save_vehicle, Path(args.vehicles_dir))
 
@@ -235,6 +245,20 @@ def cmd_vehicles(args: argparse.Namespace) -> None:
             print(f"  {k}: {v}")
         if bad:
             raise SystemExit(1)
+
+
+def cmd_btsnoop(args: argparse.Namespace) -> None:
+    from .btsnoop import BtsnoopError, analyze_file
+
+    try:
+        text = analyze_file(Path(args.file), transcript=args.transcript, with_yaml=args.yaml)
+    except (OSError, BtsnoopError) as exc:
+        raise SystemExit(str(exc)) from None
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+        print(f"Đã ghi {args.out}")
+    else:
+        print(text)
 
 
 def cmd_analyze(args: argparse.Namespace) -> None:
@@ -299,11 +323,17 @@ def build_parser(prog: str = "obdpi") -> argparse.ArgumentParser:
     s.add_argument("--out", default="logs")
     s.set_defaults(func=cmd_probe)
 
-    s = sub.add_parser("udsscan", help="dò DID UDS trên xe có gateway chặn (BMW): tìm ECU, quét DID, chụp, so sánh")
+    s = sub.add_parser("udsscan", help="dò dữ liệu chẩn đoán (BMW: DID 0x22 · Toyota: 21xx/22xxxx): tìm ECU, quét, "
+                                       "chụp, so sánh")
     _add_link_args(s)
-    s.add_argument("--ecus", help="địa chỉ ECU hex cần quét DID, ví dụ '18 29 30 60' (mặc định: ECU ưu tiên tìm thấy)")
-    s.add_argument("--preset", choices=sorted(DID_PRESET_NAMES), help="dải DID: nhanh | chuan (mặc định) | day_du")
-    s.add_argument("--ranges", help="dải DID tuỳ chọn, ví dụ 'D000-DFFF,4000-40FF' (ghi đè --preset)")
+    s.add_argument("--scheme", choices=["auto", "bmw", "toyota"], default="auto",
+                   help="hãng: auto (theo VIN, mặc định) | bmw (6F1 + địa chỉ ECU) | "
+                        "toyota (7E0/7E1/7B0/7C0... + thân xe 750+xx)")
+    s.add_argument("--ecus", help="ECU cần quét: BMW '18 29 30 60' · Toyota '7E1 7C0 750+40' "
+                                  "(mặc định: ECU ưu tiên tìm thấy)")
+    s.add_argument("--preset", choices=sorted(DID_PRESET_NAMES), help="dải quét: nhanh | chuan (mặc định) | day_du")
+    s.add_argument("--ranges", help="dải tuỳ chọn (ghi đè --preset): BMW 'D000-DFFF,4000-40FF' · Toyota "
+                                    "'2101-21FF,220100-2201FF'")
     s.add_argument("--resume", help="tiếp tục file phiên uds_*.json (bỏ qua dải đã quét)")
     s.add_argument("--skip-scan", action="store_true", help="không quét DID nữa, chụp + phân tích luôn (dùng với --resume)")
     s.add_argument("--analyze", help="chỉ phân tích file phiên uds_*.json (không cần xe)")
@@ -342,6 +372,13 @@ def build_parser(prog: str = "obdpi") -> argparse.ArgumentParser:
     s.add_argument("--rank", action="store_true", help="xếp hạng trường ứng viên theo marker + gợi ý dòng SG_")
     s.add_argument("--top", type=int, default=5, help="số ứng viên mỗi nhãn (với --rank)")
     s.set_defaults(func=cmd_analyze)
+
+    s = sub.add_parser("btsnoop", help="đọc Bluetooth HCI snoop log: lệnh ELM app khác gửi + byte đổi theo thao tác")
+    s.add_argument("file", help="btsnoop_hci.log (lấy từ adb bugreport)")
+    s.add_argument("--transcript", action="store_true", help="in toàn bộ lệnh/phản hồi theo thời gian")
+    s.add_argument("--yaml", action="store_true", help="in khung dòng poll cho các byte có đổi")
+    s.add_argument("--out", help="ghi báo cáo ra file thay vì in ra màn hình")
+    s.set_defaults(func=cmd_btsnoop)
 
     s = sub.add_parser("bench", help="đo năng lực xử lý pipeline (không cần xe)")
     s.add_argument("-c", "--config", help="config có decoder (mặc định config/mock.yaml)")

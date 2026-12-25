@@ -52,8 +52,12 @@ class PollRequest:
         self.failures = 0
         self.disabled_until = 0.0
         self.unsupported = False
+        # Dòng PID dự phòng (cùng `signal` với một dòng đứng trước mà xe hỗ trợ) -> không chạy. Ví dụ 5A rồi 49 cho
+        # accel_pct: xe có 5A thì bỏ 49; xe không có 5A (nhiều xe Toyota) thì dùng 49.
+        self.shadowed = False
         self.multi_frame = False  # phản hồi dài hơn 1 frame -> không dùng "response count = 1" nữa
         self.ext_addr = int(cfg.ext_addr, 16) if cfg.ext_addr else None
+        self.ext_rx = int(cfg.ext_rx, 16) if cfg.ext_rx else None
         if cfg.pid is not None:
             self.pid: int | None = int(cfg.pid, 16)
             if self.pid not in PIDS:
@@ -76,33 +80,60 @@ class PollRequest:
             self.prefix = bytes.fromhex(cfg.response_prefix) if cfg.response_prefix else default_prefix
             ext = f":{self.ext_addr:02X}" if self.ext_addr is not None else ""
             self.label = f"uds:{cfg.header or 'default'}{ext}:{self.request}"
+        # Các dòng cùng khoá này hỏi ĐÚNG MỘT câu tới ĐÚNG MỘT ECU -> trong 1 vòng poll chỉ gửi 1 lần (xem execute).
+        self.query_key: tuple[Any, ...] = (
+            self.request,
+            None if self.pid is not None else cfg.header,
+            None if self.pid is not None else cfg.rx,
+            self.ext_addr,
+            self.ext_rx,
+        )
 
-    def _query(self, elm: Elm327, fast: bool) -> dict[int, bytes]:
+    def _query_elm(self, elm: Elm327, fast: bool) -> dict[int, bytes]:
         # Mỗi request tự đặt bộ lọc nhận của mình (driver nhớ giá trị cũ nên poll liên tiếp cùng ECU không tốn lệnh AT).
         c = self.cfg
         elm.set_receive_address(c.rx if self.pid is None else None)
         header = c.header if self.pid is None else None
         count = 1 if fast and not self.multi_frame else None
         try:
-            return elm.query(self.request, header=header, response_count=count, ext_addr=self.ext_addr)
+            return elm.query(self.request, header=header, response_count=count, ext_addr=self.ext_addr,
+                             ext_rx=self.ext_rx)
         except IncompleteResponse:
             if count is None:
                 raise
             # "response count = 1" cắt mất phần sau của phản hồi nhiều frame -> nhớ lại và đọc đầy đủ
             self.multi_frame = True
             elm.drain(0.1)
-            return elm.query(self.request, header=header, ext_addr=self.ext_addr)
+            return elm.query(self.request, header=header, ext_addr=self.ext_addr, ext_rx=self.ext_rx)
 
-    def execute(self, elm: Elm327, fast: bool) -> list[SignalUpdate]:
+    def _query(self, elm: Elm327, fast: bool, cache: dict[tuple[Any, ...], Any] | None) -> dict[int, bytes]:
+        """`cache` = kết quả các câu hỏi đã gửi trong vòng poll này (cả lỗi): một câu `21xx` của Toyota trả về nhiều
+        tín hiệu (cần số, phanh...) -> mỗi dòng poll đọc một phần của cùng một phản hồi, ECU chỉ bị hỏi một lần."""
+        if cache is not None and self.query_key in cache:
+            hit = cache[self.query_key]
+            if isinstance(hit, Exception):
+                raise hit
+            return hit
+        try:
+            resp = self._query_elm(elm, fast)
+        except (ElmNoData, NegativeResponse, ElmUnsupported, ValueError) as exc:
+            if cache is not None:
+                cache[self.query_key] = exc
+            raise
+        if cache is not None:
+            cache[self.query_key] = resp
+        return resp
+
+    def execute(self, elm: Elm327, fast: bool, cache: dict[tuple[Any, ...], Any] | None = None) -> list[SignalUpdate]:
         ts = time.time()
         if self.pid is not None:
-            resp = self._query(elm, fast)
+            resp = self._query(elm, fast, cache)
             payload = self._pick(resp)
             value: Any = rescale(decode_pid_response(self.pid, payload), self.cfg.calib)
             return [SignalUpdate(self.signal, value, ts, self.label)]
 
         c = self.cfg
-        resp = self._query(elm, fast)
+        resp = self._query(elm, fast, cache)
         payload = next((p for p in resp.values() if p.startswith(self.prefix)), None)
         if payload is None:
             raise ElmNoData(f"{self.label}: không có payload bắt đầu bằng {self.prefix.hex()}")
@@ -231,15 +262,19 @@ class ElmTransport(Transport):
         for req in self._all_requests:  # mỗi lần kết nối lại đánh giá từ đầu (có thể đã đổi xe / lần trước đọc lỗi)
             req.unsupported = False
         if not self.cfg.read_vehicle_info:
+            self._apply_fallbacks()
             return info
         try:
-            supported = elm.read_supported_pids()
-            info.supported_pids = [f"{p:02X}" for p in sorted(supported)]
-            for req in self._all_requests:
-                # Chỉ kết luận "không hỗ trợ" khi bitmap của dải chứa PID đó đã đọc được thật sự.
-                if req.pid is not None and req.pid not in supported and elm.pid_support_known(req.pid):
-                    req.unsupported = True
-                    log.warning("Xe không hỗ trợ PID %02X (%s) -> bỏ qua", req.pid, req.signal)
+            try:
+                supported = elm.read_supported_pids()
+                info.supported_pids = [f"{p:02X}" for p in sorted(supported)]
+                for req in self._all_requests:
+                    # Chỉ kết luận "không hỗ trợ" khi bitmap của dải chứa PID đó đã đọc được thật sự.
+                    if req.pid is not None and req.pid not in supported and elm.pid_support_known(req.pid):
+                        req.unsupported = True
+                        log.warning("Xe không hỗ trợ PID %02X (%s) -> bỏ qua", req.pid, req.signal)
+            finally:
+                self._apply_fallbacks()
             info.vin = elm.read_vin()
             info.vin_decoded = decode_vin(info.vin) if info.vin else None
             info.dtcs = [self._dtc_db.describe(c).to_dict() for c in elm.read_dtcs()]
@@ -248,6 +283,25 @@ class ElmTransport(Transport):
         except ElmError as exc:
             log.info("Đọc thông tin xe không đầy đủ: %s", exc)
         return info
+
+    def _apply_fallbacks(self) -> None:
+        """Nhiều dòng PID cùng `signal`: chỉ chạy dòng ĐẦU TIÊN mà xe hỗ trợ, các dòng sau là dự phòng.
+
+        Chưa đọc được bitmap (không biết xe có gì) -> chạy dòng đầu như cũ."""
+        groups: dict[str, list[PollRequest]] = {}
+        for req in self._all_requests:
+            req.shadowed = False
+            if req.pid is not None:
+                groups.setdefault(req.signal, []).append(req)
+        for signal, reqs in groups.items():
+            if len(reqs) < 2:
+                continue
+            chosen = next((r for r in reqs if not r.unsupported), None)
+            for r in reqs:
+                r.shadowed = r is not chosen and not r.unsupported
+            if chosen is not None and chosen is not reqs[0]:
+                log.info("%s: xe không có PID %s -> dùng PID %02X", signal,
+                         ", ".join(f"{r.pid:02X}" for r in reqs[: reqs.index(chosen)]), chosen.pid)
 
     def _loop(self, elm: Elm327, sink: Sink) -> None:
         mode = self.cfg.mode
@@ -349,14 +403,15 @@ class ElmTransport(Transport):
         self._track_round_time()
         any_ok = False
         attempted = 0
+        cache: dict[tuple[Any, ...], Any] = {}  # câu hỏi đã gửi trong vòng này -> nhiều dòng cùng câu chỉ hỏi 1 lần
         for req in self.requests:
             if self.stopping:
                 return
-            if req.unsupported or self._round % req.every or req.disabled_until > time.monotonic():
+            if req.unsupported or req.shadowed or self._round % req.every or req.disabled_until > time.monotonic():
                 continue
             attempted += 1
             try:
-                updates = req.execute(elm, self.cfg.fast_response)
+                updates = req.execute(elm, self.cfg.fast_response, cache)
                 if self.round_s is not None:
                     # PID `every: 20` chỉ được đọc lại sau ~20 chu kỳ -> không được coi là "cũ" sau poll_stale_s.
                     hint = req.every * self.round_s * 1.5 + 0.5

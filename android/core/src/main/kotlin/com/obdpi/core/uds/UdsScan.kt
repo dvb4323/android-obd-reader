@@ -24,7 +24,12 @@ import kotlin.math.abs
 import kotlin.math.log10
 
 /**
- * Dò DID UDS trên xe có gateway chặn cổng OBD (BMW F/G, ví dụ X3 F25/G01) — bản Kotlin của src/obdpi/uds_scan.py.
+ * Dò dữ liệu chẩn đoán: BMW F/G (UDS 0x22) và Toyota (0x21 / 0x22) — bản Kotlin của src/obdpi/uds_scan.py.
+ *
+ * Hai scheme ([UdsScheme]): `bmw` như mô tả dưới; `toyota` = ECU chẩn đoán 11-bit cố định (7E0 động cơ, 7E1 hộp số,
+ * 7B0 ABS, 7C0 đồng hồ...; trả lời ở +8) và ECU thân xe sau gateway 750 với byte đầu = địa chỉ ECU (trả lời 758, byte
+ * đầu = chính địa chỉ đó); dữ liệu chủ yếu qua 0x21 (quét LID 01..FF). KHÔNG quét bừa CAN ID 7xx: frame trùng ID
+ * message thật trên bus có thể làm ECU khác hiểu nhầm.
  *
  * Cổng OBD của BMW F/G chỉ có D-CAN chẩn đoán phía sau gateway (ZGM/BDC): nghe thụ động KHÔNG thấy vô-lăng, phanh,
  * cần số. Chỉ còn cách HỎI từng hộp điều khiển bằng UDS 0x22 (ReadDataByIdentifier, CHỈ ĐỌC) theo kiểu địa chỉ BMW:
@@ -38,12 +43,12 @@ import kotlin.math.log10
  * File phiên JSON dùng CHUNG với bản Python: dò trên Pi, `adb pull` về laptop rồi
  * `python main.py udsscan --analyze <file>` (hoặc ngược lại).
  *
- * AN TOÀN: chỉ gửi service 0x22 qua [Elm327.query] (whitelist chỉ-đọc). Không mở phiên chẩn đoán (0x10), không
- * security access (0x27), không ghi (0x2E), không điều khiển (0x2F/0x31). Chỉ chạy khi xe ĐỨNG YÊN, kéo phanh tay.
+ * AN TOÀN: chỉ gửi service 0x21 / 0x22 qua [Elm327.query] (whitelist chỉ-đọc). Không mở phiên chẩn đoán (0x10),
+ * không security access (0x27), không ghi (0x2E), không điều khiển (0x2F/0x31). Chỉ chạy khi xe ĐỨNG YÊN, kéo phanh tay.
  */
 object Uds {
     const val FORMAT = "obdpi-uds-scan"
-    const val FORMAT_VERSION = 1
+    const val FORMAT_VERSION = 2 // 2: thêm "scheme" (bmw | toyota). File v1 (không có scheme) = bmw, đọc y như cũ.
     const val BMW_TESTER_HEADER = "6F1"
     const val PRESENCE_DID = 0xF186 // ActiveDiagnosticSessionDataIdentifier: ECU có mặt nào cũng trả lời
     val DEFAULT_ECU_ADDRS: List<Int> = (0x00 until 0xF0).filter { it != 0xDF } // DF: địa chỉ broadcast BMW
@@ -117,12 +122,12 @@ object Uds {
 
     fun formatRanges(ranges: List<IntRange>) = ranges.joinToString(",") { "%04X-%04X".format(it.first, it.last) }
 
-    /** Khởi tạo ELM cho D-CAN BMW (CAN 11-bit 500k = protocol 6), ghi thông tin adapter + VIN vào phiên. */
+    /** Khởi tạo ELM cho CAN 11-bit 500k (protocol 6: D-CAN BMW, Toyota đời CAN), ghi thông tin adapter + VIN. */
     fun prepare(elm: Elm327, session: UdsSession, timeoutMs: Int = 150) {
         val info = elm.initialize(protocol = "6", timeoutMs = timeoutMs)
         elm.ensureProtocol()
         val p = elm.protocolNum
-        if (p != null && p != "6") Log.w("uds", "Protocol $p (mong đợi 6 = CAN 11-bit 500k của D-CAN BMW)")
+        if (p != null && p != "6") Log.w("uds", "Protocol $p (mong đợi 6 = CAN 11-bit 500k, ${session.sch.protocolNote})")
         session.adapter = listOf("elm", "device", "stn", "protocol", "voltage")
             .mapNotNull { k -> info[k]?.takeIf { it.isNotEmpty() }?.let { k to it } }.toMap(LinkedHashMap())
         if (session.vin == null) session.vin = elm.readVin()
@@ -131,12 +136,216 @@ object Uds {
     /** ECU sẽ quét DID: theo danh sách người dùng chọn, không thì các ECU ưu tiên tìm thấy (hoặc mọi ECU tìm thấy). */
     fun scanTargets(session: UdsSession, ecus: List<Int>? = null): List<Int> {
         if (ecus != null) return ecus
-        val preferred = PRIORITY_ECUS.filter { it in session.ecus }
+        val preferred = session.sch.priorityEcus.filter { it in session.ecus }
         return preferred.ifEmpty { session.ecus.keys.sorted() }
     }
 
     fun newSessionFile(dir: File): File =
         File(dir, "uds_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}.json")
+}
+
+// --------------------------------------------------------------------------- scheme: cách đánh địa chỉ theo hãng
+
+/** ATSH / ATCRA / ATCEA / byte địa chỉ đầu phản hồi (null = F1, kiểu BMW). */
+data class UdsAddress(val header: String, val rx: String, val extAddr: Int? = null, val extRx: Int? = null)
+
+/** Một hãng: ECU nào hỏi, hỏi thế nào, đặt tên khoá phiên ra sao. `ecu` / `rid` là số nguyên do scheme tự mã hoá. */
+abstract class UdsScheme {
+    abstract val name: String
+    abstract val title: String
+    abstract val protocolNote: String
+    abstract val presenceId: Int
+    abstract val findNote: String
+    abstract val noneFound: String
+    abstract val reportTitle: String
+    abstract val defaultEcus: List<Int>
+    abstract val priorityEcus: List<Int>
+    abstract val ecuHints: Map<Int, String>
+    abstract val expectedEcus: Map<String, Set<Int>>
+    abstract val presets: Map<String, List<IntRange>>
+
+    abstract fun ecuLabel(ecu: Int): String
+    abstract fun parseEcu(text: String): Int
+    abstract fun idLabel(rid: Int): String
+    abstract fun request(rid: Int): String
+    abstract fun address(ecu: Int, header: String = Uds.BMW_TESTER_HEADER): UdsAddress
+    abstract fun parseRanges(text: String): List<IntRange>
+    abstract fun formatRanges(ranges: List<IntRange>): String
+
+    /** Tiền tố phản hồi dương: service + 0x40, rồi phần còn lại của request (62 D1 07 / 61 81). */
+    fun prefix(rid: Int): ByteArray {
+        val raw = parseHex(request(rid))!!
+        return byteArrayOf((raw[0] + 0x40).toByte()) + raw.copyOfRange(1, raw.size)
+    }
+
+    fun key(ecu: Int, rid: Int) = "${ecuLabel(ecu)}:${idLabel(rid)}"
+
+    fun splitKey(key: String): Pair<Int, Int> {
+        val (e, d) = key.split(":", limit = 2)
+        return parseEcu(e) to d.toInt(16)
+    }
+
+    fun hint(ecu: Int): String = ecuHints[ecu] ?: ""
+
+    open fun describeId(rid: Int): String = idLabel(rid)
+
+    fun pollBase(ecu: Int, rid: Int, signal: String, pos: Int, header: String = Uds.BMW_TESTER_HEADER): String {
+        val a = address(ecu, header)
+        val ext = a.extAddr?.let { ", ext_addr: \"%02X\"".format(it) + (a.extRx?.let { r -> ", ext_rx: \"%02X\"".format(r) } ?: "") } ?: ""
+        return "{ name: $signal, header: \"${a.header}\"$ext, rx: \"${a.rx}\", request: \"${request(rid)}\", byte: $pos"
+    }
+
+    /** Một dòng `vehicle.fingerprint`: câu hỏi này trả lời dương tính đúng [length] byte = đúng dòng xe đã dò. */
+    fun fingerprintYaml(ecu: Int, rid: Int, length: Int, header: String = Uds.BMW_TESTER_HEADER): String {
+        val a = address(ecu, header)
+        val ext = a.extAddr?.let { ", ext_addr: \"%02X\"".format(it) + (a.extRx?.let { r -> ", ext_rx: \"%02X\"".format(r) } ?: "") } ?: ""
+        return "{ header: \"${a.header}\"$ext, rx: \"${a.rx}\", request: \"${request(rid)}\", length: $length }"
+    }
+
+    companion object {
+        val ALL: Map<String, UdsScheme> by lazy { linkedMapOf(BmwScheme.name to BmwScheme, ToyotaScheme.name to ToyotaScheme) }
+        const val AUTO = "auto" // chọn scheme theo hãng trong VIN ([forVin])
+        private val FOR_MAKE: Map<String, UdsScheme> by lazy {
+            mapOf("toyota" to ToyotaScheme, "lexus" to ToyotaScheme, "bmw" to BmwScheme, "mini" to BmwScheme, "rolls-royce" to BmwScheme)
+        }
+
+        fun of(name: String?): UdsScheme = ALL[(name ?: "bmw").lowercase()]
+            ?: throw IllegalArgumentException("Scheme lạ: $name (có: ${ALL.keys.joinToString()})")
+
+        /** Hãng theo WMI của VIN (data/wmi.json) -> cách dò chẩn đoán. null = không đọc được VIN / hãng chưa hỗ trợ. */
+        fun forVin(vin: String?): UdsScheme? {
+            if (vin == null || vin.length != 17) return null
+            val make = Vin.decode(vin.uppercase())?.get("make")?.toString() ?: return null
+            return FOR_MAKE[make.substringBefore(" ").lowercase()]
+        }
+    }
+}
+
+object BmwScheme : UdsScheme() {
+    override val name = "bmw"
+    override val title = "BMW F/G (UDS 0x22, địa chỉ mở rộng 6F1)"
+    override val protocolNote = "D-CAN BMW: CAN 11-bit 500k"
+    override val presenceId = Uds.PRESENCE_DID
+    override val findNote = "hỏi 22F186 tới từng địa chỉ, ~1 phút"
+    override val noneFound = "Không ECU nào trả lời theo kiểu địa chỉ BMW (6F1). Bật khoá điện (ON), kiểm tra protocol."
+    override val reportTitle = "=== Kết quả dò DID (UDS 0x22, chỉ đọc) ==="
+    override val defaultEcus get() = Uds.DEFAULT_ECU_ADDRS
+    override val priorityEcus get() = Uds.PRIORITY_ECUS
+    override val ecuHints get() = Uds.ECU_HINTS
+    override val expectedEcus get() = Uds.EXPECTED_ECUS
+    override val presets get() = Uds.DID_PRESETS
+
+    override fun ecuLabel(ecu: Int) = "%02X".format(ecu)
+
+    override fun parseEcu(text: String): Int {
+        val v = text.trim().toInt(16)
+        require(v in 0..0xFF) { "Địa chỉ ECU BMW phải trong 00..FF: $text" }
+        return v
+    }
+
+    override fun idLabel(rid: Int) = "%04X".format(rid)
+    override fun request(rid: Int) = "22%04X".format(rid)
+    override fun address(ecu: Int, header: String) = UdsAddress(header, Uds.bmwRx(ecu), ecu, null)
+    override fun parseRanges(text: String) = Uds.parseRanges(text)
+    override fun formatRanges(ranges: List<IntRange>) = Uds.formatRanges(ranges)
+    override fun describeId(rid: Int) = "DID %04X".format(rid)
+}
+
+object ToyotaScheme : UdsScheme() {
+    const val BODY_HEADER = 0x750 // gateway thân xe: byte đầu frame = địa chỉ ECU, trả lời ở 758
+
+    /**
+     * ECU chẩn đoán 11-bit của Toyota (trả lời ở +8). Nguồn: openpilot (MIT) selfdrive/car/toyota — địa chỉ dùng để đọc
+     * phiên bản firmware; chức năng ghi bên cạnh là GỢI Ý chưa kiểm chứng trên Vios. Thêm ECU khác bằng ô "ECU".
+     */
+    val STD_ECUS: Map<Int, String> = linkedMapOf(
+        0x7E0 to "động cơ (ECM): phanh? ga?",
+        0x7E1 to "hộp số (ECT): vị trí số?",
+        0x7E2 to "hybrid",
+        0x7B0 to "ABS/VSC: phanh, góc lái?",
+        0x7A1 to "trợ lực lái (EPS): góc lái?",
+        0x7C0 to "đồng hồ (combination meter): số, phanh tay, dây an toàn?",
+        0x7C4 to "điều hoà",
+        0x780 to "túi khí (SRS): dây an toàn?",
+        0x791 to "radar/DSU",
+        0x7D2 to "hybrid 2",
+    )
+
+    /** ECU thân xe sau gateway 750 -> mã ECU trong phiên (khác hẳn dải 11-bit 0x700..0x7FF). */
+    fun body(addr: Int) = (BODY_HEADER shl 8) or addr
+
+    override val name = "toyota"
+    override val title = "Toyota (0x21 / 0x22, ECU 7xx + thân xe 750)"
+    override val protocolNote = "Toyota: CAN 11-bit 500k"
+    override val presenceId = 0x2101
+    override val findNote = "hỏi 2101 tới các ECU chẩn đoán Toyota + 256 địa chỉ thân xe sau 750, ~1–2 phút"
+    override val noneFound = "Không ECU Toyota nào trả lời (7E0/7E1/7B0/7C0... hoặc 750+địa chỉ). Bật khoá điện (ON), kiểm tra protocol."
+    override val reportTitle = "=== Kết quả dò dữ liệu chẩn đoán Toyota (21xx / 22xxxx, chỉ đọc) ==="
+    override val defaultEcus: List<Int> = STD_ECUS.keys.toList() + (0 until 0x100).map { body(it) }
+    override val priorityEcus = listOf(0x7E1, 0x7C0, 0x7B0, body(0x40), 0x7A1, 0x780, 0x7E0)
+    override val ecuHints: Map<Int, String> = STD_ECUS + (body(0x40) to "thân xe chính (main body): cửa, xi-nhan, phanh tay?")
+    override val expectedEcus = mapOf(
+        "gear" to setOf(0x7E1, 0x7C0, 0x7E0), "brake" to setOf(0x7B0, 0x7E0), "park" to setOf(0x7C0, body(0x40), 0x7B0),
+        "steer" to setOf(0x7B0, 0x7A1), "belt" to setOf(0x780, 0x7C0, body(0x40)), "door" to setOf(body(0x40), 0x7C0),
+    )
+
+    // XP150: dữ liệu riêng gần như chỉ qua 21xx -> "nhanh" = "chuan". Đời mới (UDS) mới cần 22xxxx ("day_du", rất lâu).
+    override val presets: Map<String, List<IntRange>> = linkedMapOf(
+        "nhanh" to listOf(0x2101..0x21FF),
+        "chuan" to listOf(0x2101..0x21FF),
+        "day_du" to listOf(0x2101..0x21FF, 0x220000..0x22FFFF),
+    )
+
+    override fun ecuLabel(ecu: Int) = if (ecu > 0xFFF) "%03X+%02X".format(ecu shr 8, ecu and 0xFF) else "%03X".format(ecu)
+
+    override fun parseEcu(text: String): Int {
+        val t = text.trim().uppercase()
+        if ("+" in t) {
+            val h = t.substringBefore("+").toIntOrNull(16)
+            val a = t.substringAfter("+").toIntOrNull(16)
+            require(h == BODY_HEADER && a != null && a in 0..0xFF) { "ECU thân xe Toyota phải dạng 750+<00..FF>: $text" }
+            return body(a)
+        }
+        val v = t.toIntOrNull(16)
+        require(v != null && v in 0x700..0x7F7 && v != 0x7DF) {
+            "ECU Toyota phải là CAN ID chẩn đoán 700..7F7 (không phải 7DF) hoặc 750+xx: $text"
+        }
+        return v
+    }
+
+    override fun idLabel(rid: Int) = if (rid <= 0xFFFF) "%04X".format(rid) else "%06X".format(rid)
+    override fun request(rid: Int) = idLabel(rid)
+
+    override fun address(ecu: Int, header: String): UdsAddress {
+        if (ecu > 0xFFF) {
+            val h = ecu shr 8
+            val a = ecu and 0xFF
+            return UdsAddress("%03X".format(h), "%03X".format(h + 8), a, a)
+        }
+        return UdsAddress("%03X".format(ecu), "%03X".format(ecu + 8))
+    }
+
+    /** "2101-21FF,220100-2201FF" -> dải request 21xx (LID) / 22xxxx (DID). */
+    override fun parseRanges(text: String): List<IntRange> {
+        val out = mutableListOf<IntRange>()
+        for (part in text.replace(" ", "").uppercase().split(",")) {
+            if (part.isEmpty()) continue
+            val a = part.substringBefore("-")
+            val b = if ("-" in part) part.substringAfter("-") else a
+            val svc = if (a.length == 4) "21" else "22"
+            require(a.length == b.length && a.length in listOf(4, 6) && a.take(2) == b.take(2) && a.take(2) == svc) {
+                "Dải Toyota phải là 21xx-21yy hoặc 22xxxx-22yyyy: $part"
+            }
+            val lo = a.toIntOrNull(16)
+            val hi = b.toIntOrNull(16)
+            require(lo != null && hi != null && lo <= hi) { "Dải không hợp lệ: $part" }
+            out += lo..hi
+        }
+        require(out.isNotEmpty()) { "Chưa có dải nào" }
+        return out
+    }
+
+    override fun formatRanges(ranges: List<IntRange>) = ranges.joinToString(",") { "${idLabel(it.first)}-${idLabel(it.last)}" }
 }
 
 // --------------------------------------------------------------------------- phiên dò (lưu JSON)
@@ -163,26 +372,33 @@ class UdsSession(
     val dids: MutableMap<Int, MutableMap<Int, String>> = sortedMapOf(), // địa chỉ -> DID -> hex lúc quét
     val multiFrame: MutableSet<String> = sortedSetOf(),
     val snapshots: MutableList<Snapshot> = mutableListOf(),
+    var scheme: String = "bmw",
 ) {
+    val sch: UdsScheme get() = UdsScheme.of(scheme)
+
     fun targets(): List<Pair<Int, Int>> = dids.keys.sorted().flatMap { e -> dids[e]!!.keys.sorted().map { e to it } }
 
     fun didCount() = dids.values.sumOf { it.size }
 
-    fun toMap(): Map<String, Any?> = linkedMapOf(
-        "format" to Uds.FORMAT,
-        "version" to Uds.FORMAT_VERSION,
-        "created" to created,
-        "header" to header,
-        "vin" to vin,
-        "adapter" to adapter,
-        "ecus" to ecus.toSortedMap().mapKeys { "%02X".format(it.key) },
-        "scanned" to scanned.toSortedMap().mapKeys { "%02X".format(it.key) },
-        "dids" to dids.toSortedMap().entries.associate { (a, m) ->
-            "%02X".format(a) to m.toSortedMap().entries.associate { (d, h) -> "%04X".format(d) to h }
-        },
-        "multi_frame" to multiFrame.sorted(),
-        "snapshots" to snapshots.map { it.toMap() },
-    )
+    fun toMap(): Map<String, Any?> {
+        val sc = sch
+        return linkedMapOf(
+            "format" to Uds.FORMAT,
+            "version" to Uds.FORMAT_VERSION,
+            "scheme" to sc.name,
+            "created" to created,
+            "header" to header,
+            "vin" to vin,
+            "adapter" to adapter,
+            "ecus" to ecus.toSortedMap().entries.associate { sc.ecuLabel(it.key) to it.value },
+            "scanned" to scanned.toSortedMap().entries.associate { sc.ecuLabel(it.key) to it.value },
+            "dids" to dids.toSortedMap().entries.associate { (a, m) ->
+                sc.ecuLabel(a) to m.toSortedMap().entries.associate { (d, h) -> sc.idLabel(d) to h }
+            },
+            "multi_frame" to multiFrame.sorted(),
+            "snapshots" to snapshots.map { it.toMap() },
+        )
+    }
 
     fun toJson(): String = PRETTY.encodeToString(JsonElement.serializer(), JsonUtil.toJson(toMap()))
 
@@ -205,16 +421,18 @@ class UdsSession(
             val version = (d["version"] as? Number)?.toInt() ?: 0
             if (version > Uds.FORMAT_VERSION) throw IllegalArgumentException("File phiên dò phiên bản $version mới hơn chương trình — cập nhật obdpi")
             fun obj(key: String): Map<*, *> = d[key] as? Map<*, *> ?: emptyMap<Any, Any>()
+            val sc = UdsScheme.of(d["scheme"]?.toString()) // file v1 không có scheme = bmw
             val s = UdsSession(
                 created = d["created"]?.toString() ?: "",
                 header = d["header"]?.toString() ?: Uds.BMW_TESTER_HEADER,
                 vin = d["vin"]?.toString(),
                 adapter = obj("adapter").entries.associate { (k, v) -> k.toString() to v.toString() },
+                scheme = sc.name,
             )
-            obj("ecus").forEach { (a, v) -> s.ecus[a.toString().toInt(16)] = v.toString() }
-            obj("scanned").forEach { (a, v) -> s.scanned[a.toString().toInt(16)] = (v as List<*>).map { it.toString() }.toMutableList() }
+            obj("ecus").forEach { (a, v) -> s.ecus[sc.parseEcu(a.toString())] = v.toString() }
+            obj("scanned").forEach { (a, v) -> s.scanned[sc.parseEcu(a.toString())] = (v as List<*>).map { it.toString() }.toMutableList() }
             obj("dids").forEach { (a, m) ->
-                s.dids[a.toString().toInt(16)] = (m as Map<*, *>).entries
+                s.dids[sc.parseEcu(a.toString())] = (m as Map<*, *>).entries
                     .associate { (k, h) -> k.toString().toInt(16) to h.toString() }.toSortedMap()
             }
             (d["multi_frame"] as? List<*>)?.forEach { s.multiFrame += it.toString() }
@@ -241,7 +459,10 @@ fun interface UdsProgress {
     fun update(stage: String, done: Int, total: Int, note: String)
 }
 
-/** Gửi UDS 0x22 tới ECU BMW qua ELM327 (CAN Extended Addressing). Mọi lệnh đi qua [Elm327.query] (chỉ đọc). */
+/**
+ * Gửi câu hỏi đọc (BMW: 22 qua 6F1; Toyota: 21/22 qua 7xx hoặc 750) qua ELM327. Mọi lệnh đi qua [Elm327.query]
+ * (whitelist chỉ-đọc). `ecu` / `did` là số do [scheme] mã hoá (Toyota: did = cả request, ví dụ 0x2181).
+ */
 class UdsScanner(
     val elm: Elm327,
     val header: String = Uds.BMW_TESTER_HEADER,
@@ -249,6 +470,7 @@ class UdsScanner(
     private val shouldStop: () -> Boolean = { false },
     private val fast: Boolean = true,
     val multiFrame: MutableSet<String> = mutableSetOf(),
+    val scheme: UdsScheme = BmwScheme,
 ) {
     val nrc = sortedMapOf<Int, Int>()
     val stats = linkedMapOf("requests" to 0, "positive" to 0, "negative" to 0, "no_data" to 0)
@@ -262,16 +484,23 @@ class UdsScanner(
     }
 
     private fun query(ecu: Int, req: String, fastNow: Boolean, timeoutS: Double = 2.0): ByteArray {
-        elm.setReceiveAddress(Uds.bmwRx(ecu))
+        val a = scheme.address(ecu, header)
+        elm.setReceiveAddress(a.rx)
         bump("requests")
-        val resp = elm.query(req, header = header, timeoutS = timeoutS, responseCount = if (fastNow) 1 else null, extAddr = ecu)
-        return resp[0x600 + ecu]?.takeIf { it.isNotEmpty() } ?: resp.values.first()
+        val resp = elm.query(
+            req, header = a.header, timeoutS = timeoutS, responseCount = if (fastNow) 1 else null,
+            extAddr = a.extAddr, extRx = a.extRx,
+        )
+        return resp[a.rx.toInt(16)]?.takeIf { it.isNotEmpty() } ?: resp.values.first()
     }
 
-    /** Đọc 1 DID -> dữ liệu sau '62 <DID>'. Ném [NegativeResponse] / [ElmNoData] nếu không đọc được. */
+    /**
+     * Đọc 1 DID (Toyota: 1 request 21xx/22xxxx) -> dữ liệu sau tiền tố phản hồi ('62 <DID>' / '61 <LID>').
+     * Ném [NegativeResponse] / [ElmNoData] nếu không đọc được.
+     */
     fun readDid(ecu: Int, did: Int): ByteArray {
-        val key = Uds.didKey(ecu, did)
-        val req = "22%04X".format(did)
+        val key = scheme.key(ecu, did)
+        val req = scheme.request(did)
         val fastNow = fast && key !in multiFrame
         val payload = try {
             query(ecu, req, fastNow)
@@ -286,15 +515,15 @@ class UdsScanner(
             elm.drain(0.3)
             query(ecu, req, false, 5.0)
         }
-        val ok = payload.size >= 3 && (payload[0].toInt() and 0xFF) == 0x62 &&
-            (payload[1].toInt() and 0xFF) == did shr 8 && (payload[2].toInt() and 0xFF) == (did and 0xFF)
+        val expect = scheme.prefix(did)
+        val ok = payload.size >= expect.size && payload.copyOfRange(0, expect.size).contentEquals(expect)
         if (!ok) throw ElmNoData("$key: phản hồi không khớp DID (${payload.toHex()})")
-        return payload.copyOfRange(3, payload.size)
+        return payload.copyOfRange(expect.size, payload.size)
     }
 
     /** ECU có mặt -> "ok" hoặc "NRC xx" (vẫn là có mặt); null nếu không ai trả lời. */
     fun probeEcu(ecu: Int): String? = try {
-        readDid(ecu, Uds.PRESENCE_DID)
+        readDid(ecu, scheme.presenceId)
         "ok"
     } catch (e: NegativeResponse) {
         "NRC %02X".format(e.nrc)
@@ -302,14 +531,14 @@ class UdsScanner(
         null
     }
 
-    fun findEcus(addrs: List<Int> = Uds.DEFAULT_ECU_ADDRS): Map<Int, String> {
+    fun findEcus(addrs: List<Int> = scheme.defaultEcus): Map<Int, String> {
         val found = sortedMapOf<Int, String>()
         addrs.forEachIndexed { i, a ->
             checkStop()
-            progress.update("ecu", i, addrs.size, "địa chỉ %02X — đã thấy %d ECU".format(a, found.size))
+            progress.update("ecu", i, addrs.size, "địa chỉ %s — đã thấy %d ECU".format(scheme.ecuLabel(a), found.size))
             probeEcu(a)?.let {
                 found[a] = it
-                Log.i("uds", "ECU %02X trả lời (%s) %s".format(a, it, Uds.ECU_HINTS[a] ?: ""))
+                Log.i("uds", "ECU %s trả lời (%s) %s".format(scheme.ecuLabel(a), it, scheme.hint(a)))
             }
         }
         progress.update("ecu", addrs.size, addrs.size, "xong — ${found.size} ECU")
@@ -335,7 +564,9 @@ class UdsScanner(
                     val eta = if (done > 0) (total - done) / rate else 0.0
                     progress.update(
                         "did", done, total,
-                        "ECU %02X DID %04X — tìm được %d, còn ~%.0f phút".format(Locale.ROOT, ecu, did, found.size, eta / 60),
+                        "ECU %s %s — tìm được %d, còn ~%.0f phút".format(
+                            Locale.ROOT, scheme.ecuLabel(ecu), scheme.describeId(did), found.size, eta / 60,
+                        ),
                     )
                 }
                 done++
@@ -351,7 +582,7 @@ class UdsScanner(
                     silent++
                     if (silent >= 25) {
                         if (probeEcu(ecu) == null) {
-                            throw ElmException("ECU %02X ngừng trả lời (tắt khoá điện? xe vào chế độ ngủ?)".format(ecu))
+                            throw ElmException("ECU ${scheme.ecuLabel(ecu)} ngừng trả lời (tắt khoá điện? xe vào chế độ ngủ?)")
                         }
                         silent = 0
                     }
@@ -363,7 +594,7 @@ class UdsScanner(
                 onFound?.invoke(did, data)
             }
         }
-        progress.update("did", total, total, "ECU %02X xong — %d DID".format(ecu, found.size))
+        progress.update("did", total, total, "ECU ${scheme.ecuLabel(ecu)} xong — ${found.size} DID")
         return found
     }
 
@@ -372,7 +603,7 @@ class UdsScanner(
         targets.forEachIndexed { i, (ecu, did) ->
             checkStop()
             if (i % 8 == 0) progress.update("snapshot", i, targets.size, "chụp '$label' $i/${targets.size}")
-            values[Uds.didKey(ecu, did)] = try {
+            values[scheme.key(ecu, did)] = try {
                 readDid(ecu, did).toHex()
             } catch (_: NegativeResponse) {
                 null
@@ -405,9 +636,10 @@ class Candidate(
     val score: Double,
     val bit: Int? = null,
     val signed: Boolean = false,
+    val scheme: UdsScheme = BmwScheme,
 ) {
-    val ecu: Int get() = Uds.splitKey(key).first
-    val did: Int get() = Uds.splitKey(key).second
+    val ecu: Int get() = scheme.splitKey(key).first
+    val did: Int get() = scheme.splitKey(key).second
 
     fun describe(): String {
         val where = when (kind) {
@@ -418,14 +650,15 @@ class Candidate(
         val vals = values.entries.joinToString(", ") { (st, vs) ->
             "$st=" + vs.toSortedSet().joinToString("/") { if (kind == "word") it.toString() else "%02X".format(it) }
         }
-        val hint = Uds.ECU_HINTS[ecu]?.let { " $it" } ?: ""
-        return "ECU %02X%s · DID %04X · %s · %s · điểm %s".format(ecu, hint, did, where, vals, "%.1f".format(Locale.ROOT, score))
+        val hint = scheme.hint(ecu).let { if (it.isEmpty()) "" else " $it" }
+        return "ECU ${scheme.ecuLabel(ecu)}$hint · ${scheme.describeId(did)} · $where · $vals · điểm ${"%.1f".format(Locale.ROOT, score)}"
     }
+
+    fun withScheme(s: UdsScheme) = Candidate(dim, key, kind, pos, values, score, bit, signed, s)
 
     fun pollYaml(header: String = Uds.BMW_TESTER_HEADER): String? {
         val signal = Uds.SIGNAL_FOR_DIM[dim] ?: return null
-        val base = "{ name: $signal, header: \"$header\", ext_addr: \"%02X\", rx: \"%s\", request: \"22%04X\", byte: %d"
-            .format(ecu, Uds.bmwRx(ecu), did, pos)
+        val base = scheme.pollBase(ecu, did, signal, pos, header)
         val rep = values.mapValues { it.value.first() }
         if (dim == "gear") {
             if (kind != "byte") return null
@@ -471,7 +704,7 @@ object UdsAnalysis {
      * Một byte là ứng viên khi KHÔNG đổi giữa các ảnh chụp cùng trạng thái (loại nhiễu, bộ đếm) và CÓ đổi giữa các
      * trạng thái. Nhóm steer (liên tục): tìm word 16-bit có trung bình đơn điệu trái < giữa < phải (hoặc ngược lại).
      */
-    fun analyze(snaps: List<Snapshot>, top: Int = 5): Map<String, List<Candidate>> {
+    fun analyze(snaps: List<Snapshot>, top: Int = 5, scheme: UdsScheme = BmwScheme): Map<String, List<Candidate>> {
         val out = LinkedHashMap<String, List<Candidate>>()
         for ((dim, states) in group(snaps)) {
             if (states.size < 2) continue
@@ -486,9 +719,10 @@ object UdsAnalysis {
                 val lengths = vals.values.flatten().map { it.size }.toSet()
                 if (lengths.size != 1) continue
                 val n = lengths.first()
-                cands += if (dim == "steer") wordCandidates(dim, key, vals, n, repeated) else byteCandidates(dim, key, vals, n, repeated)
+                val found = if (dim == "steer") wordCandidates(dim, key, vals, n, repeated) else byteCandidates(dim, key, vals, n, repeated)
+                cands += found.map { it.withScheme(scheme) }
             }
-            val expected = Uds.EXPECTED_ECUS[dim] ?: emptySet()
+            val expected = scheme.expectedEcus[dim] ?: emptySet()
             out[dim] = cands.sortedWith(
                 compareBy<Candidate>({ -(it.score + if (it.ecu in expected) 0.1 else 0.0) }, { it.key }, { it.pos }),
             ).take(top)
@@ -552,7 +786,7 @@ object UdsAnalysis {
 
     fun renderReport(session: UdsSession, results: Map<String, List<Candidate>>): String {
         val lines = mutableListOf(
-            "=== Kết quả dò DID (UDS 0x22, chỉ đọc) ===",
+            session.sch.reportTitle,
             "Phiên: ${session.created} · VIN: ${session.vin ?: "?"} · ${session.ecus.size} ECU · " +
                 "${session.didCount()} DID · ${session.snapshots.size} ảnh chụp",
         )
@@ -586,6 +820,7 @@ object UdsAnalysis {
         "{ pid: \"0C\" }", // rpm
         "{ pid: \"0D\" }", // speed_kph
         "{ pid: \"5A\", signal: accel_pct }",
+        "{ pid: \"49\", signal: accel_pct, calib: [15.0, 80.0] }   # chỉ chạy khi xe không có 5A; calib: đo lại",
         "{ pid: \"11\", every: 5 }",
         "{ pid: \"05\", every: 20 }",
         "{ pid: \"42\", every: 20 }",
@@ -614,7 +849,7 @@ object UdsAnalysis {
             "  notes: ${q("Tạo từ dò DID ${session.created}. Hệ số góc lái (scale) cần đo lại.")}",
             "transport:",
             "  elm:",
-            "    protocol: \"6\"   # D-CAN BMW: CAN 11-bit 500k",
+            "    protocol: \"6\"   # ${session.sch.protocolNote}",
             "    mode: poll",
             "    poll:",
         )
@@ -625,6 +860,27 @@ object UdsAnalysis {
             if (line != null) out += "      - $line" else missing += dim
         }
         if (missing.isNotEmpty()) out += "      # chưa tìm thấy: ${missing.joinToString(", ")} — chụp thêm rồi tạo lại hồ sơ"
+        val fp = vehicleFingerprint(session, results)
+        if (fp.isNotEmpty()) {
+            val at = out.indexOf("transport:") - 1 // ngay trước "notes:"
+            out.addAll(at, listOf("  fingerprint:   # câu hỏi chỉ đọc mà xe này trả lời: tự nhận xe cả khi không đọc được VIN") + fp.map { "    - $it" })
+        }
         return out.joinToString("\n") + "\n"
+    }
+
+    /** Vân tay cho hồ sơ xe: các câu hỏi chứa tín hiệu tốt nhất (không trùng), độ dài phản hồi như lúc quét. */
+    fun vehicleFingerprint(session: UdsSession, results: Map<String, List<Candidate>>, limit: Int = 4): List<String> {
+        val sc = session.sch
+        val out = mutableListOf<String>()
+        val seen = HashSet<Pair<Int, Int>>()
+        for (dim in Uds.SIGNAL_FOR_DIM.keys) {
+            val c = results[dim]?.firstOrNull() ?: continue
+            val k = c.ecu to c.did
+            if (!seen.add(k)) continue
+            val data = session.dids[c.ecu]?.get(c.did) ?: continue
+            out += sc.fingerprintYaml(c.ecu, c.did, data.length / 2, session.header)
+            if (out.size >= limit) break
+        }
+        return out
     }
 }

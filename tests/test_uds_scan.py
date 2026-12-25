@@ -5,7 +5,7 @@ import time
 
 import pytest
 import yaml
-from fake_elm import TEST_VIN, BmwFakeElm
+from fake_elm import TEST_VIN, BmwFakeElm, _vin_frames
 
 from obdpi.config import ConfigError, ElmConfig, LinkConfig, PollRequestConfig, load_config
 from obdpi.elm.protocol import Elm327, IncompleteResponse, NegativeResponse, parse_response_lines
@@ -189,8 +189,8 @@ def take_all(scanner: UdsScanner, fake: BmwFakeElm, session: UdsSession) -> None
     fake.state = base
 
 
-def scanned_session() -> tuple[Elm327, BmwFakeElm, UdsSession, UdsScanner]:
-    elm, fake, session = make_bmw()
+def scanned_session(**kw) -> tuple[Elm327, BmwFakeElm, UdsSession, UdsScanner]:
+    elm, fake, session = make_bmw(**kw)
     scanner = UdsScanner(elm, multi_frame=session.multi_frame)
     session.ecus = scanner.find_ecus([0x18, 0x29, 0x30])
     for ecu, rng in ((0x18, "D100-D10F,D1F0"), (0x29, "D200-D20F"), (0x30, "D300-D30F")):
@@ -288,6 +288,62 @@ def test_scan_saved_as_vehicle_profile(tmp_path, root):
     assert VehicleLibrary(vdir).match(TEST_VIN).id == "xe_do_thu"
     main(["udsscan", "--analyze", str(path), "--save-vehicle", "Xe dò thử", "--vehicles-dir", str(vdir)])
     assert (vdir / "xe_do_thu_2.yaml").is_file()  # không ghi đè hồ sơ đã có
+
+
+EU_VIN = "WBA8E11050K123456"  # BMW sản xuất ở châu Âu ("0" ở ký tự 10: VIN không ghi năm)
+
+
+def bmw_with_vin(vin: str, ecus: dict | None = None) -> tuple[BmwFakeElm, Elm327]:
+    car = BmwFakeElm(ecus or bmw_car()[0], {"gear": "N", "brake": True, "park": True, "steer": 0.0},
+                     responses={"0902": _vin_frames(vin.encode())})
+    car.open()
+    elm = Elm327(car)
+    elm.initialize(protocol="6")
+    elm.ensure_protocol()
+    return car, elm
+
+
+def test_bmw_profile_found_by_vin_and_fingerprint(tmp_path, root):
+    """BMW: hồ sơ dò ra có vin_pattern + vân tay (câu hỏi 6F1 + địa chỉ ECU). Đúng xe -> thắng hồ sơ BMW chung.
+    Cùng mã VIN mà ECU trả "không có" -> bị loại. Chưa có VIN -> không gửi câu 6F1 nào (không phải ECU chuẩn)."""
+    from obdpi.uds_scan import render_vehicle_profile
+    from obdpi.vehicles import VehicleLibrary, match_score, probes_to_send, run_probes
+
+    _, fake, session, scanner = scanned_session(responses={"0902": _vin_frames(EU_VIN.encode())})
+    assert session.vin == EU_VIN
+    take_all(scanner, fake, session)
+    vdir = tmp_path / "veh"
+    vdir.mkdir()
+    (vdir / "bmw_fg.yaml").write_text((root / "vehicles" / "bmw_fg.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    profile = render_vehicle_profile(session, analyze_snapshots(session.snapshots), "X3 của tôi")
+    (vdir / "x3_cua_toi.yaml").write_text(profile, encoding="utf-8")
+    lib = VehicleLibrary(vdir)
+    x3, generic = lib.get("x3_cua_toi").vehicle, lib.get("bmw_fg").vehicle
+    assert x3.vin_pattern == "^WBA8E110"
+    fp = [(p.header, p.ext_addr, p.rx, p.request, p.length) for p in x3.fingerprint]
+    assert fp == [("6F1", "18", "618", "22D107", 3), ("6F1", "29", "629", "22D200", 2),
+                  ("6F1", "29", "629", "22D201", 1), ("6F1", "30", "630", "22D300", 3)]  # số, phanh, phanh tay, lái
+
+    car, elm = bmw_with_vin(EU_VIN)
+    sent = probes_to_send(lib.fingerprinted(), EU_VIN)
+    assert {p.header for p in sent} == {"6F1"}  # VIN khớp -> được hỏi kiểu riêng của BMW
+    probes = run_probes(elm, sent)
+    assert lib.match(EU_VIN, probes).id == "x3_cua_toi"
+    assert match_score(x3, EU_VIN, probes) == 7 and match_score(generic, EU_VIN, probes) == 2  # 4+3 vs WMI
+    assert car.cea is None and {r[:2] for (_h, _c, r) in car.requests} <= {"01", "09", "22"}
+
+    # cùng 8 ký tự đầu VIN nhưng hộp số không có DID D107 (phần mềm khác) -> vân tay sai -> về hồ sơ BMW chung
+    other = "WBA8E11050K999999"
+    ecus = bmw_car()[0]
+    del ecus[0x18][0xD107]
+    _, elm2 = bmw_with_vin(other, ecus)
+    assert lib.match(other, run_probes(elm2, probes_to_send(lib.fingerprinted(), other))).id == "bmw_fg"
+    # BMW dòng khác: không khớp vin_pattern -> không hỏi vân tay X3
+    assert probes_to_send(lib.fingerprinted(), "WBA5R11050K777777") == []
+    assert lib.match("WBA5R11050K777777", {}).id == "bmw_fg"
+    # không đọc được VIN: câu 6F1 không bao giờ gửi tới xe chưa biết -> không đủ bằng chứng
+    assert probes_to_send(lib.fingerprinted(), None) == []
+    assert lib.match(None, {}) is None
 
 
 def test_cli_analyze_writes_report(tmp_path):

@@ -11,7 +11,8 @@ class BmwFakeElm(
     private val ecus: Map<Int, Map<Int, (Map<String, Any>) -> ByteArray>>,
     state: Map<String, Any> = emptyMap(),
     private val pending: Set<Pair<Int, Int>> = emptySet(), // (ecu, did) trả "7F 22 78" trước phản hồi thật
-) : FakeElm() {
+    responses: Map<String, List<String>> = emptyMap(), // PID OBD thay mặc định (vd. "0902" = VIN BMW)
+) : FakeElm(responses) {
     @Volatile
     var state: Map<String, Any> = state
 

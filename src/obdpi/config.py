@@ -63,6 +63,9 @@ class PollRequestConfig:
     # CAN Extended Addressing (BMW F/G): địa chỉ ECU ở byte đầu, ví dụ "18" = hộp số. Cần kèm header + rx:
     #   { header: "6F1", ext_addr: "18", rx: "618", request: "22XXXX", ... }  — tìm DID bằng `python main.py udsscan`
     ext_addr: str | None = None
+    # Byte địa chỉ ở đầu mỗi frame PHẢN HỒI (mặc định F1 = tester, kiểu BMW). Toyota thân xe trả về chính địa chỉ
+    # ECU: { header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21XX", ... }
+    ext_rx: str | None = None
     request: str | None = None  # ví dụ "22F010"
     response_prefix: str | None = None  # ví dụ "62F010"
     byte: int = 0  # offset trong payload sau prefix
@@ -208,8 +211,25 @@ class LoggingConfig:
 
 
 @dataclass
+class FingerprintProbeConfig:
+    """Một câu hỏi CHỈ ĐỌC trong `vehicle.fingerprint`: xe trả lời dương tính (và đúng `length` nếu khai báo) thì đúng
+    là dòng xe của hồ sơ này. Dùng để tự nhận xe khi VIN không đủ (cùng hãng nhiều dòng xe) hoặc không đọc được VIN.
+
+        - { header: "7E1", request: "2181", length: 3 }                                  # rx mặc định = header + 8
+        - { header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21A7" }    # Toyota thân xe
+    """
+
+    header: str
+    request: str
+    rx: str | None = None  # bắt buộc khi có ext_addr hoặc header 29-bit
+    ext_addr: str | None = None
+    ext_rx: str | None = None
+    length: int | None = None  # số byte dữ liệu sau tiền tố phản hồi (61 81 / 62 D1 07); None = không kiểm
+
+
+@dataclass
 class VehicleConfig:
-    """Mô tả chiếc xe — có trong hồ sơ xe (vehicles/*.yaml). Dùng để hiển thị và TỰ NHẬN XE theo VIN."""
+    """Mô tả chiếc xe — có trong hồ sơ xe (vehicles/*.yaml). Dùng để hiển thị và TỰ NHẬN XE (VIN + vân tay)."""
 
     name: str = ""  # tên hiển thị, ví dụ "BMW đời F/G (X3 F25/G01...)"
     make: str = ""
@@ -217,6 +237,8 @@ class VehicleConfig:
     years: list[int] = field(default_factory=list)  # [từ, đến] năm model theo ký tự 10 của VIN; trống = mọi năm
     wmi: list[str] = field(default_factory=list)  # 3 ký tự đầu VIN (hãng), ví dụ ["WBA", "5UX"]
     vin_pattern: str | None = None  # regex trên VIN, cụ thể hơn wmi (ví dụ đúng một dòng xe); có thì wmi bị bỏ qua
+    # Vân tay: tối đa 8 câu hỏi chỉ đọc xác nhận đúng dòng xe (vehicles.py: probes_to_send / match_score)
+    fingerprint: list[FingerprintProbeConfig] = field(default_factory=list)
     notes: str = ""
 
 
@@ -393,6 +415,7 @@ def load_config(path: str | Path | None, vehicle: str | Path | None = None) -> A
 
 
 _HEX = re.compile(r"^[0-9A-Fa-f]+$")
+MAX_FINGERPRINT = 8  # câu hỏi vân tay tối đa mỗi hồ sơ xe
 _WMI = re.compile(r"^[A-HJ-NPR-Z0-9]{3}$")  # ký tự VIN không có I, O, Q
 
 
@@ -407,6 +430,29 @@ def validate_vehicle(v: VehicleConfig, where: str = "vehicle") -> None:
             re.compile(v.vin_pattern)
         except re.error as exc:
             raise ConfigError(f"{where}.vin_pattern: regex sai — {exc}") from None
+    from .elm.protocol import READ_ONLY_SERVICES
+
+    if len(v.fingerprint) > MAX_FINGERPRINT:
+        raise ConfigError(f"{where}.fingerprint: tối đa {MAX_FINGERPRINT} câu hỏi (đang có {len(v.fingerprint)})")
+    for i, p in enumerate(v.fingerprint):
+        w = f"{where}.fingerprint[{i}]"
+        req = _hex(f"{w}.request", p.request, even=True)
+        if int(req[:2], 16) not in READ_ONLY_SERVICES:
+            raise ConfigError(f"{w}.request {p.request}: chỉ cho phép service đọc "
+                              f"{[f'{s:02X}' for s in sorted(READ_ONLY_SERVICES)]}")
+        header = _hex(f"{w}.header", p.header, lengths=(3, 8))
+        if p.rx is not None:
+            _hex(f"{w}.rx", p.rx, lengths=(3, 8))
+        if p.ext_addr is not None:
+            _hex(f"{w}.ext_addr", p.ext_addr, lengths=(1, 2))
+        if p.ext_rx is not None:
+            _hex(f"{w}.ext_rx", p.ext_rx, lengths=(1, 2))
+            if p.ext_addr is None:
+                raise ConfigError(f"{w}: ext_rx chỉ dùng kèm ext_addr")
+        if p.rx is None and (p.ext_addr is not None or len(header) != 3):
+            raise ConfigError(f"{w}: cần 'rx' khi có ext_addr hoặc header 29-bit (chỉ header 11-bit mới mặc định rx = header + 8)")
+        if p.length is not None and not 0 <= p.length <= 4095:
+            raise ConfigError(f"{w}.length phải trong 0..4095")
 
 
 def _hex(where: str, value: str, lengths: tuple[int, ...] | None = None, even: bool = False) -> str:
@@ -463,6 +509,11 @@ def validate(cfg: AppConfig) -> None:
             if req.pid is not None or req.header is None or req.rx is None:
                 raise ConfigError(f"{where}: ext_addr chỉ dùng với 'request' và cần kèm 'header' + 'rx' "
                                   "(BMW: header 6F1, rx = 6 + địa chỉ ECU, ví dụ ext_addr 18 -> rx 618)")
+        if req.ext_rx is not None:
+            _hex(f"{where}.ext_rx", req.ext_rx, lengths=(1, 2))
+            if req.ext_addr is None:
+                raise ConfigError(f"{where}: ext_rx chỉ dùng kèm ext_addr (Toyota: header 750, ext_addr 40, "
+                                  "ext_rx 40, rx 758)")
         if req.response_prefix is not None:
             _hex(f"{where}.response_prefix", req.response_prefix, even=True)
         if req.every < 1:

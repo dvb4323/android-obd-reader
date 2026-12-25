@@ -24,6 +24,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Port của tests/test_uds_scan.py — dò DID BMW (CAN Extended Addressing): driver, scanner, phân tích, YAML gợi ý. */
@@ -59,8 +60,8 @@ class UdsScanTest {
 
     private class Bmw(val elm: Elm327, val fake: BmwFakeElm, val session: UdsSession)
 
-    private fun makeBmw(pending: Set<Pair<Int, Int>> = emptySet()): Bmw {
-        val fake = BmwFakeElm(bmwCar(), baseState, pending)
+    private fun makeBmw(pending: Set<Pair<Int, Int>> = emptySet(), vin: String? = null): Bmw {
+        val fake = BmwFakeElm(bmwCar(), baseState, pending, vin?.let { mapOf("0902" to FakeElm.vinFrames(it)) } ?: emptyMap())
         fake.open()
         val elm = Elm327(fake)
         val session = UdsSession()
@@ -188,8 +189,8 @@ class UdsScanTest {
 
     // ------------------------------------------------------------------ chụp + phân tích
 
-    private fun scannedSession(): Pair<Bmw, UdsScanner> {
-        val b = makeBmw()
+    private fun scannedSession(vin: String? = null): Pair<Bmw, UdsScanner> {
+        val b = makeBmw(vin = vin)
         val scanner = UdsScanner(b.elm, multiFrame = b.session.multiFrame)
         b.session.ecus.putAll(scanner.findEcus(listOf(0x18, 0x29, 0x30)))
         for ((ecu, rng) in listOf(0x18 to "D100-D10F,D1F0", 0x29 to "D200-D20F", 0x30 to "D300-D30F")) {
@@ -262,6 +263,61 @@ class UdsScanTest {
         assertEquals("Xe dò thử", cfg.vehicle.name)
         assertEquals("^" + FakeElm.TEST_VIN.take(8), cfg.vehicle.vinPattern)
         assertEquals("xe_do_thu", com.obdpi.core.vehicle.VehicleLibrary(dir).match(FakeElm.TEST_VIN)?.id)
+    }
+
+    private val euVin = "WBA8E11050K123456" // BMW sản xuất ở châu Âu ("0" ở ký tự 10: VIN không ghi năm)
+
+    private fun bmwWithVin(vin: String, ecus: Map<Int, Map<Int, (Map<String, Any>) -> ByteArray>> = bmwCar()): Pair<BmwFakeElm, Elm327> {
+        val car = BmwFakeElm(ecus, mapOf("gear" to "N", "brake" to true, "park" to true, "steer" to 0.0),
+            responses = mapOf("0902" to FakeElm.vinFrames(vin)))
+        car.open()
+        val elm = Elm327(car)
+        elm.initialize(protocol = "6")
+        elm.ensureProtocol()
+        return car to elm
+    }
+
+    @Test
+    fun bmwProfileFoundByVinAndFingerprint() {
+        // Port của test_bmw_profile_found_by_vin_and_fingerprint
+        val (b, scanner) = scannedSession(euVin)
+        assertEquals(euVin, b.session.vin)
+        takeAll(b, scanner)
+        val vdir = java.nio.file.Files.createTempDirectory("obdpi-bmw").toFile().apply { deleteOnExit() }
+        File(vdir, "bmw_fg.yaml").writeText(Repo.file("vehicles/bmw_fg.yaml").readText())
+        File(vdir, "x3_cua_toi.yaml").writeText(UdsAnalysis.vehicleProfileYaml(b.session, UdsAnalysis.analyze(b.session.snapshots), "X3 của tôi"))
+        val lib = com.obdpi.core.vehicle.VehicleLibrary(vdir)
+        val x3 = lib.get("x3_cua_toi")!!.vehicle!!
+        val generic = lib.get("bmw_fg")!!.vehicle!!
+        assertEquals("^WBA8E110", x3.vinPattern)
+        assertEquals(
+            listOf(
+                listOf("6F1", "18", "618", "22D107", 3), listOf("6F1", "29", "629", "22D200", 2),
+                listOf("6F1", "29", "629", "22D201", 1), listOf("6F1", "30", "630", "22D300", 3),
+            ),
+            x3.fingerprint.map { listOf(it.header, it.extAddr, it.rx, it.request, it.length) },
+        )
+        val v = com.obdpi.core.vehicle.Vehicles
+        val (car, elm) = bmwWithVin(euVin)
+        val sent = v.probesToSend(lib.fingerprinted(), euVin)
+        assertEquals(setOf("6F1"), sent.map { it.header }.toSet()) // VIN khớp -> được hỏi kiểu riêng của BMW
+        val probes = v.runProbes(elm, sent)
+        assertEquals("x3_cua_toi", lib.match(euVin, probes)?.id)
+        assertEquals(7, v.matchScore(x3, euVin, probes))
+        assertEquals(2, v.matchScore(generic, euVin, probes))
+        assertEquals(null, car.cea)
+        val services = car.sent.map { it.replace(" ", "").uppercase() }.filterNot { it.startsWith("AT") || it.startsWith("ST") }.map { it.take(2) } // bỏ lệnh adapter (AT, STN)
+        assertTrue(services.all { it in setOf("01", "09", "22") }, services.toString()) // chỉ đọc
+
+        // cùng 8 ký tự đầu VIN nhưng hộp số không có DID D107 -> vân tay sai -> về hồ sơ BMW chung
+        val other = "WBA8E11050K999999"
+        val ecus = bmwCar().mapValues { (addr, dids) -> if (addr == 0x18) dids - 0xD107 else dids }
+        val (_, elm2) = bmwWithVin(other, ecus)
+        assertEquals("bmw_fg", lib.match(other, v.runProbes(elm2, v.probesToSend(lib.fingerprinted(), other)))?.id)
+        assertTrue(v.probesToSend(lib.fingerprinted(), "WBA5R11050K777777").isEmpty()) // BMW dòng khác: không hỏi
+        assertEquals("bmw_fg", lib.match("WBA5R11050K777777", emptyMap())?.id)
+        assertTrue(v.probesToSend(lib.fingerprinted(), null).isEmpty()) // không VIN: không gửi câu 6F1 nào
+        assertNull(lib.match(null, emptyMap()))
     }
 
     @Test

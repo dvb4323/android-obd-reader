@@ -58,7 +58,7 @@ mklink /J D:\obdpi "D:\<thư mục có dấu>\ODB_Pi"
 
 ```bat
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
-gradlew :core:test :client:test          :: 79 test JVM, ~15 s, không cần thiết bị
+gradlew :core:test :client:test          :: 107 test JVM, ~20 s, không cần thiết bị
 gradlew :gateway:assembleDebug           :: -> gateway\build\outputs\apk\debug\gateway-debug.apk (~2,5 MB)
 ```
 Hoặc mở thư mục `android/` bằng Android Studio, rồi Run `gateway`.

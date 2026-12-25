@@ -39,7 +39,9 @@ from .link import ByteLink
 log = logging.getLogger(__name__)
 
 HEX_RE = re.compile(r"^[0-9A-F]+$")
-READ_ONLY_SERVICES = frozenset({0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x22})
+# 0x21 = ReadDataByLocalIdentifier (KWP2000 / ISO 15765-3): Toyota đời cũ (Vios XP150...) chỉ cho dữ liệu riêng qua
+# service này. Vẫn là service ĐỌC; mọi service ghi/điều khiển (04 10 11 14 27 2E 2F 31 3B 3E...) vẫn bị chặn.
+READ_ONLY_SERVICES = frozenset({0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x21, 0x22})
 ERROR_MARKERS = (
     "NO DATA",
     "UNABLE TO CONNECT",
@@ -210,12 +212,14 @@ def parse_response_lines(
     id_len: int | None = None,
     ext_addr: bool = False,
     incomplete: set[int] | None = None,
+    ext_rx: int = TESTER_ADDRESS,
 ) -> dict[int, bytes]:
     """Phản hồi query với ATH1 ATS0 ATCAF1 -> {ecu_id: payload (đã bỏ PCI, đã ghép multi-frame)}.
 
-    * `ext_addr`: CAN Extended Addressing — byte đầu mỗi frame là địa chỉ tester (F1), bỏ đi trước khi ghép
-      ISO-TP. F1 không thể là byte PCI hợp lệ (loại F không tồn tại) nên adapter nào đã tự bỏ byte địa chỉ thì
-      frame vẫn được giữ nguyên.
+    * `ext_addr`: CAN Extended Addressing — byte đầu mỗi frame là byte địa chỉ `ext_rx`, bỏ đi trước khi ghép
+      ISO-TP. BMW: ECU trả về địa chỉ tester F1 (F1 không thể là byte PCI hợp lệ nên adapter nào đã tự bỏ byte
+      địa chỉ thì frame vẫn được giữ nguyên). Toyota (ECU thân xe sau 750/758): byte đầu là chính địa chỉ ECU
+      (ví dụ 40). Địa chỉ <= 0x32 trùng được với byte PCI nếu adapter tự bỏ byte địa chỉ — Vgate/ELM không tự bỏ.
     * `incomplete`: nếu truyền vào, thêm ID của ECU có phản hồi nhiều frame bị thiếu Consecutive Frame.
     * ECU trả "7F xx 78" (đang xử lý, chờ) rồi mới gửi phản hồi thật: bỏ các frame 0x78 đứng trước.
     """
@@ -225,7 +229,7 @@ def parse_response_lines(
         if parsed is None or not parsed[1]:
             continue
         data = parsed[1]
-        if ext_addr and data[0] == TESTER_ADDRESS:
+        if ext_addr and data[0] == ext_rx:
             if len(data) < 2:
                 continue
             data = data[1:]
@@ -472,8 +476,11 @@ class Elm327:
         timeout: float = 2.0,
         response_count: int | None = None,
         ext_addr: int | None = None,
+        ext_rx: int | None = None,
     ) -> dict[int, bytes]:
-        """Gửi 1 request ĐỌC. `ext_addr` = địa chỉ ECU khi dùng CAN Extended Addressing (BMW), None = OBD chuẩn."""
+        """Gửi 1 request ĐỌC. `ext_addr` = địa chỉ ECU khi dùng CAN Extended Addressing (BMW, Toyota thân xe),
+        None = OBD chuẩn. `ext_rx` = byte địa chỉ ở đầu mỗi frame phản hồi (mặc định F1 = tester, kiểu BMW;
+        Toyota: chính `ext_addr`)."""
         req = _norm(request)
         if not req or len(req) % 2 or not HEX_RE.fullmatch(req):
             raise ValueError(f"Request không hợp lệ: {request!r}")
@@ -485,15 +492,17 @@ class Elm327:
         self.set_extended_address(ext_addr, fc_header=header)
         cmd = req + (f"{response_count:X}" if response_count else "")
         lines = self.command(cmd, timeout)
-        return self._parse_or_raise(lines, req, service)
+        return self._parse_or_raise(lines, req, service, TESTER_ADDRESS if ext_rx is None else ext_rx)
 
-    def _parse_or_raise(self, lines: list[str], req: str, service: int) -> dict[int, bytes]:
+    def _parse_or_raise(self, lines: list[str], req: str, service: int,
+                        ext_rx: int = TESTER_ADDRESS) -> dict[int, bytes]:
         if not lines:
             raise ElmNoData(f"{req}: không có phản hồi")
         if lines[-1].strip() == "?":
             raise ElmUnsupported(req)
         incomplete: set[int] = set()
-        responses = parse_response_lines(lines, self.id_len, ext_addr=self._cea is not None, incomplete=incomplete)
+        responses = parse_response_lines(lines, self.id_len, ext_addr=self._cea is not None, incomplete=incomplete,
+                                         ext_rx=ext_rx)
         if not responses:
             raise ElmNoData(f"{req}: {' | '.join(lines)}")
         positives = {ecu: p for ecu, p in responses.items() if p and p[0] == service + 0x40}

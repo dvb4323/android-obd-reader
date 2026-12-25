@@ -42,7 +42,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Dò DID BMW (UDS 0x22 chỉ đọc) — mở từ MainActivity -->
+        <!-- Dò dữ liệu chẩn đoán BMW / Toyota (0x21 / 0x22 chỉ đọc) — mở từ MainActivity -->
         <activity
             android:name=".UdsScanActivity"
             android:exported="false"

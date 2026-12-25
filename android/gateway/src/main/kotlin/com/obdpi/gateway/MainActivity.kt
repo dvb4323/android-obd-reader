@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -323,7 +324,7 @@ class MainActivity : Activity() {
             s.profile?.let { append(" · hồ sơ $it") }
             if (s.running && s.vehicle != null) {
                 append("\nXe: ${s.vehicle}")
-                if (s.vehicleChoice == Vehicles.AUTO && s.transport == "elm") append(" (tự nhận theo VIN)")
+                if (s.vehicleChoice == Vehicles.AUTO && s.transport == "elm") append(" (tự nhận: VIN + vân tay)")
             }
             port?.let { append("\nUI kết nối: ws://127.0.0.1:$it") }
             if (s.restarts > 0) append(" · tự khởi động lại ${s.restarts} lần")
@@ -365,8 +366,19 @@ class MainActivity : Activity() {
                 val profile = str(v["profile"] as? JsonObject, "name")
                 append("Xe đọc được: VIN ${str(v, "vin") ?: "chưa đọc"} · protocol ${str(v, "protocol") ?: "?"}" +
                     (profile?.let { " · hồ sơ $it" } ?: "") + "\n")
+                // Chẩn đoán: xe hỗ trợ PID nào (thiếu 5A -> ga lấy từ 49; thiếu cả hai -> "Ga —")
+                val pids = (v["supported_pids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                if (!pids.isNullOrEmpty()) append("PID xe hỗ trợ (${pids.size}): ${pids.joinToString(" ")}\n")
             }
             st?.let { append("fps ${it["fps"]} · frame ${it["frames"]} · client ${it["clients"]} · lỗi decode ${(it["decoder"] as? JsonObject)?.get("decode_errors")}\n") }
+            (st?.get("transport") as? JsonObject)?.let { t ->
+                fun n(k: String) = (t[k] as? JsonPrimitive)?.contentOrNull ?: "0"
+                if ((t["kind"] as? JsonPrimitive)?.contentOrNull == "elm") {
+                    // buffer_full tăng mãi = adapter không lọc kịp CAN (Vgate không có lệnh lọc STN)
+                    append("ELM ${n("active_mode")} · poll ok ${n("poll_ok")}/lỗi ${n("poll_fail")} · vòng ${n("round_ms")} ms" +
+                        " · BUFFER FULL ${n("buffer_full")} · monitor dừng ${n("monitor_restarts")}\n")
+                }
+            }
             append(if (il.ok) "AN TOÀN: ✅ cho phép chạy thử thách" else "AN TOÀN: ⛔ DỪNG — ${il.reasons.joinToString { reasonText(it) }}")
             if (il.warnings.isNotEmpty()) append("  ⚠ ${il.warnings.joinToString()}")
             append("\n\n")

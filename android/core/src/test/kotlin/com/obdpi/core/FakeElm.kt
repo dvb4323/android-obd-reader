@@ -130,10 +130,10 @@ open class FakeElm(
     companion object {
         const val TEST_VIN = "KNADE1234P1234567"
 
-        private fun single(ecu: String, vararg data: Int): String =
+        fun single(ecu: String, vararg data: Int): String =
             ecu + (byteArrayOf(data.size.toByte()) + ByteArray(data.size) { data[it].toByte() }).toHex()
 
-        private fun bitmap(base: Int, pids: List<Int>): String {
+        fun bitmap(base: Int, pids: List<Int>): String {
             var bits = 0L
             for (p in pids) bits = bits or (1L shl (31 - (p - base - 1)))
             return single("7E8", 0x41, base, ((bits shr 24) and 0xFF).toInt(), ((bits shr 16) and 0xFF).toInt(),

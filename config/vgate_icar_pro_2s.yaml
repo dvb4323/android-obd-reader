@@ -38,8 +38,9 @@ transport:
       - { pid: "0C" }                               # rpm
       - { pid: "0D" }                               # speed_kph
       - { pid: "5A", signal: accel_pct }            # bàn đạp ga tương đối (0..100)
-      # Nếu xe không có 5A, dùng 49 và hiệu chỉnh: nhả ~15%, đạp hết ~80% (đo bằng probe)
-      # - { pid: "49", signal: accel_pct, calib: [15.0, 80.0] }
+      # Dự phòng: cùng signal accel_pct -> CHỈ chạy khi xe không có 5A (nhiều xe Toyota chỉ có 49/4A).
+      # calib [nhả, đạp hết] là ƯỚC LƯỢNG (~15% / ~80%): đo lại trên xe bằng `python main.py probe` rồi sửa.
+      - { pid: "49", signal: accel_pct, calib: [15.0, 80.0] }
       - { pid: "11", every: 5 }                     # throttle_pct
       - { pid: "05", every: 20 }                    # coolant_c
       - { pid: "42", every: 20 }                    # battery_v

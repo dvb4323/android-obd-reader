@@ -51,6 +51,9 @@ data class PollRequestConfig(
     // CAN Extended Addressing (BMW F/G): địa chỉ ECU ở byte đầu, ví dụ "18" = hộp số. Cần kèm header + rx:
     //   { header: "6F1", ext_addr: "18", rx: "618", request: "22XXXX", ... }  — tìm DID bằng màn hình "Dò DID BMW"
     var extAddr: String? = null,
+    // Byte địa chỉ ở đầu mỗi frame PHẢN HỒI (mặc định F1 = tester, kiểu BMW). Toyota thân xe trả về chính địa chỉ ECU:
+    //   { header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21XX", ... }
+    var extRx: String? = null,
     var request: String? = null,
     var responsePrefix: String? = null,
     var byte: Int = 0,
@@ -87,6 +90,8 @@ data class ElmConfig(
     var reconnectMaxS: Double = 15.0,
     var poll: List<PollRequestConfig> = defaultPoll(),
     var link: LinkConfig = LinkConfig(),
+    // KHÔNG đọc từ YAML: GatewayService (chế độ Tự nhận) điền các hồ sơ xe có vân tay để transport hỏi xe lúc kết nối
+    var fingerprints: List<VehicleConfig> = emptyList(),
 )
 
 /** Chỉ để đọc được config/socketcan.yaml dùng chung với bản Python. Android không có SocketCAN. */
@@ -161,6 +166,21 @@ data class LoggingConfig(
 )
 
 /** Mô tả chiếc xe — có trong hồ sơ xe (vehicles/<id>.yaml). Dùng để hiển thị và TỰ NHẬN XE theo VIN. */
+/**
+ * Một câu hỏi CHỈ ĐỌC trong `vehicle.fingerprint`: xe trả lời dương tính (và đúng [length] nếu khai báo) thì đúng là
+ * dòng xe của hồ sơ này. Dùng để tự nhận xe khi VIN không đủ (cùng hãng nhiều dòng xe) hoặc không đọc được VIN.
+ *   - { header: "7E1", request: "2181", length: 3 }                                  # rx mặc định = header + 8
+ *   - { header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21A7" }    # Toyota thân xe
+ */
+data class FingerprintProbeConfig(
+    var header: String,
+    var request: String,
+    var rx: String? = null, // bắt buộc khi có ext_addr hoặc header 29-bit
+    var extAddr: String? = null,
+    var extRx: String? = null,
+    var length: Int? = null, // số byte dữ liệu sau tiền tố phản hồi (61 81 / 62 D1 07); null = không kiểm
+)
+
 data class VehicleConfig(
     var name: String = "", // tên hiển thị, ví dụ "BMW (D-CAN, đời ~2008+)"
     var make: String = "",
@@ -168,6 +188,8 @@ data class VehicleConfig(
     var years: List<Int> = emptyList(), // [từ, đến] năm model theo ký tự 10 của VIN; trống = mọi năm
     var wmi: List<String> = emptyList(), // 3 ký tự đầu VIN (hãng), ví dụ ["WBA", "5UX"]
     var vinPattern: String? = null, // regex trên VIN, cụ thể hơn wmi (đúng một dòng xe); có thì wmi bị bỏ qua
+    // Vân tay: tối đa 8 câu hỏi chỉ đọc xác nhận đúng dòng xe (Vehicles.probesToSend / matchScore)
+    var fingerprint: List<FingerprintProbeConfig> = emptyList(),
     var notes: String = "",
 )
 
@@ -376,6 +398,7 @@ private fun Node.toPoll() = PollRequestConfig(
     header = strOrNull("header", null),
     rx = strOrNull("rx", null),
     extAddr = strOrNull("ext_addr", null),
+    extRx = strOrNull("ext_rx", null),
     request = strOrNull("request", null),
     responsePrefix = strOrNull("response_prefix", null),
     byte = int("byte", 0),
@@ -450,7 +473,17 @@ private fun Node.toVehicle() = VehicleConfig(
     years = intList("years", emptyList()),
     wmi = strList("wmi", emptyList()),
     vinPattern = strOrNull("vin_pattern", null),
+    fingerprint = childList("fingerprint")?.map { it.toFingerprint() } ?: emptyList(),
     notes = str("notes", ""),
+).also { done() }
+
+private fun Node.toFingerprint() = FingerprintProbeConfig(
+    header = strOrNull("header", null) ?: throw ConfigError("$where: thiếu 'header'"),
+    request = strOrNull("request", null) ?: throw ConfigError("$where: thiếu 'request'"),
+    rx = strOrNull("rx", null),
+    extAddr = strOrNull("ext_addr", null),
+    extRx = strOrNull("ext_rx", null),
+    length = intOrNull("length", null),
 ).also { done() }
 
 private fun Node.toApp(): AppConfig {
@@ -643,7 +676,33 @@ object ConfigLoader {
                 throw ConfigError("$where.vin_pattern: regex sai — ${e.description}")
             }
         }
+        if (v.fingerprint.size > MAX_FINGERPRINT) {
+            throw ConfigError("$where.fingerprint: tối đa $MAX_FINGERPRINT câu hỏi (đang có ${v.fingerprint.size})")
+        }
+        v.fingerprint.forEachIndexed { i, p ->
+            val w = "$where.fingerprint[$i]"
+            val req = hexField("$w.request", p.request, even = true)
+            if (req.substring(0, 2).toInt(16) !in com.obdpi.core.elm.ElmProtocol.READ_ONLY_SERVICES) {
+                throw ConfigError(
+                    "$w.request ${p.request}: chỉ cho phép service đọc " +
+                        com.obdpi.core.elm.ElmProtocol.READ_ONLY_SERVICES.sorted().map { "%02X".format(it) },
+                )
+            }
+            val header = hexField("$w.header", p.header, lengths = listOf(3, 8))
+            p.rx?.let { hexField("$w.rx", it, lengths = listOf(3, 8)) }
+            p.extAddr?.let { hexField("$w.ext_addr", it, lengths = listOf(1, 2)) }
+            p.extRx?.let {
+                hexField("$w.ext_rx", it, lengths = listOf(1, 2))
+                if (p.extAddr == null) throw ConfigError("$w: ext_rx chỉ dùng kèm ext_addr")
+            }
+            if (p.rx == null && (p.extAddr != null || header.length != 3)) {
+                throw ConfigError("$w: cần 'rx' khi có ext_addr hoặc header 29-bit (chỉ header 11-bit mới mặc định rx = header + 8)")
+            }
+            p.length?.let { if (it !in 0..4095) throw ConfigError("$w.length phải trong 0..4095") }
+        }
     }
+
+    const val MAX_FINGERPRINT = 8 // câu hỏi vân tay tối đa mỗi hồ sơ xe
 
     private val HEX = Regex("^[0-9A-Fa-f]+$")
 
@@ -700,6 +759,12 @@ object ConfigLoader {
                         "$where: ext_addr chỉ dùng với 'request' và cần kèm 'header' + 'rx' " +
                             "(BMW: header 6F1, rx = 6 + địa chỉ ECU, ví dụ ext_addr 18 -> rx 618)",
                     )
+                }
+            }
+            req.extRx?.let {
+                hexField("$where.ext_rx", it, lengths = listOf(1, 2))
+                if (req.extAddr == null) {
+                    throw ConfigError("$where: ext_rx chỉ dùng kèm ext_addr (Toyota: header 750, ext_addr 40, ext_rx 40, rx 758)")
                 }
             }
             req.responsePrefix?.let { hexField("$where.response_prefix", it, even = true) }

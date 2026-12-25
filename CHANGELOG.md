@@ -1,8 +1,52 @@
 # Lịch sử thay đổi
 
-## 0.4.0 (chưa phát hành): AOSP 16 trên Pi 4 + nhiều hãng xe (hồ sơ xe) + dò DID trên BMW
+## 0.4.0 (chưa phát hành): AOSP 16 trên Pi 4 + nhiều hãng xe (hồ sơ xe) + dò dữ liệu chẩn đoán BMW / Toyota
 
 Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tương thích ngược).
+
+### Tự nhận xe không cần chọn tay: VIN + vân tay chẩn đoán
+- **Vấn đề**: app đi kèm Vgate bắt chọn dòng xe trước khi đo. Ở obdpi, Tự nhận theo VIN chỉ biết chắc **hãng** (WMI). Ký tự 4–8 mỗi hãng mã hoá một kiểu, có xe không trả lời VIN, và bảng WMI cũ chỉ có Kia.
+- **Giới hạn không vượt được**: "byte nào là cần số" của một dòng xe **chưa từng dò** thì không tự suy ra được, vì cần trạng thái thật để so (P/R/N/D…). Car Scanner có cơ sở dữ liệu riêng (tải về, mã hoá) nên không dùng được. obdpi dò **một lần** cho mỗi dòng xe, sau đó tự nhận.
+- **`vehicle.fingerprint`** (cả 2 bản): tối đa 8 câu hỏi chỉ đọc. Đúng hết thì +3 điểm. Một câu trả lời "không có" (NRC 11/12/31) hoặc sai độ dài thì hồ sơ bị loại, kể cả khi VIN khớp. Không ai trả lời thì chưa kết luận.
+- **An toàn khi hỏi xe chưa biết**: VIN mâu thuẫn thì không hỏi gì. VIN khớp thì hỏi cả kiểu riêng của hãng (`6F1`, `750+xx`). Không có VIN thì **chỉ** hỏi ECU chẩn đoán chuẩn ISO 15765-4 (`7E0..7E7`). Tối đa 32 câu mỗi lần kết nối, đi qua whitelist chỉ-đọc.
+- **Hồ sơ tạo từ phiên dò** tự có `fingerprint` (các câu hỏi chứa tín hiệu, kèm độ dài phản hồi), nên lần sau cắm vào chính xe đó thì tự nhận, kể cả khi không đọc được VIN.
+- **Android**:
+  - Transport hỏi vân tay lúc kết nối (`ElmConfig.fingerprints`, không đọc từ YAML).
+  - `GatewayService` đổi hồ sơ theo `Vehicles.autoChoice`. Không có bằng chứng thì giữ hồ sơ đang chạy. Hồ sơ đang chạy chỉ chưa trả lời vân tay thì chỉ đổi khi hồ sơ khác được vân tay xác nhận. Tối đa 3 lần đổi mỗi lần Start.
+  - Ô Xe đổi tên thành "Tự nhận (VIN + vân tay)". Kết quả vân tay không gửi cho UI, hợp đồng v1 giữ nguyên.
+- **Python**: `run --vehicle auto` đọc VIN và hỏi vân tay trước (`vehicles.identify`).
+- **Dò dữ liệu chẩn đoán tự chọn hãng theo VIN**: `udsscan --scheme auto` là mặc định; Android thêm lựa chọn "Tự nhận theo VIN" (mặc định). `data/wmi.json` thêm khoảng 170 WMI của các hãng phổ biến (theo danh sách Wikibooks), trong đó `RL4` = Toyota Việt Nam. Hãng chưa hỗ trợ hoặc không có VIN thì báo để chọn tay.
+- **BMW**:
+  - **Sửa lỗi**: BMW sản xuất ở châu Âu để `0` ở ký tự 10 của VIN (không ghi năm model). Trước đây `years` coi đó là "ngoài khoảng" nên loại `bmw_fg`, và xe BMW nhập từ Đức rơi về OBD chung. Giờ VIN không ghi năm thì `years` không cộng, không loại (cả 2 bản).
+  - `bmw_fg.yaml`: thêm WMI `WB5` (BMW i SUV), `5UM`, `3MF`, `3MW`, `98M`, `ABM`, `MMF` (Thái Lan), `PM1` (Malaysia), đủ 16 mã BMW của `data/wmi.json`. Thêm ga dự phòng PID 49 khi xe không có 5A.
+  - Hồ sơ BMW dò ra có vân tay trên `6F1` + địa chỉ ECU (ví dụ `22D107` ở hộp số 18, kèm độ dài). Vân tay này chỉ gửi khi VIN khớp `vin_pattern`.
+- **Kiểm chứng**:
+  - `test_fingerprint.py` / `FingerprintTest`: luật điểm, câu nào được gửi, hỏi `ToyotaFakeElm`, transport báo vân tay, không VIN thì không hỏi `750`, `autoChoice`. Hồ sơ sinh từ phiên dò Toyota tự nhận lại đúng xe khi không có VIN.
+  - `test_bmw_profile_found_by_vin_and_fingerprint` / `bmwProfileFoundByVinAndFingerprint`: hồ sơ dò BMW (VIN châu Âu) thắng `bmw_fg` 7–2. Cùng mã VIN mà hộp số trả "không có" thì về `bmw_fg`. Không VIN thì không gửi câu `6F1`.
+  - `test_bmw_profile_covers_bmw_wmis_and_vins_without_year` / `bmwProfileCoversBmwWmisAndVinsWithoutYear`: danh sách WMI khớp `wmi.json`; VIN Đức / Thái / Malaysia / Mexico đều về `bmw_fg`.
+  - **Chưa thử trên xe thật.**
+
+### Vios trên Vgate chỉ đọc được rpm: chuyển sang hỏi–đáp chẩn đoán (Toyota 0x21 / 0x22)
+- **Triệu chứng** (APK 0.4.0 trên điện thoại + Vgate + Vios): chỉ có vòng tua; cần số, phanh, ga… không có.
+- **Nguyên nhân**:
+  - 7 tín hiệu thao tác không có trong OBD-II chuẩn.
+  - Hồ sơ Vios không được tự chọn (chỉ có `years`, chưa có `vin_pattern`).
+  - PID 5A (ga) thường không có trên Toyota.
+  - Vgate không có lọc STN: nghe 8 ID của DBC thực tế mở mask `0x002` (~1024/2048 ID), nên `BUFFER FULL` liên tục.
+- **Học từ app đi kèm Vgate** (Car Scanner, .NET MAUI): chỉ quan sát hành vi, không dùng thư viện hay dữ liệu của app (bản quyền thương mại; .NET/JNI không liên kết được; dữ liệu cảm biến được mã hoá và tải về khi chạy). App đọc Toyota bằng `21xx` / `22xxxx` tới `7E0/7E1/…` và thân xe sau `750` (`ATSH750 + ATCEA + ATCRA758`), không nghe bus, nên chạy được trên Vgate.
+- **Thay đổi (cả 2 bản)**:
+  - `READ_ONLY_SERVICES` thêm `0x21` (KWP ReadDataByLocalIdentifier, chỉ đọc). Lệnh ghi (`04 10 11 14 27 2E 2F 31 3B 3E`) vẫn bị từ chối, kể cả với địa chỉ Toyota.
+  - Poll thêm khoá `ext_rx` (byte địa chỉ cần bỏ ở đầu phản hồi, mặc định `F1` kiểu BMW; Toyota `750+xx` = chính địa chỉ ECU). Cần có `ext_addr`.
+  - Một vòng poll chỉ hỏi ECU **một lần** cho mỗi request trùng (nhiều tín hiệu cùng nằm trong `21A7`…); request lỗi cũng chỉ tính một lần.
+  - PID dự phòng: nhiều dòng PID cùng `signal` thì chỉ dòng đầu tiên xe hỗ trợ được chạy. `vgate_icar_pro_2s.yaml` thêm `49` (vị trí bàn đạp ga D, `calib: [15, 80]`: ước lượng, cần đo lại) sau `5A`.
+  - Dò dữ liệu chẩn đoán có **scheme** `bmw` | `toyota` (`udsscan --scheme toyota`; Android: màn hình đổi tên **Dò dữ liệu chẩn đoán**, có ô Hãng xe). Toyota: 10 ECU chẩn đoán cố định (nguồn openpilot) + `750+00..FF`, quét LID `2101–21FF`. Không quét bừa dải 7xx. File phiên v2 thêm `scheme`; file v1 (BMW) vẫn đọc được.
+- **Mới (chỉ Python)**: `python main.py btsnoop <btsnoop_hci.log> [--transcript] [--yaml]` đọc Bluetooth HCI snoop log của Android, ghép ACL → L2CAP → RFCOMM → dòng ELM. In bảng (header/CRA/CEA × request, byte đã đổi) và khung dòng poll. Quy trình ở `docs/REVERSE_ENGINEERING.md` §6.3.
+- **Màn hình chính (Android)**: thêm dòng "PID xe hỗ trợ" và dòng `ELM <mode> · poll ok/lỗi · vòng N ms · BUFFER FULL n · monitor dừng n`, để thấy ngay adapter có bị tràn không.
+- `vehicles/toyota_vios.yaml`: thêm ghi chú chọn tay, PID 49 dự phòng và khối **mẫu** poll chẩn đoán (comment, LID còn để trống `21XX`).
+- **Kiểm chứng**:
+  - Python và Kotlin đều xanh. Test mới: `test_toyota_poll.py` / `ToyotaPollTest`, `test_uds_scan_toyota.py` / `UdsScanToyotaTest`, `test_btsnoop.py`.
+  - `ToyotaFakeElm` (cả 2 bản) chỉ trả lời khi SH/CEA/CRA/flow control đặt đúng kiểu Toyota.
+  - **Chưa thử trên Vios thật**: LID/byte của từng tín hiệu phải dò trên xe (màn hình Dò dữ liệu chẩn đoán, hoặc HCI snoop với Car Scanner).
 
 ### Nền AOSP 16 trên Raspberry Pi 4
 - Pi 4 chuyển từ LineageOS 23.2 sang **AOSP 16 (KonstaKANG)**. Cả hai đều là Android 16 (API 36).

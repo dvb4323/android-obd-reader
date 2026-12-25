@@ -116,7 +116,7 @@ Danh sách DID của BMW không công khai, nên dò trên chính chiếc xe:
 
 | Bước | App OBD Gateway (trên Pi) | Laptop (Python) |
 |---|---|---|
-| Mở công cụ | nút **Dò DID BMW** ở màn hình chính | `python main.py udsscan --serial COM5` (Pi OS: `--rfcomm <MAC>`) |
+| Mở công cụ | nút **Dò dữ liệu chẩn đoán** ở màn hình chính, Hãng xe = BMW | `python main.py udsscan --serial COM5` (Pi OS: `--rfcomm <MAC>`) |
 | 1. Tìm ECU | **1. Tìm ECU** (hỏi `22F186` tới 00–EF, ~1 phút) | tự chạy |
 | 2. Quét DID | chọn dải, rồi **2. Quét DID** | `--preset nhanh/chuan/day_du` hoặc `--ranges D000-DFFF` |
 | 3. Chụp | giữ xe ở một trạng thái, bấm nút nhãn | gõ nhãn rồi Enter |
@@ -154,6 +154,57 @@ Danh sách DID của BMW không công khai, nên dò trên chính chiếc xe:
   - Xe phải đứng yên, kéo phanh tay, bật khoá điện ON. Quét lâu khi máy tắt sẽ hao ắc quy.
   - Gateway phải dừng trong lúc dò vì nó giữ kết nối Bluetooth; app sẽ hỏi trước khi dừng.
 - Sau khi dán dòng gợi ý vào hồ sơ: Start gateway, đổi trạng thái thật và xem màn hình chính hiển thị đúng chưa. Một tín hiệu số hoặc phanh tay sai sẽ làm interlock mất tác dụng.
+
+### 6.2. Toyota (ví dụ Vios XP150) trên adapter không lọc được CAN (Vgate iCar Pro 2S)
+Vios có bus CAN mở ở cổng OBD, nhưng Vgate (ELM327 thuần, không có lệnh lọc STN) chỉ lọc được bằng mask: nghe 8 ID của `dbc/toyota_vios.dbc` thực tế phải mở khoảng 1024/2048 ID, adapter báo `BUFFER FULL` liên tục và chỉ còn PID (rpm). Cách chắc chắn với Vgate là **hỏi–đáp chẩn đoán**, giống các app chẩn đoán thương mại: mỗi câu hỏi được lọc nhận bằng `ATCRA` đúng một ID, không nghe bus.
+
+Toyota có hai kiểu địa chỉ:
+- **ECU chẩn đoán 11-bit** (`7E0` động cơ, `7E1` hộp số, `7B0` ABS/VSC, `7C0` đồng hồ, `7A1` trợ lực lái, `780` túi khí…): gửi ở ID đó, ECU trả lời ở **ID + 8** (`7E9`, `7B8`…). Danh sách lấy từ openpilot (MIT); chức năng ghi kèm là gợi ý, chưa kiểm chứng trên Vios.
+- **ECU thân xe sau gateway `750`**: byte dữ liệu đầu là **địa chỉ ECU** (ví dụ `40` = thân xe chính), ECU trả lời ở `758` với byte đầu là chính địa chỉ đó. Driver bật `ATCEA <addr>`, `ATCRA 758` và flow control `ATFCSH750 / ATFCSD<addr>300000 / ATFCSM1`. Trong YAML khai báo `ext_addr` + `ext_rx`.
+
+Dữ liệu riêng của Toyota đời XP150 chủ yếu qua **service 0x21** (KWP ReadDataByLocalIdentifier, `21xx` → `61 xx …`), đời mới hơn qua `0x22`. Cả hai đều chỉ đọc và nằm trong whitelist `READ_ONLY_SERVICES`.
+
+Dò trên chính chiếc xe (cùng công cụ với BMW, chọn hãng Toyota):
+
+| Bước | App OBD Gateway | Laptop (Python) |
+|---|---|---|
+| Mở công cụ | **Dò dữ liệu chẩn đoán** → Hãng xe = Tự nhận theo VIN (mặc định) hoặc Toyota | `python main.py udsscan --serial COM5` (mặc định `--scheme auto`) hoặc `--scheme toyota` |
+| 1. Tìm ECU | **1. Tìm ECU**: hỏi `2101` tới 10 ECU chuẩn + `750+00..FF` (~1–2 phút) | tự chạy |
+| 2. Quét LID | **2. Quét DID**, dải "Chuẩn" = `2101–21FF` (~10–20 giây mỗi ECU) | `--preset chuan` hoặc `--ranges 2101-21FF,220100-2201FF` |
+| 3. Chụp | giữ xe ở một trạng thái, bấm nút nhãn (như bảng §6.1) | gõ nhãn rồi Enter |
+| 4. Phân tích | **4. Phân tích + gợi ý YAML** | gõ `a` |
+| 5. Hồ sơ xe | **5. Lưu thành hồ sơ xe** | `--save-vehicle "Vios của tôi"` |
+
+- Khoá ECU trong phiên: `7E1`, `750+40`. Request ghi đủ (`2181`, `22F186`). File phiên `uds_*.json` có `"scheme": "toyota"`, đọc được ở cả hai bản. File BMW cũ (v1, không có `scheme`) vẫn đọc như trước.
+- Dòng gợi ý có dạng:
+  ```yaml
+  - { name: gear, header: "7E1", rx: "7E9", request: "2181", byte: 0, length: 1, map: { 1: "P", 2: "R", 3: "N", 4: "D" } }
+  - { name: door_open, header: "750", ext_addr: "40", ext_rx: "40", rx: "758", request: "21A7", byte: 0, length: 1, bit: 2 }
+  ```
+  Nhiều dòng cùng request (ví dụ cửa và dây an toàn cùng nằm trong `21A7` của `750+40`) chỉ hỏi ECU **một lần** mỗi vòng poll.
+- Công cụ **không** quét bừa dải `700–7FF`: frame gửi trùng ID của một message thật trên bus có thể bị ECU khác hiểu nhầm. Muốn thử ECU khác, nhập tay (`--ecus 7E1 7D0`, hoặc ô **Chọn ECU** sau khi tìm).
+- **Hãng tự nhận theo VIN**: WMI `RL4` (Toyota Việt Nam), `MR0..MR3`, `MHF`, `JT…`, Lexus → Toyota; `WBA`, `WBS`, `WBX`, `WBY`, `5UX`, MINI… → BMW (bảng `src/obdpi/data/wmi.json`, theo danh sách WMI của Wikibooks). Hãng khác hoặc xe không trả lời VIN thì công cụ báo và yêu cầu chọn tay. Với `--ecus` / `--ranges` phải chọn `--scheme`, vì định dạng phụ thuộc hãng.
+- Hồ sơ sinh ra dùng `mode: poll`, có `vin_pattern` (8 ký tự đầu VIN) và **`fingerprint`**: các câu hỏi chứa tín hiệu tìm được, kèm độ dài phản hồi. Lần sau cắm vào chính chiếc xe này, gateway tự nhận ra nó, kể cả khi xe không trả lời VIN (`docs/VEHICLES.md`, "Tự nhận xe"). Hồ sơ `toyota_vios.yaml` có sẵn khối mẫu (comment) để dán dòng tìm được. Giữ DBC cho adapter có lọc STN.
+
+### 6.3. Học lệnh từ app khác qua Bluetooth HCI snoop log
+App chẩn đoán thương mại đã biết sẵn lệnh cho nhiều dòng xe. Ta **không** chép code hay dữ liệu của app, mà quan sát lệnh nó gửi tới **chính xe của mình** qua Bluetooth, rồi tự viết dòng poll tương ứng.
+
+1. Điện thoại Android: **Developer options → Enable Bluetooth HCI snoop log**, rồi tắt và bật lại Bluetooth.
+2. Mở app (ví dụ Car Scanner, chọn hồ sơ Toyota), kết nối Vgate, mở màn hình xem dữ liệu trực tiếp (live data). Làm **từng thao tác một** và ghi lại giờ: P → R → N → D, đạp/nhả phanh, kéo/nhả phanh tay, mở/đóng cửa, cài/tháo dây an toàn.
+3. Tắt snoop log, lấy file: `adb bugreport bug.zip`, mở zip, lấy `FS/data/misc/bluetooth/logs/btsnoop_hci.log` (vị trí khác nhau theo máy). Chép vào `logs/`.
+4. Phân tích:
+   ```bash
+   python main.py btsnoop logs/btsnoop_hci.log                 # bảng: ngữ cảnh (ATSH/ATCRA/ATCEA) × request, số lần, byte đã đổi
+   python main.py btsnoop logs/btsnoop_hci.log --transcript    # toàn bộ lệnh/phản hồi theo thời gian, đối chiếu giờ thao tác
+   python main.py btsnoop logs/btsnoop_hci.log --yaml          # khung dòng poll cho các byte có đổi
+   ```
+   Công cụ ghép ACL → L2CAP → RFCOMM, tách dòng ELM, nhớ `ATSH`/`ATCRA`/`ATCEA`/`ATH` để giải mã phản hồi (cả khi app tắt header).
+5. Đối chiếu byte đổi với thời điểm thao tác, đặt `name` cho đúng tín hiệu, dán vào hồ sơ xe và **kiểm chứng trên xe** như §6.1.
+
+Lưu ý:
+- File snoop chứa VIN và có thể chứa dữ liệu Bluetooth khác của điện thoại. Chỉ để trong `logs/` (đã nằm trong `.gitignore`), không gửi lên mạng.
+- App thương mại có cả lệnh **ghi** (xoá lỗi `14`, `2E`, security access `27`, reset `11`…). Chỉ dùng lệnh đọc (`21`, `22`, mode `01`/`09`). Whitelist của obdpi từ chối mọi lệnh khác, kể cả khi dán nhầm vào YAML.
+- Cách làm này chỉ quan sát lưu lượng giữa điện thoại của mình và xe của mình. Không dịch ngược, nhúng hay phân phối thư viện hoặc cơ sở dữ liệu của app.
 
 ## 7. Path C: đấu dây sau gateway
 Dùng USB-CAN hoặc CAN HAT nối vào bus CAN nội bộ, ví dụ ở giắc gateway hoặc giắc cảm biến góc lái. Cách này **can thiệp vật lý vào xe**: cần chủ xe đồng ý, có người có chuyên môn điện ô tô làm cùng, và luôn bật `listen-only`. Phần mềm chỉ cần đổi `transport.type: socketcan`.
