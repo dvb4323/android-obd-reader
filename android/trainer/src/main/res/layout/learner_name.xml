@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="0dp">
+    <EditText android:id="@+id/learner_input"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+        android:hint="@string/learner_name_hint" android:importantForAutofill="no"
+        android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen" android:inputType="textPersonName|textCapWords"
+        android:maxLength="@integer/learner_name_max" android:textColor="@color/ink" android:textColorHint="@color/muted" android:textSize="21sp" />
+    <TextView android:id="@+id/learner_problem" style="@style/BodyText"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="4dp" android:paddingEnd="4dp" android:includeFontPadding="false"
+        android:accessibilityLiveRegion="polite" android:textColor="@color/warm" android:visibility="gone" />
+</LinearLayout>

@@ -1,0 +1,61 @@
+package com.obdpi.trainer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ProgressTest {
+    private fun attempt(
+        exercise: Exercise, score: PracticeScore?, outcome: PracticeOutcome = PracticeOutcome.PASSED,
+        rule: Int = ruleVersion(exercise),
+    ) = AttemptSummary("id", exercise, outcome, 0L, PracticeResult.SOURCE, null, score, rule)
+
+    private fun accel(inBandMs: Long, scoredMs: Long = 10_000L) = AccelScore(500L, scoredMs, inBandMs, 20.0, 1.0, 0)
+
+    @Test fun sessionsRunFromOldestToNewestAndKeepGaps() {
+        val exercise = Exercise.ACCEL_HOLD
+        val newestFirst = listOf(
+            attempt(exercise, accel(9_100L)),
+            attempt(exercise, null, PracticeOutcome.TIMED_OUT), // Never reached the band.
+            attempt(exercise, accel(3_000L, 3_000L), PracticeOutcome.HIGH_RPM), // Too short to compare.
+            attempt(exercise, null, PracticeOutcome.ENDED),
+            attempt(exercise, accel(4_000L), PracticeOutcome.TIMED_OUT),
+            attempt(exercise, null, rule = 1),
+            attempt(Exercise.BRAKE_HOLD, BrakeHoldScore(1)),
+        )
+        val progress = progress(exercise, newestFirst)!!
+        assertEquals(listOf(40.0, null, null, 91.0), progress.points.map { it.value })
+        assertEquals(listOf(1, 2, 3, 4), progress.points.map { it.number })
+        assertEquals(listOf(false, false, false, true), progress.points.map { it.passed })
+        assertEquals(80.0, progress.goal!!, 0.0)
+    }
+
+    @Test fun oneMeasuredSessionIsNotProgress() {
+        val exercise = Exercise.BRAKE_HOLD
+        assertNull(progress(exercise, emptyList()))
+        assertNull(progress(exercise, listOf(attempt(exercise, BrakeHoldScore(0)), attempt(exercise, null))))
+    }
+
+    @Test fun longHistoriesKeepTheLatestSessionsAndTheirNumbers() {
+        val exercise = Exercise.BRAKE_HOLD
+        val points = progress(exercise, List(42) { attempt(exercise, BrakeHoldScore(it)) })!!.points
+        assertEquals(PROGRESS_MAX, points.size)
+        assertEquals(13, points.first().number)
+        assertEquals(42, points.last().number)
+        assertEquals(0.0, points.last().value!!, 0.0)
+    }
+
+    @Test fun theAxisCoversEveryValueInRoundSteps() {
+        fun reaction(vararg ms: Long) = progress(
+            Exercise.BRAKE_REACTION, ms.map { attempt(Exercise.BRAKE_REACTION, ReactionSeries(listOf(it))) },
+        )!!
+        assertEquals(0.75, reaction(420L, 610L).top, 1e-9)
+        assertEquals(1.5, reaction(420L, 1_500L).top, 1e-9)
+        fun releases(vararg count: Int) = progress(
+            Exercise.BRAKE_HOLD, count.map { attempt(Exercise.BRAKE_HOLD, BrakeHoldScore(it)) },
+        )!!
+        assertEquals(2.0, releases(0, 0).top, 0.0)
+        assertEquals(9.0, releases(1, 9).top, 0.0)
+        assertEquals(3.0, releases(1, 9).step, 0.0)
+    }
+}

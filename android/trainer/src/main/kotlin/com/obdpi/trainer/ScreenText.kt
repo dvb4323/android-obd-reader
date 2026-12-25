@@ -1,0 +1,130 @@
+package com.obdpi.trainer
+
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteException
+import android.util.Log
+import android.view.View
+import java.text.NumberFormat
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private fun decimals(min: Int, max: Int) = NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply {
+    minimumFractionDigits = min
+    maximumFractionDigits = max
+}
+
+private val fixed = decimals(2, 2)
+private val short = decimals(0, 2)
+private val tenth = decimals(1, 1)
+
+/** Measured time, always two decimals. */
+internal fun Context.measuredSeconds(exercise: Exercise, ms: Long): String =
+    getString(R.string.result_seconds, fixedSeconds(shownMs(exercise, ms)))
+
+internal fun fixedSeconds(ms: Long): String = fixed.format(ms / 1000.0)
+
+/** Limits and targets, without trailing zeros. */
+internal fun plainSeconds(ms: Long): String = short.format(ms / 1000.0)
+
+internal fun Context.recordText(exercise: Exercise, record: PracticeRecord): String {
+    val passes = getString(R.string.record_passed, record.passed, record.completed)
+    val best = record.best ?: return passes
+    return "$passes · " + when (exercise) {
+        Exercise.BRAKE_HOLD -> getString(R.string.record_clean_holds, best)
+        Exercise.BRAKE_REACTION -> getString(R.string.record_best_average, measuredSeconds(exercise, best))
+        Exercise.ACCEL_HOLD -> getString(R.string.record_best_band, best)
+    }
+}
+
+/**
+ * A score as the learner reads it: up to three labelled figures, then a line or two of context.
+ * A null column keeps what the screen already shows there.
+ */
+internal class ScoreText(val columns: List<Pair<Int, String>?>, val summary: String?, val detail: String?)
+
+internal fun Context.scoreText(score: PracticeScore): ScoreText {
+    val none = getString(R.string.score_none)
+    return when (score) {
+        is BrakeHoldScore -> ScoreText(
+            listOf(null, null, R.string.hold_releases to getString(R.string.times, score.releases)), null, null,
+        )
+        is ReactionSeries -> ScoreText(
+            listOf(
+                R.string.series_average to (score.averageMs?.let { measuredSeconds(Exercise.BRAKE_REACTION, it) } ?: none),
+                R.string.series_best to (score.bestMs?.let { measuredSeconds(Exercise.BRAKE_REACTION, it) } ?: none),
+                R.string.series_spread to
+                    (score.spreadMs?.let { getString(R.string.series_spread_value, fixedSeconds(it)) } ?: none),
+            ),
+            seriesSummary(score), seriesTimes(score),
+        )
+        is AccelScore -> ScoreText(
+            listOf(
+                R.string.accel_in_band to getString(R.string.practice_accel_value, score.bandPercent),
+                R.string.accel_error to getString(R.string.percent, tenth.format(score.errorPercent)),
+                R.string.accel_spread to getString(R.string.accel_spread_value, tenth.format(score.spreadPercent)),
+            ),
+            getString(R.string.accel_average, tenth.format(score.meanPercent)) + " · " +
+                if (score.exits == 0) getString(R.string.accel_no_exits) else getString(R.string.accel_exits, score.exits),
+            getString(R.string.accel_reached, measuredSeconds(Exercise.BRAKE_REACTION, score.reachMs)),
+        )
+    }
+}
+
+/** The one figure that stands for an attempt in a list. */
+internal fun Context.headlineMeasurement(exercise: Exercise, measuredMs: Long?, score: PracticeScore?): String? =
+    if (score is AccelScore) getString(R.string.accel_band_share, score.bandPercent)
+    else measuredMs?.let { measuredSeconds(exercise, it) }
+
+/** "Đã xong 2/5 lần · Đạp sớm 1 lần" while practising. */
+internal fun Context.seriesProgress(series: ReactionSeries): String =
+    withFalseStarts(getString(R.string.series_done, series.triesMs.size, REACTION_TRIES), series)
+
+/** "Đạp kịp 4/5 lần · Đạp sớm 1 lần" afterwards. */
+private fun Context.seriesSummary(series: ReactionSeries): String? = withFalseStarts(
+    if (series.triesMs.isEmpty()) null else getString(R.string.series_in_time, series.inTime, series.triesMs.size), series,
+).ifEmpty { null }
+
+private fun Context.withFalseStarts(text: String?, series: ReactionSeries): String = listOfNotNull(
+    text, if (series.falseStarts == 0) null else getString(R.string.series_early, series.falseStarts),
+).joinToString(" · ")
+
+/** Every cue in order, so a slow start or a late lapse is visible behind the average. */
+private fun Context.seriesTimes(series: ReactionSeries): String? =
+    if (series.triesMs.isEmpty()) null else getString(R.string.series_times, series.triesMs.joinToString(" · ") {
+        if (it == null) getString(R.string.series_missed) else fixedSeconds(shownMs(Exercise.BRAKE_REACTION, it))
+    })
+
+/** A progress value as the learner reads it elsewhere: "0,54 giây", "84%" or "2 lần". */
+internal fun Context.progressValueText(exercise: Exercise, value: Double): String = when (exercise) {
+    Exercise.BRAKE_HOLD -> getString(R.string.times, value.toInt())
+    Exercise.BRAKE_REACTION -> getString(R.string.result_seconds, fixed.format(value))
+    Exercise.ACCEL_HOLD -> getString(R.string.practice_accel_value, value.toInt())
+}
+
+internal fun axisNumber(value: Double): String = short.format(value)
+
+/** The name of whoever is practising. */
+internal suspend fun Context.currentLearnerName(): String {
+    val name = currentLearnerId?.let { id ->
+        withContext(Dispatchers.IO) {
+            try {
+                AttemptStore(applicationContext).use { it.learnerName(id) }
+            } catch (error: SQLiteException) {
+                Log.w("TrainerLearners", "Could not read the learner's name", error)
+                null
+            }
+        }
+    }
+    return name ?: getString(R.string.learner_guest)
+}
+
+/** Android Automotive floats its Back control over the start edge without reporting an inset. */
+internal fun Activity.clearAutomotiveBack() {
+    if (!packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) return
+    val page = findViewById<View>(R.id.page_content) ?: return
+    val clearance = resources.getDimensionPixelSize(R.dimen.automotive_back_clearance)
+    page.setPaddingRelative(maxOf(page.paddingStart, clearance), page.paddingTop, page.paddingEnd, page.paddingBottom)
+}

@@ -17,3 +17,9 @@ logs/
 
 # log của ELM327-emulator khi test
 elm.log*
+
+# Agent
+.agents/*
+.claude/*
+.codex/*
+.impeccable/*

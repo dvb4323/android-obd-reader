@@ -1,0 +1,12 @@
+<resources>
+    <string name="bench_enable">Thử không cần gateway</string>
+    <string name="bench_disable">Tắt nguồn thử</string>
+    <string name="bench_brake">Giữ để đạp phanh</string>
+    <string name="bench_accel">Ga %1$d%%</string>
+    <string name="bench_gear_n">Số N</string>
+    <string name="bench_gear_d">Số D</string>
+    <string name="bench_park_on">Phanh tay kéo</string>
+    <string name="bench_park_off">Phanh tay nhả</string>
+    <string name="bench_drop">Ngắt 3 giây</string>
+    <string name="bench_failed">Không chạy được nguồn thử: %1$s</string>
+</resources>
