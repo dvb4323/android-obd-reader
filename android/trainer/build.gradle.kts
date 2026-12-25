@@ -1,5 +1,9 @@
+// Giao diện luyện tập "Nhịp lái" (teammate), dạng THƯ VIỆN Android để nhúng vào:
+//  - :gateway     -> APK tất cả trong một cho Pi: gateway + UI trong cùng một ứng dụng (com.obdpi.gateway);
+//  - :trainer-app -> APK UI riêng com.obdpi.trainer (cách phát triển cũ, bản debug có test bench).
+// UI chỉ đọc xe qua hợp đồng v1 (client SDK, ws://127.0.0.1:8765), không gọi thẳng vào gateway.
 plugins {
-    id("com.android.application")
+    id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }
 
@@ -8,11 +12,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.obdpi.trainer"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
     }
 
     compileOptions {
@@ -20,19 +20,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-
-    // Debug builds carry the gateway's own simulator profile for the built-in test source (src/debug).
-    sourceSets.getByName("debug").assets.srcDirs("../../config", "../../dbc")
-    packaging {
-        resources {
-            excludes += setOf("META-INF/INDEX.LIST", "META-INF/DEPENDENCIES", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
-        }
-    }
 }
 
 dependencies {
     implementation(project(":client"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    debugImplementation(project(":core"))
+    debugImplementation(project(":core")) // test bench (src/debug): xe giả lập của gateway chạy ngay trong app
     testImplementation("junit:junit:4.13.2")
 }

@@ -40,11 +40,13 @@ cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
 gradlew :core:test :client:test                                   :: ~100 JVM tests, no device needed
 gradlew :core:test --tests "com.obdpi.core.ElmTest"                :: one class
 gradlew :core:test --tests "com.obdpi.core.ElmTest.queryRefusesWriteServices"
-gradlew :gateway:assembleDebug                                    :: gateway/build/outputs/apk/debug/gateway-debug.apk
+gradlew :trainer:testDebugUnitTest :gateway:testDebugUnitTest     :: trainer scoring + startup flow (StartupTest)
+gradlew :gateway:assembleDebug                                    :: all-in-one APK (gateway + trainer UI): gateway/build/outputs/apk/debug/gateway-debug.apk
+gradlew :trainer-app:assembleDebug                                :: optional standalone trainer APK (com.obdpi.trainer, debug test bench)
 ```
-Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `UdsScanToyotaTest`, `ToyotaPollTest`, `VehicleTest`, `FingerprintTest`, `ClientTest`.
+Test classes: `ElmTest`, `DbcTest`/`ConfigTest`/`ContractSyncTest` (in `DbcConfigContractTest.kt`), `GatewayTest`, `CandumpReplayTest`, `StateInterlockTest`, `UdsScanTest`, `UdsScanToyotaTest`, `ToyotaPollTest`, `VehicleTest`, `FingerprintTest`, `ClientTest`; gateway `StartupTest`; trainer tests under `trainer/src/test`.
 
-Install on the Pi (AOSP 16, ADB over Wi-Fi): `scripts\pi_install.bat <pi-ip>`. It runs `adb connect`, installs the gateway (+ `:trainer` APK if built), grants BLUETOOTH_CONNECT/POST_NOTIFICATIONS, whitelists from doze, and launches the app once so `BootReceiver` works. Do not run it during development checks: it installs onto whatever device ADB sees.
+Install on the Pi (AOSP 16, ADB over Wi-Fi): `scripts\pi_install.bat <pi-ip>`. It runs `adb connect`, installs the all-in-one APK, grants BLUETOOTH_CONNECT/POST_NOTIFICATIONS, whitelists from doze, and launches `SetupActivity` once so `BootReceiver` works. Do not run it during development checks: it installs onto whatever device ADB sees.
 
 Drive the app on a device or emulator:
 ```bat
@@ -85,7 +87,7 @@ A logic change in one implementation needs the same change in the other:
 | `vehicles.py` (`vehicles` CLI, `--vehicle`) | `core/vehicle/Vehicles.kt` + `GatewayService` auto-switch + `MainActivity` "Xe" picker |
 | systemd + `scripts/setup_pi.sh` | `gateway/GatewayService.kt` + `BootReceiver.kt` |
 
-Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `client` (SDK for the teammate's UI: OkHttp + coroutines `StateFlow`/`SharedFlow`), `gateway` (the Android app: foreground service of type `connectedDevice`, RFCOMM, boot receiver, diagnostic `MainActivity`; the activity reads live data through the `client` SDK itself).
+Android modules: `core` (pure Kotlin/JVM, no Android SDK, testable on a PC), `client` (SDK for the teammate's UI: OkHttp + coroutines `StateFlow`/`SharedFlow`), `trainer` (Android library: the teammate's "Nhịp lái" practice UI; reads the car only through `client`/contract v1; its debug test bench lives in `trainer/src/debug`), `trainer-app` (thin standalone APK `com.obdpi.trainer` around `trainer`, declares `BenchApp` in its debug manifest), `gateway` (the **all-in-one** Android app `com.obdpi.gateway`, embeds `trainer`: launcher `SetupActivity` = permissions → auto-connect with per-step status → trainer `ChooseExerciseActivity`; decisions in pure `Startup.kt`; foreground service of type `connectedDevice`, RFCOMM, boot receiver, diagnostic `MainActivity` reached from the setup screen). Setup and the diagnostic screen read state through the `client` SDK (`get_status` link state/detail), never by calling the gateway directly. Keep the trainer behind the contract.
 
 ### Files shared by both implementations
 - `config/*.yaml`: both loaders **reject unknown keys**. Relative paths resolve against the config file's own directory. The Gradle task `copyObdpiAssets` packs `config/`, `vehicles/` and `dbc/` into the APK. At runtime `ConfigStore` syncs them to `/sdcard/Android/data/com.obdpi.gateway/files/obdpi/` and keeps files the user edited on the device (SHA-256 manifest `.bundled.json`).

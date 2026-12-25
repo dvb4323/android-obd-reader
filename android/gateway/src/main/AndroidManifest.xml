@@ -25,22 +25,34 @@
     <application
         android:name=".GatewayApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
-        android:label="@string/app_name"
+        android:icon="@mipmap/ic_trainer"
+        android:label="@string/launcher_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.ObdGateway"
         android:usesCleartextTraffic="true"
         tools:targetApi="34">
 
+        <!-- Mở đầu của APK tất cả trong một: quyền -> tự kết nối xe (báo từng bước) -> UI luyện tập (thư viện :trainer,
+             các màn hình được ghép vào từ manifest của thư viện). -->
         <activity
-            android:name=".MainActivity"
+            android:name=".SetupActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:label="@string/launcher_name"
+            android:theme="@style/TrainerTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Màn hình Chẩn đoán (OBD Gateway): mở từ nút "Chẩn đoán", hoặc
+             adb shell am start -n com.obdpi.gateway/.MainActivity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/app_name"
+            android:launchMode="singleTop" />
 
         <!-- Dò dữ liệu chẩn đoán BMW / Toyota (0x21 / 0x22 chỉ đọc) — mở từ MainActivity -->
         <activity

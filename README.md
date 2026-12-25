@@ -40,7 +40,7 @@ Teammate **chỉ dùng WebSocket hoặc SDK** ([Kotlin](android/client/src/main/
 ## Bắt đầu nhanh
 
 **Android (gateway thật):**
-- **APK dựng sẵn**: [release/obdpi-gateway-0.4.0-debug.apk](release/obdpi-gateway-0.4.0-debug.apk), bản debug tự ký, Android 8.0+, cài được lên điện thoại, máy ảo hoặc Pi. Hướng dẫn cài và chạy cho người làm app UI: [release/README.md](release/README.md).
+- **APK dựng sẵn, tất cả trong một** (gateway + UI luyện tập "Nhịp lái"): [release/obdpi-nhiplai-0.5.0-debug.apk](release/obdpi-nhiplai-0.5.0-debug.apk), bản debug tự ký, Android 8.0+, cài được lên điện thoại, máy ảo hoặc Pi. Mở app là tự xin quyền, tự kết nối xe (báo từng bước) rồi vào luyện tập. Hướng dẫn: [release/README.md](release/README.md).
 - Build và chạy trên máy ảo: xem [android/README.md](android/README.md).
 - Cài lên Pi4 (AOSP 16): xem [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md), hoặc `scripts\pi_install.bat <IP của Pi>` sau khi build.
 - Nhiều hãng xe: mỗi xe một hồ sơ `vehicles/<id>.yaml`, tự nhận theo VIN, thêm xe không cần build lại: xem [docs/VEHICLES.md](docs/VEHICLES.md).
@@ -135,7 +135,7 @@ systemd/               chỉ cho phương án dự phòng Raspberry Pi OS
 - [x] Hợp đồng v1 dùng chung cho 2 bản (`contract_v1.json` + test); SDK Kotlin + Python; ví dụ chấm thử thách.
 - [x] **Nhiều hãng xe**: hồ sơ xe `vehicles/<id>.yaml` ghép lên hồ sơ adapter, tự nhận theo VIN, nhập file trên app; file xe không chạm được interlock.
 - [x] Dò DID BMW (UDS 0x22, địa chỉ mở rộng) ngay trên Pi, lưu kết quả thành hồ sơ xe.
-- [x] Test: 107 test Kotlin + 171 test Python.
+- [x] Test: 159 test Android (core + client 107, UI luyện tập 46, màn hình khởi động 6) + 171 test Python.
 - [ ] **Phase 0 trên xe thật** với Vgate: `python main.py probe`.
 - [ ] Chạy OBD Gateway trên Pi4 (AOSP 16, đã flash) với Vgate thật (rủi ro K1, [REQUIREMENTS_ANALYSIS](docs/REQUIREMENTS_ANALYSIS.md)).
 - [ ] Phase 2: `dbc/vehicle.dbc` + `decoder.signals` (vô-lăng, phanh, ga, cần số, phanh tay, xi-nhan, dây an toàn, cửa).

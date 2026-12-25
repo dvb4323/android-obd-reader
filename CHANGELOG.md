@@ -4,6 +4,24 @@
 
 Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, tương thích ngược).
 
+### 0.5.0: một APK duy nhất "Nhịp lái" (gateway + UI luyện tập)
+- **Vì sao**: trên Pi trước đây phải cài 2 APK (OBD Gateway + app UI của teammate), tự chọn hồ sơ, chọn Vgate, bấm Start, rồi mới mở app UI.
+- **Cấu trúc** (nhánh `all-in-one`, đã merge nhánh `trainer`, giữ nguyên lịch sử commit của teammate):
+  - `android/trainer` thành **thư viện** Android. File code của teammate giữ nguyên chỗ; chỉ đổi `build.gradle.kts` và manifest (theme gắn vào từng màn hình, bỏ `<application>` và icon mở app).
+  - `android/trainer-app` mới: vỏ APK `com.obdpi.trainer` để teammate vẫn chạy UI một mình, gồm test bench ở bản debug (`BenchApp` khai báo ở đây).
+  - `:gateway` nhúng `:trainer`: một APK `com.obdpi.gateway` (versionCode 5), tên trên màn hình chính **Nhịp lái**. Cài đè được lên bản 0.4.0.
+- **Màn hình khởi động `SetupActivity`** (icon Nhịp lái):
+  1. tự xin quyền Bluetooth + thông báo;
+  2. tự bật Bluetooth, tự chọn Vgate (MAC đã lưu, hoặc thiết bị đã ghép đôi duy nhất có tên giống adapter OBD), chạy gateway với `vgate_icar_pro_2s.yaml`, báo từng bước (Quyền · Bluetooth · Vgate · Kết nối Vgate · Xe) kèm lỗi gì / cách sửa;
+  3. xe trả lời (`link.state = up`) thì sau 1,5 s tự vào màn Chọn bài.
+  - Lỗi thì ở lại, gateway tự thử lại ở nền. Nút: Thử lại, Chạy giả lập / Dùng xe thật, Chẩn đoán (màn hình OBD Gateway cũ).
+  - Trạng thái đọc qua hợp đồng v1 (`get_status`: link state + detail) bằng client SDK, giống UI luyện tập. UI vẫn chỉ nói chuyện với gateway qua `ws://127.0.0.1:8765`, hợp đồng v1 không đổi.
+- `scripts/pi_install.bat`: cài một APK, mở `SetupActivity`. Còn app UI riêng cũ trên Pi thì chỉ nhắc gỡ, không tự gỡ.
+- **Kiểm chứng**:
+  - `StartupTest` (6 test): thứ tự bước, hành động và gợi ý cho từng lỗi, chờ đúng hồ sơ, giả lập không cần Bluetooth, tự chọn Vgate.
+  - Chạy thử trên máy ảo Android 16 (API 36, 1280×800): xin quyền → "Cần ghép đôi Vgate" (máy ảo không có Vgate) → Chạy giả lập → tự vào Chọn bài → Chuẩn bị (mọi điều kiện an toàn xanh); Back về màn khởi động không tự vào lại; Chẩn đoán mở được.
+  - **Chưa thử trên Pi với Vgate và xe thật.**
+
 ### Tự nhận xe không cần chọn tay: VIN + vân tay chẩn đoán
 - **Vấn đề**: app đi kèm Vgate bắt chọn dòng xe trước khi đo. Ở obdpi, Tự nhận theo VIN chỉ biết chắc **hãng** (WMI). Ký tự 4–8 mỗi hãng mã hoá một kiểu, có xe không trả lời VIN, và bảng WMI cũ chỉ có Kia.
 - **Giới hạn không vượt được**: "byte nào là cần số" của một dòng xe **chưa từng dò** thì không tự suy ra được, vì cần trạng thái thật để so (P/R/N/D…). Car Scanner có cơ sở dữ liệu riêng (tải về, mã hoá) nên không dùng được. obdpi dò **một lần** cho mỗi dòng xe, sau đó tự nhận.

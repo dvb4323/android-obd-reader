@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OBD Gateway</string>
+    <!-- APK tất cả trong một: tên trên màn hình chính = tên UI luyện tập; "OBD Gateway" là màn hình Chẩn đoán -->
+    <string name="launcher_name">Nhịp lái</string>
+    <string name="setup_grant">Cấp quyền</string>
+    <string name="setup_app_settings">Mở cài đặt ứng dụng</string>
+    <string name="setup_enable_bt">Bật Bluetooth</string>
+    <string name="setup_pair">Mở cài đặt Bluetooth</string>
+    <string name="setup_pick">Chọn Vgate</string>
+    <string name="setup_pick_title">Chọn adapter OBD (đã ghép đôi)</string>
+    <string name="setup_retry">Thử lại</string>
+    <string name="setup_enter">Vào luyện tập</string>
+    <string name="setup_entering">Đang vào luyện tập…</string>
+    <string name="setup_use_sim">Chạy giả lập</string>
+    <string name="setup_use_car">Dùng xe thật</string>
+    <string name="setup_diag">Chẩn đoán</string>
     <string name="subtitle">Lớp dưới của hệ thống tập lái: đọc dữ liệu xe qua Vgate iCar Pro 2S (Bluetooth), phát cho UI luyện tập qua WebSocket (hợp đồng v1). Nhiều hãng xe: mỗi xe một hồ sơ, tự nhận theo VIN + vân tay chẩn đoán.</string>
     <string name="channel_name">Gateway dữ liệu xe</string>
     <string name="grant_permissions">Cấp quyền Bluetooth và thông báo</string>

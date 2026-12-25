@@ -1,4 +1,4 @@
-// App Android "OBD Gateway" — chạy trên Raspberry Pi 4 (AOSP 16 của KonstaKANG; LineageOS cũng được), kết nối Vgate iCar Pro 2S qua
+// App Android "OBD Gateway" + UI luyện tập "Nhịp lái" trong MỘT APK (từ 0.5.0) — chạy trên Raspberry Pi 4 (AOSP 16 của KonstaKANG; LineageOS cũng được), kết nối Vgate iCar Pro 2S qua
 // Bluetooth và phát dữ liệu xe cho UI của teammate qua ws://127.0.0.1:8765 (hợp đồng v1, docs/CONTRACT.md).
 plugins {
     id("com.android.application")
@@ -13,8 +13,8 @@ android {
         applicationId = "com.obdpi.gateway"
         minSdk = 26          // Android 8.0+
         targetSdk = 34       // chạy trên AOSP 16 / LineageOS 23 (Android 16, API 36) cho Pi 4 — app cài như APK thường
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"   // 0.5: APK tất cả trong một (gateway + UI luyện tập "Nhịp lái")
     }
 
     buildTypes {
@@ -85,5 +85,8 @@ androidComponents {
 dependencies {
     implementation(project(":core"))
     implementation(project(":client"))
+    implementation(project(":trainer")) // UI luyện tập (teammate) trong cùng APK: đọc xe qua ws://127.0.0.1:8765 như cũ
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    testImplementation(kotlin("test-junit"))
+    testImplementation("junit:junit:4.13.2")
 }

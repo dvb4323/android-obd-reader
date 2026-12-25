@@ -5,23 +5,26 @@ Lớp dưới của hệ thống tập lái, chạy **trên Android** (Raspberry
 ```
  Xe ── OBD-II ── Vgate iCar Pro 2S ── Bluetooth SPP ──┐
                                                       ▼
-┌──────────── app "OBD Gateway" (module :gateway) — PHẦN CỦA BẠN ────────────────────┐
+┌──── APK "Nhịp lái" (module :gateway, com.obdpi.gateway) — gateway + UI trong MỘT app ──┐
+│ SetupActivity (icon Nhịp lái): xin quyền -> tự kết nối xe, báo từng bước -> vào UI   │
 │ GatewayService (foreground, tự chạy khi khởi động, tự khởi động lại khi lỗi)       │
 │  └─ core.Gateway — MỘT thread "engine" xử lý mọi dữ liệu (không lock, không race)  │
 │       transport: ElmTransport (Bluetooth RFCOMM | TCP) · Simulator · Replay        │
 │       → CanDecoder (DBC) → VehicleStateStore + SafetyInterlock → candump log       │
 │       → WebSocket ws://0.0.0.0:8765 — hợp đồng v1 (docs/CONTRACT.md), 30 Hz        │
-│ MainActivity: chọn hồ sơ + xe, chọn Vgate, Start/Stop, dữ liệu sống, đánh dấu log   │
+│ MainActivity ("Chẩn đoán"): chọn hồ sơ + xe, chọn Vgate, Start/Stop, dữ liệu sống   │
+│                                                      ▼  ws://127.0.0.1:8765         │
+│ Thư viện :trainer — UI luyện tập "Nhịp lái" của TEAMMATE (đọc xe qua SDK :client)   │
 └────────────────────────────────────────────────────────────────────────────────────┘
-                                                      ▼  ws://127.0.0.1:8765
-             App UI luyện tập + thử thách — TEAMMATE (dùng SDK :client)
 ```
 
 | Module | Loại | Nội dung |
 |---|---|---|
 | [`core`](core/src/main/kotlin/com/obdpi/core) | Kotlin/JVM thuần (không phụ thuộc Android) | Hợp đồng, config YAML, DBC, decoder, state, interlock, driver ELM327, transport, logger, WebSocket server, `Gateway`. Test chạy trên PC |
 | [`client`](client/src/main/kotlin/com/obdpi/client) | Kotlin/JVM thuần | **SDK cho UI của teammate**: `VehicleClient` (OkHttp + coroutines Flow), model hợp đồng v1, ví dụ chấm thử thách |
-| [`gateway`](gateway/src/main) | App Android | Foreground service, Bluetooth RFCOMM tới Vgate, đồng bộ config/hồ sơ xe/DBC, tự nhận xe theo VIN, nhập hồ sơ xe, khởi động cùng máy, màn hình chẩn đoán |
+| [`gateway`](gateway/src/main) | App Android (**APK tất cả trong một**) | Màn hình khởi động `SetupActivity` (quyền → kết nối xe → UI), foreground service, Bluetooth RFCOMM tới Vgate, đồng bộ config/hồ sơ xe/DBC, tự nhận xe (VIN + vân tay), nhập hồ sơ xe, khởi động cùng máy, màn hình chẩn đoán. Nhúng thư viện `trainer` |
+| [`trainer`](trainer/src/main) | Thư viện Android | UI luyện tập "Nhịp lái" (teammate): chọn bài, chuẩn bị, luyện tập, chấm điểm, lịch sử. Chỉ đọc xe qua hợp đồng v1 (`client`). Bản debug có test bench (`src/debug`) |
+| [`trainer-app`](trainer-app) | App Android (vỏ mỏng) | APK UI riêng `com.obdpi.trainer` để teammate phát triển / thử UI một mình (có test bench ở bản debug). Trên Pi không cần |
 
 `core` là bản Kotlin của các file trong `src/obdpi/` (Python), giữ nguyên thuật toán. Hai bản đọc **cùng** file `config/*.yaml`, `vehicles/*.yaml`, `dbc/*.dbc` và dữ liệu VIN/DTC, ghi **cùng** định dạng log candump. Hợp đồng được test đối chiếu với [`docs/contract_v1.json`](../docs/contract_v1.json).
 
@@ -58,13 +61,18 @@ mklink /J D:\obdpi "D:\<thư mục có dấu>\ODB_Pi"
 
 ### Mở màn Chọn bài của Trainer
 
-Trong Android Studio, chọn module `trainer` rồi bấm Run trên máy ảo hoặc Pi. Có thể cài từ thư mục `android/` bằng `gradlew.bat :trainer:installDebug` trên Windows. Mở **Nhịp lái** để chọn một trong ba bài và đọc hướng dẫn.
+**APK tất cả trong một (từ 0.5.0, dùng cho Pi):** `gradlew.bat :gateway:installDebug`, rồi mở **Nhịp lái**:
+1. App tự xin quyền Bluetooth + thông báo.
+2. App tự bật Bluetooth, tìm Vgate đã ghép đôi (một thiết bị tên giống adapter OBD thì tự chọn), chạy gateway với `vgate_icar_pro_2s.yaml` và báo từng bước: Quyền · Bluetooth · Vgate · Kết nối Vgate · Xe. Lỗi thì nói lỗi gì / sửa thế nào; gateway tự thử lại, kết nối được là tự đi tiếp.
+3. Xe trả lời (`link.state = up`): tự vào màn Chọn bài. Back từ đó về lại màn khởi động (có nút Vào luyện tập, Chạy giả lập, Chẩn đoán).
 
-Để xem trạng thái tín hiệu, chạy **OBD Gateway** với hồ sơ `mock.yaml` trên cùng thiết bị rồi quay lại Nhịp lái. Nhãn nguồn chuyển sang **Mô phỏng** khi ứng dụng nhận được dữ liệu mới. Các bài vẫn mở được hướng dẫn khi gateway chưa kết nối.
+Logic quyết định ở `gateway/.../Startup.kt` (test `StartupTest`, chạy trên PC).
+
+**APK UI riêng (teammate):** trong Android Studio chọn module `trainer-app` rồi bấm Run, hoặc `gradlew.bat :trainer-app:installDebug`. Mở **Nhịp lái** để chọn một trong ba bài và đọc hướng dẫn. Để có dữ liệu, chạy gateway với `mock.yaml` trên cùng thiết bị, hoặc dùng test bench bên dưới. Nhãn nguồn chuyển sang **Mô phỏng** khi ứng dụng nhận được dữ liệu mới. Các bài vẫn mở được hướng dẫn khi gateway chưa kết nối. Không cài APK này chung máy với APK tất cả trong một: hai icon Nhịp lái.
 
 #### Thử Trainer độc lập (không cần gateway, PC hay xe)
 
-Bản debug có sẵn nguồn thử: bấm **Thử không cần gateway** ở góc dưới màn hình. Trainer chạy chính `core.Gateway` với xe giả lập trong tiến trình của mình (cổng 8766, không đụng OBD Gateway ở 8765), nên dữ liệu vẫn đi qua giải mã CAN, khóa an toàn và WebSocket như thật. Xe đứng yên ở N, kéo phanh tay và chỉ thay đổi theo bảng điều khiển:
+Bản debug của `trainer-app` có sẵn nguồn thử: bấm **Thử không cần gateway** ở góc dưới màn hình (APK tất cả trong một không có nút này: dùng **Chạy giả lập** ở màn khởi động). Trainer chạy chính `core.Gateway` với xe giả lập trong tiến trình của mình (cổng 8766, không đụng OBD Gateway ở 8765), nên dữ liệu vẫn đi qua giải mã CAN, khóa an toàn và WebSocket như thật. Xe đứng yên ở N, kéo phanh tay và chỉ thay đổi theo bảng điều khiển:
 
 | Điều khiển | Tác dụng |
 |---|---|
@@ -73,12 +81,14 @@ Bản debug có sẵn nguồn thử: bấm **Thử không cần gateway** ở g�
 | **Số N/D**, **Phanh tay** | Làm mất điều kiện an toàn để xem màn Chuẩn bị và Tạm dừng |
 | **Ngắt 3 giây** | Mất kết nối giữa lượt rồi tự kết nối lại |
 
-Mã nằm trong [`trainer/src/debug`](trainer/src/debug/kotlin/com/obdpi/trainer/bench) nên bản release không có phần này. Chạy `gradlew :trainer:testDebugUnitTest` để kiểm tra cả luật chấm bài lẫn đường dữ liệu đầu-cuối.
+Mã nằm trong [`trainer/src/debug`](trainer/src/debug/kotlin/com/obdpi/trainer/bench); `BenchApp` được khai báo trong `trainer-app/src/debug/AndroidManifest.xml`, nên bản release và APK tất cả trong một không chạy phần này. Chạy `gradlew :trainer:testDebugUnitTest` để kiểm tra cả luật chấm bài lẫn đường dữ liệu đầu-cuối.
 
 ```bat
 cd /d D:\Thesis\Final_Thesis\ODB_Pi\android
 gradlew :core:test :client:test          :: 107 test JVM, ~20 s, không cần thiết bị
-gradlew :gateway:assembleDebug           :: -> gateway\build\outputs\apk\debug\gateway-debug.apk (~2,5 MB)
+gradlew :trainer:testDebugUnitTest :gateway:testDebugUnitTest   :: luật chấm bài + màn hình khởi động
+gradlew :gateway:assembleDebug           :: APK tất cả trong một -> gateway\build\outputs\apk\debug\gateway-debug.apk (~3 MB)
+gradlew :trainer-app:assembleDebug       :: (tuỳ chọn) APK UI riêng của teammate
 ```
 Hoặc mở thư mục `android/` bằng Android Studio, rồi Run `gateway`.
 
@@ -100,7 +110,7 @@ Bộ test gồm:
    adb install -r gateway\build\outputs\apk\debug\gateway-debug.apk
    adb shell pm grant com.obdpi.gateway android.permission.POST_NOTIFICATIONS
    ```
-3. Mở app **OBD Gateway**, chọn hồ sơ `mock.yaml`, bấm **Start**. Xe giả lập số tự động chạy kịch bản 60 s:
+3. Mở app **Nhịp lái**, bấm **Chạy giả lập** (hoặc vào **Chẩn đoán**, chọn hồ sơ `mock.yaml`, bấm **Start**). Xe giả lập số tự động chạy kịch bản 60 s:
    - ở P, đạp phanh rồi chuyển sang N;
    - đánh lái, phanh, ga;
    - vào D (interlock chặn);

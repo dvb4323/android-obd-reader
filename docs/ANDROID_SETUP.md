@@ -52,11 +52,11 @@ Cũng là Android 16 (API 36). Tải tại [konstakang.com/devices/rpi4/LineageO
    - Laptop không nhận lệnh `adb`: dùng đường dẫn đầy đủ `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
    - `adb connect` báo lỗi 10013/10060: tắt VPN hoặc firewall trên laptop, và kiểm tra hai máy cùng mạng.
 
-## 4. Cài app OBD Gateway
+## 4. Cài app Nhịp lái (OBD Gateway + UI luyện tập, một APK)
 
 Build APK theo [android/README.md](../android/README.md), rồi dùng script cài đặt. Script làm các việc sau:
 - `adb connect`;
-- cài `gateway-debug.apk` (và app UI của teammate nếu đã build);
+- cài `gateway-debug.apk`: từ 0.5.0 là APK **tất cả trong một** (gateway + UI luyện tập "Nhịp lái");
 - cấp quyền Bluetooth và thông báo;
 - miễn tối ưu pin;
 - mở app một lần (để `BootReceiver` hoạt động sau khi khởi động lại).
@@ -76,9 +76,9 @@ adb install -r android\gateway\build\outputs\apk\debug\gateway-debug.apk
 adb shell pm grant com.obdpi.gateway android.permission.BLUETOOTH_CONNECT
 adb shell pm grant com.obdpi.gateway android.permission.POST_NOTIFICATIONS
 adb shell dumpsys deviceidle whitelist +com.obdpi.gateway
-adb shell am start -n com.obdpi.gateway/.MainActivity
+adb shell am start -n com.obdpi.gateway/.SetupActivity
 ```
-Cũng có thể cấp quyền ngay trong app bằng nút "Cấp quyền Bluetooth và thông báo".
+Không dùng script thì app tự xin quyền ở màn hình khởi động.
 
 Nếu `adb install` báo `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nghĩa là bản cũ được ký bằng khoá khác (ví dụ build trên máy khác). Gỡ bản cũ trước bằng `adb uninstall com.obdpi.gateway` (thư mục `obdpi/` trên máy cũng bị xoá theo).
 
@@ -90,7 +90,14 @@ Nếu `adb install` báo `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, nghĩa là bản 
 
 ## 6. Cấu hình và chạy
 
-Mở app **OBD Gateway**:
+**Cách thường dùng (0.5.0): bấm icon Nhịp lái.** Màn hình khởi động tự làm theo thứ tự:
+1. Xin quyền Bluetooth + thông báo (nếu chưa có).
+2. Bật Bluetooth, chọn Vgate đã ghép đôi (một thiết bị tên giống adapter OBD thì tự chọn, nhiều thì hỏi), chạy gateway với `vgate_icar_pro_2s.yaml` và **Xe = lựa chọn đã lưu** (mặc định Tự nhận). Mỗi bước hiện ✓ / ✗ / … : Quyền · Bluetooth · Vgate · Kết nối Vgate · Xe. Bước lỗi kèm lý do và cách sửa (ví dụ "Vgate đã nối nhưng xe chưa trả lời: bật khoá điện"). Gateway tự thử lại, kết nối được là tự đi tiếp.
+3. Xe trả lời: tự vào màn **Chọn bài** của UI luyện tập.
+
+Nút **Chạy giả lập** dùng xe giả (không cần Bluetooth). Nút **Chẩn đoán** mở màn hình OBD Gateway bên dưới, để chọn hồ sơ / xe / Vgate bằng tay, xem dữ liệu sống, dò dữ liệu chẩn đoán, bật tự chạy khi khởi động. Hồ sơ adapter chọn ở Chẩn đoán (trừ `mock.yaml`) được màn hình khởi động dùng lại.
+
+**Màn hình Chẩn đoán (OBD Gateway)**, chỉnh tay:
 1. **Hồ sơ** (hồ sơ adapter): chọn `vgate_icar_pro_2s.yaml` (xe thật) hoặc `mock.yaml` (xe giả lập).
 2. **Xe** (hồ sơ xe): để **Tự nhận (VIN + vân tay)** (mặc định), chọn **OBD chung**, hoặc chọn tay một hồ sơ trong danh sách. Xem mục 7.
 3. **Chọn thiết bị**: chọn `Android-Vlink`. MAC này ghi đè `link.mac` trong config.
