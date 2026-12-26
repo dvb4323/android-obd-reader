@@ -174,7 +174,7 @@ internal class AttemptStore(context: Context) : SQLiteOpenHelper(context, "train
         Exercise.ACCEL_HOLD -> JSONObject()
             .put("scored_ms", ACCEL_SCORED_MS).put("reach_ms", ACCEL_REACH_MS).put("pass_pct", ACCEL_PASS_PERCENT)
             .put("accel_min_pct", ACCEL_TARGET_MIN).put("accel_max_pct", ACCEL_TARGET_MAX)
-            .put("rpm_max", SIM_RPM_LIMIT)
+            .put("rpm_max", RPM_LIMIT)
         Exercise.STEERING -> JSONObject()
             .put("hold_ms", STEER_HOLD_MS).put("attempt_ms", STEER_ATTEMPT_MS)
             .put("steer_deg", STEER_ANGLE).put("steer_tolerance_deg", STEER_TOLERANCE)

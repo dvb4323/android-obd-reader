@@ -17,16 +17,16 @@ internal val sourceNames = mapOf(
     "socketcan" to R.string.source_can,
 )
 
-/** Vehicle profiles whose brake switch and steering angle were checked on the car itself, see docs/VEHICLES.md. */
-private val brakeAndSteeringConfirmed = setOf("toyota_vios_obd")
+/** Vehicle profiles whose brake switch, steering angle and accelerator were checked on the car itself, see docs/VEHICLES.md. */
+private val checkedOnTheCar = setOf("toyota_vios_obd")
 
 /**
- * Whether [exercise] may use readings from [source]. Says nothing about safety: the gateway's interlock decides
+ * Whether the exercises may use readings from [source]. Says nothing about safety: the gateway's interlock decides
  * that, for every source alike.
  */
-internal fun acceptsSource(exercise: Exercise, source: Int, hello: Hello?): Boolean = when (source) {
+internal fun acceptsSource(source: Int, hello: Hello?): Boolean = when (source) {
     R.string.source_sim -> true
-    R.string.source_elm -> exercise != Exercise.ACCEL_HOLD && hello?.vehicleProfile in brakeAndSteeringConfirmed
+    R.string.source_elm -> hello?.vehicleProfile in checkedOnTheCar
     else -> false
 }
 

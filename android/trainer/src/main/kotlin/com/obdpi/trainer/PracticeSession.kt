@@ -7,7 +7,7 @@ internal const val BRAKE_HOLD_MS = 3_000L
 internal const val BRAKE_REACTION_MS = 1_500L
 internal const val ACCEL_TARGET_MIN = 15
 internal const val ACCEL_TARGET_MAX = 25
-internal const val SIM_RPM_LIMIT = 2500
+internal const val RPM_LIMIT = 2500
 internal const val HOLD_ATTEMPT_MS = 15_000L
 
 internal enum class PracticePhase { CONNECTING, AWAIT_CUE, RUNNING, BETWEEN, PAUSED, FINISHED }
@@ -160,7 +160,7 @@ internal class PracticeSession(
 
     private fun acceptAccelerator(sample: VehicleSnapshot, sinceCue: Long) {
         val now = sample.receivedAtMs
-        if ((sample.rpm ?: 0.0) > SIM_RPM_LIMIT) {
+        if ((sample.rpm ?: 0.0) > RPM_LIMIT) {
             finish(PracticeOutcome.HIGH_RPM, now = now)
             return
         }

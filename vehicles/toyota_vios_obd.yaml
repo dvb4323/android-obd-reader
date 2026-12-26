@@ -21,7 +21,9 @@ transport:
     poll:
       - { pid: "0C", every: 2 }
       - { pid: "0D", every: 2 }
-      - { pid: "49", every: 2 }                                      # bàn đạp ga D (raw) — chưa quy về 0..100
+      # Bàn đạp ga: raw 16.08 = nhả (đo trên xe). 36.08 KHÔNG phải đạp hết (chưa đo) mà là đầu trên của THANG TẬP: vùng
+      # 15-25 % của bài giữ ga rơi vào raw 19.1-21.1, là đoạn đã đo ở số P, máy nổ: tối đa khoảng 1900 vòng/phút.
+      - { pid: "49", signal: accel_pct, calib: [16.08, 36.08], every: 2 }
       - { pid: "4A", every: 8 }                                      # bàn đạp ga E (raw), đối chiếu
       # PID 65: byte 0 = mục nào được hỗ trợ, byte 1 = trạng thái; bit 1 = "tự động: 1 = D/R, 0 = P/N".
       # KHÔNG map sang `gear`: P và N giống hệt nhau ở đây, interlock cần đúng N.

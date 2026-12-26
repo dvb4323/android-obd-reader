@@ -39,7 +39,7 @@ internal fun preparationStatus(
         return PreparationStatus(source, linkDown = true, blocker = R.string.prep_link_down)
     }
 
-    val accepted = acceptsSource(exercise, source, hello)
+    val accepted = acceptsSource(source, hello)
     val signal = gateway.signals[exercise] ?: R.string.signal_wait
     val accelerator = exercise == Exercise.ACCEL_HOLD
     val steering = exercise == Exercise.STEERING
@@ -69,7 +69,7 @@ internal fun preparationStatus(
         accelerator -> when {
             accel == null -> R.string.prep_accel_wait
             rpm == null -> R.string.prep_accel_wait
-            rpm > SIM_RPM_LIMIT -> R.string.prep_high_rpm
+            rpm > RPM_LIMIT -> R.string.prep_high_rpm
             accel >= ACCEL_TARGET_MIN -> R.string.prep_release_accel
             else -> null
         }

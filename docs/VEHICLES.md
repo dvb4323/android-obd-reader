@@ -105,7 +105,7 @@ Một chiếc BMW khác (VIN không khớp pattern) vẫn về `bmw_fg`.
 |---|---|---|---|
 | `bmw_fg` | BMW có D-CAN (~2008+, ví dụ X3 F25/G01) | WMI `WBA WBS WBX WBY 5UX 5YM 4US LBV`, năm 2008–2035 | Chỉ PID chuẩn, protocol 6 cố định. Cần dò DID cho cần số / phanh / phanh tay / góc lái |
 | `toyota_vios` | Toyota Vios XP150 số tự động (2014–2023) | Chưa bật (chỉ chọn tay). Điền `vin_pattern` sau khi đọc VIN | Đủ 8 tín hiệu + 2 tín hiệu đối chiếu, `dbc/toyota_vios.dbc`. **Tổng hợp từ tài liệu Toyota khác, chưa kiểm chứng trên Vios** (mục dưới) |
-| `toyota_vios_obd` | Toyota Vios số tự động có gateway chặn CAN ở cổng OBD | Chưa bật (chỉ chọn tay) | Chỉ hỏi (poll): rpm, tốc độ, bàn đạp ga (raw), phanh, góc vô-lăng, đang ở D/R hay không. Số N và phanh tay do người hướng dẫn xác nhận. Chưa có: xi-nhan, dây an toàn, cửa |
+| `toyota_vios_obd` | Toyota Vios số tự động có gateway chặn CAN ở cổng OBD | Chưa bật (chỉ chọn tay) | Chỉ hỏi (poll): rpm, tốc độ, bàn đạp ga (thang tập), phanh, góc vô-lăng, đang ở D/R hay không. Số N và phanh tay do người hướng dẫn xác nhận. Chưa có: xi-nhan, dây an toàn, cửa |
 
 Xe không khớp hồ sơ nào thì chạy **OBD chung** (đúng hồ sơ adapter): PID chuẩn chạy được trên mọi xe từ khoảng năm 2008. Interlock báo `gear_unknown` / `parking_brake_unknown` cho tới khi xe có hồ sơ đầy đủ. Đây là đúng thiết kế fail-safe.
 
@@ -144,6 +144,7 @@ Hai lưu ý khi viết mapping (đã áp dụng trong `toyota_vios.yaml`):
 
 - `in_drive` (PID `65`, byte 1 bit 1): 1 khi ở D/R, 0 khi ở P/N. Lần thử cần số lúc đỗ: thấy đủ 3 lần vào D/R. **P và N giống nhau.**
 - Số N và phanh tay: người hướng dẫn xác nhận tay (`interlock.manual`, xem [CONTRACT.md](CONTRACT.md)). Thêm xe khác vào `manual_confirm_vehicles` chỉ khi đã kiểm `in_drive` trên chính xe đó.
+- `accel_pct` (PID `49`) là **thang tập**, không phải % hành trình thật: raw 16.08 (nhả) = 0 %, raw 36.08 = 100 %. Lúc đạp hết chưa đo được. Đo ngày 26-12-2026 ở số P, máy nổ: raw 19.1–21.1 (= 15–25 %) cho khoảng 830–1.930 vòng/phút, vòng tua dao động dù chân ga giữ yên. Nếu tính theo hành trình thật thì vùng 15–25 % có thể vượt 2.500 vòng/phút khi xe không tải. Mỗi nấc cảm biến khoảng 2 %.
 - `brake_on` là công tắc đèn phanh: chỉ có đạp / không đạp, không có lực đạp.
 - Service `21` vẫn bị chặn, trừ đúng hai request trên (`READ_ONLY_EXACT`). Mỗi request mới phải có bằng chứng từ xe thật.
 - Mỗi vòng hỏi khoảng 0,12 s, nên một lần đạp được ghi nhận trễ tối đa cỡ đó (chưa kể Bluetooth). Phải tính tới khi chấm bài phản xạ phanh.

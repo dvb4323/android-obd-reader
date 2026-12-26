@@ -68,7 +68,7 @@ class RealCarRecordingTest {
         }
     }
 
-    @Test fun onlyTheCheckedCarIsAcceptedAndOnlyForTheBrake() {
+    @Test fun onlyTheCheckedCarIsAccepted() {
         val released = recording("vios_five_presses.csv").first { it.brake == false }.snapshot(passInterlock = true)
         for (exercise in brakes) {
             val status = preparationStatus(exercise, CONNECTED, hello("toyota_vios_obd"), released)
@@ -82,7 +82,6 @@ class RealCarRecordingTest {
             assertEquals(R.string.prep_profile_unconfirmed,
                 preparationStatus(exercise, CONNECTED, hello("toyota_vios_obd"), replayed).blocker)
         }
-        assertEquals(false, acceptsSource(Exercise.ACCEL_HOLD, R.string.source_elm, hello("toyota_vios_obd")))
     }
 
     @Test fun brakeHoldScoresRecordedPresses() {

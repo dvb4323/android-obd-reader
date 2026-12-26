@@ -31,6 +31,11 @@ Hợp đồng WebSocket vẫn là **v1** (chỉ bổ sung `vehicle.profile`, `in
 - Đã thử trên xe lúc đỗ: rpm, tốc độ, bàn đạp ga, "đang vào số", phanh, vô-lăng. **Chưa thử**: khoá điện bật muộn trên xe thật, lúc xe chạy, trên Pi.
 - **App trainer**: hai bài phanh nhận dữ liệu của hồ sơ `toyota_vios_obd`. Mỗi lượt lưu đúng nguồn, không so lượt mô phỏng với lượt trên xe. Đã thử bằng bản ghi từ xe thật, **chưa thử trực tiếp trên xe**.
 
+### Thử trên Toyota Vios thật với trainer (26-12-2026, Galaxy Tab S9, xe đỗ)
+- Giữ phanh, phản xạ phanh (trung bình 0,66 s và 0,77 s, gồm cả độ trễ của adapter) và đánh lái: chạy trực tiếp trên xe, mỗi bài 2 lượt, đều đạt. Xác nhận tay số N và phanh tay hoạt động; vào D/R thì gateway hủy cả hai xác nhận.
+- **Bài giữ ga nhận dữ liệu của Vios**: hồ sơ xe quy PID `49` về `accel_pct` theo thang tập (xem `docs/VEHICLES.md`). Không gửi thêm request nào tới xe. Đã thử bằng bản ghi phát lại và trực tiếp trên xe: 3 lượt đều đạt, ở trong vùng 95–100 % thời gian, vòng tua cao nhất khoảng 1.840. Vào vùng mất 3,5–4,9 s, sát giới hạn 5 s.
+- **Chưa thử**: xe lăn bánh (ô "Đứng yên" chuyển sang chưa đạt), độ trễ từ bàn đạp tới màn hình, vào D/R giữa lượt tập.
+
 ### Giao diện trainer trên màn hình ngang nhỏ
 - Sửa lỗi trên màn hình ngang nhỏ: ô điều kiện chen nhau hoặc nằm dưới bàn đạp, nút "Tiếp tục" bị che, tên người tập bị cắt. Nguyên nhân: kích thước cố định, và cỡ chữ của màn hình lớn áp cho mọi màn hình rộng dù thấp.
 - Cách bố trí mới: xem `docs/trainer/04_GIAO_DIEN.md`. Chỉ đổi giao diện, không đổi cách chấm hay cách đọc dữ liệu. Màn hình dọc chưa làm.

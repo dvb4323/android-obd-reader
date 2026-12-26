@@ -97,12 +97,10 @@ class PreparationChecksTest {
         assertEquals(R.string.prep_gear_neutral, vios(reasons = """"gear_not_allowed:D/R","parking_brake_unknown"""").first.blocker)
     }
 
-    @Test fun noConfirmationForAnExerciseThisCarCannotRun() {
+    @Test fun noConfirmationForACarNobodyChecked() {
         val reasons = """"gear_unknown","parking_brake_unknown""""
-        for ((status, shown) in listOf(
-            vios(Exercise.ACCEL_HOLD, reasons, """"gear","parking_brake""""),
-            vios(reasons = reasons, canConfirm = """"gear","parking_brake"""", profile = "another_car"),
-        )) {
+        for (exercise in Exercise.entries) {
+            val (status, shown) = vios(exercise, reasons, """"gear","parking_brake"""", profile = "another_car")
             assertEquals(R.string.prep_profile_unconfirmed, status.blocker)
             assertTrue(shown.values.all { it.manual == null })
         }
